@@ -137,28 +137,32 @@ export function realtimeExtract(file, onProgress) {
 
 /* ---------- Whisper ---------- */
 const PROMPT = 'Cours de français A1 en ligne. Le professeur parle français et explique parfois en espagnol. Bonjour à tous ! Aujourd\'hui on va voir le verbe être : je suis, tu es, il est. ¿Cómo se dice «mesa» en francés? On dit « la table ». D\'accord, très bien.';
-export async function transcribe(chunks, key, onStep) {
-  const segs = []; let tail = PROMPT, lang = '';
+// Llamadas, reuniones y charlas son en español: con la pista de la clase de francés Whisper las pasaba al francés
+const PROMPT_ES = 'Conversación en español. Hola, ¿qué tal? Bien, gracias. Te llamo por lo de la obra; quedamos el lunes a las diez, ¿vale? De acuerdo, perfecto.';
+// opts.lang: 'fr' (clase de francés, mezcla francés y español) · 'es' (fuerza español) · 'es-auto' (pista en español, idioma detectado)
+export async function transcribe(chunks, key, onStep, opts = {}) {
+  const P = opts.lang && opts.lang !== 'fr' ? PROMPT_ES : PROMPT, force = opts.lang === 'es' ? 'es' : '';
+  const segs = []; let tail = P, lang = '';
   for (let i = 0; i < chunks.length; i++) {
     const c = chunks[i];
     onStep?.(chunks.length > 1 ? `Transcribiendo (${i + 1} de ${chunks.length})…` : 'Transcribiendo…');
-    const j = await whisper(c.blob, c.name, key, tail);
+    const j = await whisper(c.blob, c.name, key, tail, true, force);
     lang = lang || j.language || '';
     for (const s of j.segments || [{ start: 0, text: j.text || '' }]) { const t = String(s.text || '').trim(); if (t) segs.push({ t: c.offset + (s.start || 0), s: t }); }
-    tail = (PROMPT.slice(0, 120) + ' ' + segs.slice(-6).map(s => s.s).join(' ')).slice(-800);
+    tail = (P.slice(0, 120) + ' ' + segs.slice(-6).map(s => s.s).join(' ')).slice(-800);
   }
   return { segments: segs, language: lang, text: segs.map(s => `[${clock(s.t)}] ${s.s}`).join('\n') };
 }
-async function whisper(blob, name, key, prompt, retry = true) {
+async function whisper(blob, name, key, prompt, retry = true, language = '') {
   const fd = new FormData();
-  fd.append('file', blob, name); fd.append('model', 'whisper-1'); fd.append('response_format', 'verbose_json'); fd.append('prompt', prompt); fd.append('temperature', '0');
+  fd.append('file', blob, name); fd.append('model', 'whisper-1'); fd.append('response_format', 'verbose_json'); fd.append('prompt', prompt); fd.append('temperature', '0'); if (language) fd.append('language', language);
   let r;
   // OpenAI no acepta llamadas de audio hechas directamente desde una web: van por el puente «whisper» del servidor de PABE
   const t = await supa.token();
   if (!t) throw Object.assign(new Error('sesion'), { code: 'sesion' });
   try { r = await fetch(`${CONFIG.supabase.url}/functions/v1/whisper`, { method: 'POST', headers: { apikey: CONFIG.supabase.key, Authorization: 'Bearer ' + t, 'x-openai-key': key.replace(/[^\x21-\x7e]/g, '') }, body: fd }); }
-  catch (e) { if (retry) { await new Promise(s => setTimeout(s, 3000)); return whisper(blob, name, key, prompt, false); } throw Object.assign(new Error('red'), { code: 'red', msg: String(e.message || e) }); }
-  if ((r.status === 429 || r.status >= 500) && retry) { await new Promise(s => setTimeout(s, 4000)); return whisper(blob, name, key, prompt, false); }
+  catch (e) { if (retry) { await new Promise(s => setTimeout(s, 3000)); return whisper(blob, name, key, prompt, false, language); } throw Object.assign(new Error('red'), { code: 'red', msg: String(e.message || e) }); }
+  if ((r.status === 429 || r.status >= 500) && retry) { await new Promise(s => setTimeout(s, 4000)); return whisper(blob, name, key, prompt, false, language); }
   if (!r.ok) { const t = await r.text().catch(() => ''); let m = ''; try { m = JSON.parse(t).error?.message || ''; } catch (e) {} throw Object.assign(new Error('whisper ' + r.status), { code: r.status, msg: m }); }
   return r.json();
 }

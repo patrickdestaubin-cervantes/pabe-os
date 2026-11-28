@@ -1496,7 +1496,7 @@ function buildTable() {
     cardProps: ['area', 'content', 'created'],
     defaultPins: [{ id: 'created' }, { id: 'area', tagName: 'Plan semanal' }], // filtros fijos arriba (se cambian desde el propio filtro: 📌)
     fit: ['created', 'title', 'area', 'content'], // en tablet y ordenador, estas cuatro siempre a la vista // en el móvil: título, área y contenido primero
-    views: [{ id: 'all', nombre: 'Todas' }, { id: 'recent', nombre: 'Últimos 7 días', filter: r => Date.now() - (r.updated || r.created) < 7 * 864e5 }, { id: 'files', nombre: 'Con archivos', filter: r => (r.files || []).length > 0 }, { id: 'shared', nombre: 'Compartidas', filter: r => !!r.owner || (r.shared || []).length > 0 }],
+    views: [{ id: 'all', nombre: 'Notas', filter: r => !isGrab(r) }, { id: 'grab', nombre: 'Grabaciones', filter: isGrab }, { id: 'todo', nombre: 'Todo' }, { id: 'recent', nombre: 'Últimos 7 días', filter: r => Date.now() - (r.updated || r.created) < 7 * 864e5 }, { id: 'files', nombre: 'Con archivos', filter: r => (r.files || []).length > 0 }, { id: 'shared', nombre: 'Compartidas', filter: r => !!r.owner || (r.shared || []).length > 0 }],
     props: () => [
       { id: 'created', nombre: 'Fecha', tipo: 'date', basica: true, readonly: true, get: r => r.created },
       { id: 'title', nombre: 'Nombre', tipo: 'title', basica: true, readonly: true, opens: true, get: r => r.title },
@@ -1928,7 +1928,7 @@ async function runJob(job, chunks) {
       const key = await agente.openaiKey();
       if (!key) { pillRetry(job, 'El audio está guardado. Falta la clave de OpenAI (Whisper) para transcribir.', true); return; }
       if (!chunks) { stepPill('Recuperando el audio…'); const u = await files.url(job.audio.id); if (!u) throw new Error('No encuentro el audio guardado'); const b = await (await fetch(u)).blob(); chunks = (await CL.prepareAudio(new File([b], job.audio.n, { type: b.type || job.audio.mime }), t => stepPill(t))).chunks; }
-      try { job.transcript = await CL.transcribe(chunks, key, t => stepPill(t)); }
+      try { job.transcript = await CL.transcribe(chunks, key, t => stepPill(t), { lang: isClase(job.tipo) ? 'fr' : 'es-auto' }); }
       catch (e) { pillRetry(job, CL.whisperError(e)); return; }
       await kv.set(JOB, job);
     }
@@ -2071,6 +2071,8 @@ function ensureGrab() {
 const grTag = (sys, n) => { const t = tags.list(sys).find(x => nrm(x.nombre) === nrm(n)) || tags.add(sys, n, pickColor(sys)); return t.id; };
 const grVals = (tipo, fuente) => ({ [GR_TIPO_PROP]: [grTag(GR_TIPO, GR_TIPOS.includes(tipo) ? tipo : 'otro')], [GR_FUENTE_PROP]: [grTag(GR_FUENTE, fuente)] });
 const grArea = () => areaIds([GR_AREA]);
+// grabaciones (llamadas, reuniones, charlas, clases): no salen en la vista «Notas» de la biblioteca, sí en «Grabaciones» y «Todo»
+function isGrab(r) { return !!r.grabacion || areaNames(r).some(n => nrm(n) === nrm(GR_AREA)); }
 
 /* ---------- Plaud ---------- */
 const GR_SYS = `Eres el asistente de Patrick (arquitecto y empresario en San Sebastián; empresa I&S Homes). Recibes la transcripción automática de una grabación (de Plaud, que puede traer además su propio resumen, o de Whisper, con marcas de tiempo [mm:ss]; puede tener errores de reconocimiento: corrígelos con sentido común). Puede ser una reunión de trabajo, una llamada telefónica, una charla o una clase de francés. Devuelve SOLO un objeto JSON válido, sin texto alrededor:
@@ -2245,10 +2247,10 @@ async function callScan() {
         let prep;
         try { prep = await CL.prepareAudio(file, t => stepPill(`${lbl}: ${t}`)); }
         catch (e) { if (e.code === 'realtime') { await callMark(f, 'formato'); continue; } throw e; }
-        const tr = await CL.transcribe(prep.chunks, key, t => stepPill(`${lbl}: ${t}`));
+        const tr = await CL.transcribe(prep.chunks, key, t => stepPill(`${lbl}: ${t}`), { lang: 'es' });
         if (tr.text.replace(/\[\d+:\d+\]/g, '').trim().length < 20) { await callMark(f, 'corta'); continue; }
         stepPill(`${lbl}: preparando la nota…`);
-        const ai = await grSummary(tr.text, f.name, `Tipo indicado: llamada telefónica (grabada en el móvil de Patrick con Cube ACR). Contacto según el nombre del archivo: ${quien || 'desconocido'}. Duración: ${CL.clock(prep.duration || 0)}.`);
+        const ai = await grSummary(tr.text, f.name, `Tipo indicado: llamada telefónica (grabada en el móvil de Patrick con Cube ACR). Contacto según el nombre del archivo: ${quien || 'desconocido'}. Duración: ${CL.clock(prep.duration || 0)}. Es una llamada: resumen breve de 2–3 frases, como mucho 5 puntos clave, y todo en español.`);
         if (col.list().some(m => m.grabacion?.llamada === f.id)) { await callMark(f, 'hecho'); continue; } // otro dispositivo se adelantó
         ai.tipo = 'llamada telefónica';
         await createRecordingNote({ ai, text: tr.text, fecha: callDate(f.name, f), fuente: 'Cube ACR', fileRef: { id: f.id, n: f.name, mime: f.mimeType, sz: +f.size || 0 }, origen: { llamada: f.id, contacto: quien } });
