@@ -207,7 +207,7 @@ function renderHoy() {
 
 /* ---------- One Thing ---------- */
 function field(o, path, size, color, ph = 'Toca para escribir') {
-  return `<div class="ot-f" data-edit="${esc(path)}"${color && color !== INK.base ? ` data-ink="${color}"` : ''} tabindex="0" role="button">${hand(getP(o, path) || '', size, { color, ph })}</div>`;
+  return `<div class="ot-f" data-edit="${esc(path)}"${color && color !== INK.base ? ` data-ink="${color}"` : ''} tabindex="0" role="button">${hand(getP(o, path) || '', size, { color, ph })}<button class="ot-big" data-big="${esc(path)}" tabindex="-1" title="Abrir para escribir más" aria-label="Abrir para escribir más">⤢</button></div>`;
 }
 function render411(o, ro) {
   const col2 = (base, n, s) => ['per', 'neg'].map(k => `<div class="ot-col"><div class="ot-colh">${k === 'per' ? 'Personal' : 'Negocio'}</div><ol>${Array.from({ length: Math.max(n, (getP(o, base + '.' + k) || []).length) }, (_, i) => `<li>${field(o, `${base}.${k}.${i}`, s, INK[k])}</li>`).join('')}</ol></div>`).join('');
@@ -315,6 +315,92 @@ function openEditor(path, { mano = false, ink = '' } = {}) {
   };
   // con el lápiz se abre directamente el lienzo: escribes, Guardar lo pasa a texto y lo guarda
   if (mano) { $('#edPad', box).hidden = false; requestAnimationFrame(setup); }
+}
+
+/* ---------- escribir a mano directamente en cada línea del One Thing ----------
+   Con el lápiz se escribe encima del campo (sin abrir ventana). Al levantar el lápiz un momento, PABE lee la letra,
+   la añade al campo y la muestra ordenada con tu letra. Tachar (zigzag) o la goma del lápiz borra el campo (con «Deshacer»).
+   El botón ⤢ de cada campo abre el editor grande para escribir más. */
+let ink = null, inkTs = 0;
+const INK_WAIT = 1400;
+function inkOpen(f) {
+  const o = ot(otTab); if (!o || verHist != null) return null;
+  const path = f.dataset.edit, long = path === 'texto', r = f.getBoundingClientRect(), pad = 12;
+  const w = r.width + 2 * pad, h = Math.max(r.height, long ? 200 : 46) + 2 * pad;
+  const cv = document.createElement('canvas'); cv.className = 'ot-ink';
+  cv.style.cssText = `left:${r.left - pad}px;top:${r.top - pad}px;width:${w}px;height:${h}px`;
+  document.body.appendChild(cv);
+  const dpr = devicePixelRatio || 1; cv.width = w * dpr; cv.height = h * dpr; const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
+  const k = { id: o.id, path, long, color: f.dataset.ink || getComputedStyle(f).color || '#1a1a1a', cv, cx, w, h, strokes: [], cur: null, timer: 0 };
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') { inkRead(k); return; } // con el dedo: termina y deja desplazar
+    e.preventDefault(); clearTimeout(k.timer); inkTs = Date.now(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    if (e.button === 5 || (e.buttons & 32)) { inkCancel(k); return inkErase(k.id, k.path); }
+    k.cur = [[e.offsetX, e.offsetY, e.pressure || .5]]; k.strokes.push(k.cur); inkDraw(k);
+  });
+  cv.addEventListener('pointermove', e => { if (!k.cur) return; for (const c of e.getCoalescedEvents?.() || [e]) k.cur.push([c.offsetX, c.offsetY, c.pressure || .5]); inkDraw(k); });
+  const up = () => { if (!k.cur) return; k.cur = null; inkTs = Date.now(); clearTimeout(k.timer); k.timer = setTimeout(() => inkRead(k), INK_WAIT); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  return k;
+}
+function inkDraw(k, fade) {
+  const { cx, w, h } = k; cx.clearRect(0, 0, w, h); cx.globalAlpha = fade ? .35 : 1;
+  cx.strokeStyle = k.color; cx.lineCap = cx.lineJoin = 'round';
+  for (const s of k.strokes) { cx.beginPath(); s.forEach(([x, y, p], i) => { cx.lineWidth = 1.4 + 2 * p; i ? cx.lineTo(x, y) : cx.moveTo(x, y); }); if (s.length === 1) cx.lineTo(s[0][0] + .1, s[0][1]); cx.stroke(); }
+  cx.globalAlpha = 1;
+}
+function inkCancel(k) { clearTimeout(k.timer); k.cv.remove(); if (ink === k) ink = null; }
+// tachado: un trazo en zigzag, más ancho que alto, con varios cambios de dirección
+function isScratch(strokes) {
+  if (strokes.length !== 1 || strokes[0].length < 8) return false;
+  const s = strokes[0], xs = s.map(p => p[0]), ys = s.map(p => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+  let rev = 0, dir = 0; for (let i = 1; i < s.length; i++) { const d = s[i][0] - s[i - 1][0]; if (Math.abs(d) < 1.5) continue; const sg = Math.sign(d); if (dir && sg !== dir) rev++; dir = sg; }
+  return bw > 30 && bh < bw * .8 && rev >= 4;
+}
+function inkErase(id, path) {
+  const o = col.index.get(id), old = o && getP(o, path); if (!o || !old) return;
+  if (path === 'texto') return openEditor(path); // la Someday Letter es larga: se corrige en el editor grande
+  setP(o, path, ''); save(o); render();
+  const t = document.getElementById('toast'); flash('Borrado. Toca aquí para deshacer');
+  t.style.pointerEvents = 'auto'; t.onclick = () => { t.onclick = null; t.style.pointerEvents = ''; const o2 = col.index.get(id); if (o2 && !getP(o2, path)) { setP(o2, path, old); save(o2); render(); } t.classList.remove('on'); };
+  setTimeout(() => { t.style.pointerEvents = ''; t.onclick = null; }, 4300);
+}
+async function inkRead(k) {
+  if (!k || k.reading) return; clearTimeout(k.timer); if (ink === k) ink = null;
+  const ss = k.strokes.filter(s => s.length > 1 || k.strokes.length > 1);
+  if (!ss.length) return inkCancel(k);
+  if (isScratch(ss)) { inkCancel(k); return inkErase(k.id, k.path); }
+  if (!(await agente.ensureKey())) { inkCancel(k); return flash('Para leer tu letra, pon tu clave de Claude en el asistente (✦ → ⚙)'); }
+  k.reading = true; inkDraw(k, true); k.cv.classList.add('reading'); k.cv.style.pointerEvents = 'none';
+  try {
+    // imagen solo de lo escrito, en negro sobre blanco
+    const pts = ss.flat(), m = 14, x0 = Math.max(0, Math.min(...pts.map(p => p[0])) - m), y0 = Math.max(0, Math.min(...pts.map(p => p[1])) - m);
+    const W = Math.min(k.w, Math.max(...pts.map(p => p[0])) + m) - x0, H = Math.min(k.h, Math.max(...pts.map(p => p[1])) + m) - y0, sc = 2;
+    const c = document.createElement('canvas'); c.width = Math.max(40, W * sc); c.height = Math.max(40, H * sc); const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = '#111'; g.lineCap = g.lineJoin = 'round';
+    for (const s of ss) { g.beginPath(); s.forEach(([x, y, p], i) => { g.lineWidth = (1.6 + 2 * p) * sc; const X = (x - x0) * sc, Y = (y - y0) * sc; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); if (s.length === 1) g.lineTo((s[0][0] - x0) * sc + .1, (s[0][1] - y0) * sc); g.stroke(); }
+    const data = c.toDataURL('image/png').split(',')[1];
+    const t = (await agente.once({ system: HW_SYS, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }, { type: 'text', text: 'Transcribe el texto manuscrito.' }], max_tokens: 1500 })).replace(/^["“]|["”]$/g, '').trim();
+    const o = col.index.get(k.id);
+    if (t && o) { const prev = String(getP(o, k.path) || '').trim(); setP(o, k.path, prev ? prev + (k.long ? '\n' : ' ') + t : t); if (o.tipo === '411' && !o.actualizado) o.actualizado = dkey(); if (o.tipo === 'someday' && !o.fecha) o.fecha = dkey(); save(o); render(); }
+    else if (!t) flash('No he encontrado texto escrito');
+  } catch (e) { flash(String(e?.message) === 'api-429' ? 'Claude está ocupado; prueba en un momento' : 'No he podido leer la letra (¿sin conexión?)'); }
+  k.cv.remove();
+}
+function bindInk(el) {
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'pen') { if (ink) inkRead(ink); return; }
+    const f = e.target.closest('.ot-f[data-edit]');
+    if (e.target.closest('[data-big]') || !f || f.closest('.ot-readonly')) { if (ink) inkRead(ink); return; }
+    e.preventDefault(); inkTs = Date.now();
+    if (ink && ink.path !== f.dataset.edit) inkRead(ink);
+    if (!ink) ink = inkOpen(f); if (!ink) return;
+    // el lienzo ya está encima: el trazo empieza aquí mismo
+    ink.cv.dispatchEvent(new PointerEvent('pointerdown', { pointerId: e.pointerId, pointerType: 'pen', clientX: e.clientX, clientY: e.clientY, pressure: e.pressure, button: e.button, buttons: e.buttons, bubbles: true }));
+  }, true);
+  // si la página se mueve, se lee lo escrito para que no quede descolocado
+  el.addEventListener('scroll', () => { if (ink && !ink.cur) inkRead(ink); }, true);
+  addEventListener('resize', () => { if (ink && !ink.cur) inkRead(ink); });
 }
 
 /* ---------- arrastrar para cambiar la prioridad (pulsación larga) ---------- */
@@ -428,7 +514,7 @@ export async function mount(el) {
   if (!supa.signedIn) seedItems();
   else { const off = on('sync', s => { if (s.state === 'ok') { off(); seedItems(); render(); } }); if (sync.state === 'ok') { off(); seedItems(); } }
   tabla = buildTabla($('#diaTab', el));
-  bindDrag($('#diaHoy', el));
+  bindDrag($('#diaHoy', el)); bindInk(el);
   el.addEventListener('click', e => {
     const s = e.target.closest('[data-sec]'); if (s) { if (!plainClick(e)) return; e.preventDefault(); return route(s.dataset.sec); }
     const o = e.target.closest('[data-ot]'); if (o) { if (!plainClick(e)) return; e.preventDefault(); return route('onething/' + o.dataset.ot); }
@@ -439,7 +525,8 @@ export async function mount(el) {
     const m4 = e.target.closest('[data-m411]'); if (m4) { if (!plainClick(e)) return; e.preventDefault(); return route('onething/411/' + m4.dataset.m411); }
     const m4n = e.target.closest('[data-m411new]'); if (m4n) { const o = crear411(m4n.dataset.m411new); if (o) { flash('4-1-1 de ' + fmtMes(p411(o)) + ' creado: los objetivos anuales vienen del mes anterior.'); route('onething/411/' + p411(o)); } return; }
     const gn = e.target.closest('[data-gpsnew]'); if (gn) { const o = crearGPS(gn.dataset.gpsnew); if (o) { flash('GPS ' + gpsAnio(o) + ' creado. Toca cada campo para escribirlo.'); route('onething/gps/' + gpsAnio(o)); } return; }
-    const ed = e.target.closest('[data-edit]'); if (ed) return openEditor(ed.dataset.edit, { mano: lastPen, ink: ed.dataset.ink || '' });
+    const bg = e.target.closest('[data-big]'); if (bg) { const f = bg.closest('[data-edit]'); return openEditor(bg.dataset.big, { mano: lastPen, ink: f?.dataset.ink || '' }); }
+    const ed = e.target.closest('[data-edit]'); if (ed) { if (lastPen || Date.now() - inkTs < 900) return; return openEditor(ed.dataset.edit, { ink: ed.dataset.ink || '' }); } // con el lápiz se escribe encima, sin ventana
     if (e.target.closest('[data-once]')) { addOnce = !addOnce; render(); return $('#diaNew', el)?.focus(); }
     const d = e.target.closest('[data-d]'); if (d) { dia = d.dataset.d === '0' ? dkey() : addDays(dia, +d.dataset.d); if (dia > dkey()) dia = dkey(); return render(); }
     const t = e.target.closest('[data-t]'); if (t && !justDragged) { const r = col.index.get(t.closest('[data-id]').dataset.id); if (r) { const v = !hecho(r, dia); marcar(r, dia, v); if (v && deHoy(dia).every(x => hecho(x, dia))) flash('Todo cumplido. Bien hecho.'); } }
