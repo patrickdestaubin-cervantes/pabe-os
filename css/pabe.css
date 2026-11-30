@@ -564,3 +564,8 @@ html.mano-font .tx:not(.kb){font-family:'PabeMano',var(--font,system-ui),sans-se
 .nt-lname{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:60;width:min(360px,calc(100vw - 32px));display:flex;flex-direction:column;gap:8px;padding:14px}
 .nt-lname h4{margin:0}.nt-lname p{margin:0;font-size:12px;word-break:break-all}.nt-lname input{height:38px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--soft);font-size:16px;outline:none;color:var(--ink)}
 .nt-blink{display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:999px;font-size:13px;text-decoration:none;color:var(--ink);border:1px solid var(--line);background:var(--pop);white-space:nowrap}.nt-blink[hidden]{display:none}
+.nt-tpl{position:absolute;left:0;top:0;z-index:0;pointer-events:none;color:var(--ink)}.nt-tpl svg{display:block}
+.nt-otback{text-decoration:none;color:var(--ink);font-weight:500}
+.ot-hoja{padding:12px}.ot-prev{position:relative;display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);cursor:pointer;overflow:hidden;max-height:520px}
+.ot-prev svg{display:block;width:100%;height:auto}.ot-prev::after{content:'';position:absolute;left:0;right:0;bottom:0;height:140px;background:linear-gradient(transparent,var(--bg))}
+.ot-go{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:1;height:44px;padding:0 22px;font-size:15px;display:inline-flex;align-items:center;border-radius:999px;box-shadow:var(--shadow)}

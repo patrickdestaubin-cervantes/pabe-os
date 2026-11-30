@@ -7,7 +7,8 @@ import { space } from '../space.js';
 import { plainClick } from '../ui.js';
 import { collection, tags, on, sync } from '../store.js';
 import { supa } from '../supa.js';
-import { createTable } from '../tabla.js';
+import { createTable, pickColor } from '../tabla.js';
+import { plantilla } from '../ot-plantilla.js';
 import { agente } from '../agente.js';
 import { loadHand, paintHands, onHand, hasHand } from '../mano.js';
 import { loadHandFont } from '../handfont.js';
@@ -243,16 +244,39 @@ function renderSomeday(o) {
 function renderOT() {
   const el = $('#diaOT', root), o0 = ot(otTab); if (!o0) { el.innerHTML = '<p class="mut">Cargando…</p>'; return; }
   const h = verHist != null ? (o0.historial || [])[verHist] : null, o = h ? { ...o0, ...h.datos } : o0;
-  const body = otTab === '411' ? render411(o, !!h) : otTab === 'gps' ? renderGPS(o, !!h) : renderSomeday(o);
+  const body = renderHoja(o0);
   const hist = (o0.historial || []).map((v, i) => `<button class="ot-vbtn${verHist === i ? ' on' : ''}" data-hist="${i}">${esc(fmtFecha(v.fecha))}</button>`).reverse().join('');
   el.innerHTML = `<nav class="ot-tabs">${[['411', '4-1-1'], ['gps', 'GPS'], ['someday', 'Someday Letter']].map(([k, n]) => `<a class="ot-tab${k === otTab ? ' on' : ''}" href="#dia/onething/${k}" data-ot="${k}">${n}</a>`).join('')}</nav>
     ${otTab === 'gps' ? renderGPSYears() : otTab === '411' ? renderMeses() : ''}
-    ${h ? `<div class="ot-ro">Estás viendo la versión del ${esc(fmtFecha(h.fecha))} (solo lectura). <button class="ghost" data-hist="">Volver a la vigente</button> <button class="ghost" data-otact="restaurar">Hacer vigente esta versión</button></div>` : ''}
-    <div class="${h ? 'ot-readonly' : ''}">${body}</div>
-    ${hist ? `<div class="ot-hist"><span class="mut">Versiones anteriores:</span>${hist}</div>` : ''}
-    ${hasHand() ? '' : '<p class="mut ot-tip">Para verlo con tu letra, enséñasela una vez en Notas (mantén pulsado el micrófono → «Enseñar mi letra»).</p>'}`;
+    ${body}`;
   paintHands(el);
 }
+/* ---------- hojas del One Thing como lienzo ----------
+   Cada 4-1-1 (mes), GPS (año) y la Someday Letter es una nota con la plantilla de fondo: se escribe con el lienzo de Notas
+   (lápiz, goma, lazo, zoom, teclado y tu letra). Lo que ya estaba escrito en el formulario pasa a la hoja como texto. */
+const notasCol = collection('notas');
+const hojaTitulo = o => o.tipo === '411' ? '4-1-1 · ' + fmtMes(p411(o)) : o.tipo === 'gps' ? (o.titulo || 'GPS ' + gpsAnio(o)) : 'Someday Letter';
+function renderHoja(o) {
+  const L = plantilla(o.tipo, hojaTitulo(o)), hay = o.nota && notasCol.index.get(o.nota) && !notasCol.index.get(o.nota).deleted;
+  return `<section class="ot-sheet ot-hoja">
+    <button class="ot-prev" data-hoja title="Abrir la hoja para escribir">${L.svg}<span class="btn ot-go">✎ ${hay ? 'Abrir la hoja' : 'Empezar a escribir'}</span></button>
+    <p class="mut ot-tip">Se abre como un lienzo: escribe con el lápiz encima de la plantilla, borra con la goma o tachando, haz zoom con dos dedos. Tu letra se lee sola.</p>
+    ${o.tipo === 'someday' ? `<details class="ot-q"><summary>Preguntas para inspirarte</summary><ul>${SOMEDAY_Q.map(q => `<li>${esc(q)}</li>`).join('')}</ul></details>` : ''}
+  </section>`;
+}
+async function abrirHoja(o) {
+  if (!o) return; await notasCol.init();
+  const ya = o.nota && notasCol.index.get(o.nota);
+  if (ya && !ya.deleted) { location.hash = '#notas/' + o.nota; return; }
+  const titulo = hojaTitulo(o), L = plantilla(o.tipo, titulo), its = [];
+  for (const [path, c] of Object.entries(L.campos)) { const v = String(getP(o, path) || '').trim(); if (v) its.push({ id: gid(), t: 'x', x: c.x, y: c.y, s: v, mw: c.w }); }
+  const area = tags.list('areas').find(x => nrm(x.nombre) === 'one thing') || tags.add('areas', 'One Thing', pickColor('areas'));
+  const tab = gid(), m = { id: gid(), title: titulo, titleManual: true, tags: [area.id], tabs: [{ id: tab, name: 'Hoja 1' }], created: Date.now(), updated: Date.now(), text: its.map(i => i.s).join('\n'), files: [], valores: {}, plantilla: o.tipo };
+  await notasCol.put(m, { tabs: { [tab]: its } });
+  o.nota = m.id; save(o);
+  location.hash = '#notas/' + m.id;
+}
+
 // Guardar una copia de la hoja tal como está (con su fecha) y dejar la vigente lista para actualizar
 function nuevaVersion(silencio) {
   const o = ot(otTab); if (!o) return;
@@ -559,6 +583,7 @@ export async function mount(el) {
     const s = e.target.closest('[data-sec]'); if (s) { if (!plainClick(e)) return; e.preventDefault(); return route(s.dataset.sec); }
     const o = e.target.closest('[data-ot]'); if (o) { if (!plainClick(e)) return; e.preventDefault(); return route('onething/' + o.dataset.ot); }
     if (e.target.closest('[data-hist]')) { const v = e.target.closest('[data-hist]').dataset.hist; verHist = v === '' ? null : +v; return render(); }
+    if (e.target.closest('[data-hoja]')) return abrirHoja(ot(otTab));
     if (e.target.closest('[data-otact="nueva"]')) return nuevaVersion();
     if (e.target.closest('[data-otact="restaurar"]')) return restaurarVersion();
     const gy = e.target.closest('[data-gpsy]'); if (gy) { if (!plainClick(e)) return; e.preventDefault(); return route('onething/gps/' + gy.dataset.gpsy); }

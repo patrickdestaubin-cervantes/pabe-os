@@ -9,6 +9,7 @@ import { gcal } from '../gcal.js';
 import { drive } from '../drive.js';
 import { CONFIG } from '../config.js';
 import * as CL from '../clase.js';
+import { plantilla } from '../ot-plantilla.js';
 import { createSheet, importWorkbook, exportWorkbook, sheetFromRows, sheetTSV, newSheet, fmtVal } from '../hoja.js';
 const TXT = 18; // tamaño de letra estándar de todos los cuadros de texto
 
@@ -27,7 +28,7 @@ const penCss = c => c === 'ink' ? 'var(--ink)' : c;
 const KINDS = { brush: { w: 8 }, pencil: { w: 2.4 }, mark: { w: 22 }, ball: { w: 3 }, fount: { w: 3.6 } };
 const L = { get(k) { try { return JSON.parse(localStorage.getItem('pabe:' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('pabe:' + k, JSON.stringify(v)); } catch (e) {} } };
 
-let root, stage, world, ink, itemsEl, caret, toast, table;
+let root, stage, world, ink, itemsEl, caret, toast, table, tplEl;
 let cur = null, cam = { x: 0, y: 0, k: 1 }, sel = new Set(), hist = [], redo = [], lasso = false;
 let kind = ['brush', 'pencil', 'mark'].includes(L.get('kind')) ? L.get('kind') : 'brush', pen = L.get('pen') || 'ink', eraser = false, shapes = L.get('shapes') !== false;
 // grosor propio de cada herramienta (0 fino, 1 medio, 2 grueso)
@@ -554,7 +555,10 @@ let fitT = null;
 function focusLast() {
   clearTimeout(fitT);
   const run = () => {
-    const a = items(); if (!a.length || !stage.clientWidth) return;
+    const a = items(), tp = tplOf(); if ((!a.length && !tp) || !stage.clientWidth) return;
+    if (tp) { // hoja del One Thing: todo el ancho de la plantilla a la vista, desde arriba
+      const W = stage.clientWidth, side = Math.min(24, W * .03); cam.k = Math.min(1.25, (W - 2 * side) / tp.w); cam.x = (W - tp.w * cam.k) / 2; cam.y = 70; applyCam(); return;
+    }
     const t = a.find(i => i.id === cur.doc.last?.id) || a[a.length - 1];
     const all = unionBox(a.map(bboxOf)), tb = bboxOf(t), W = stage.clientWidth, H = stage.clientHeight;
     const top = 76, bottom = H - 90, side = Math.min(48, W * .05);
@@ -579,7 +583,7 @@ function focusLast() {
 // Notas de francés: botón para abrir Blink (libro Odyssée, UNED Francés A1). En Android abre la app; si no está, Google Play (botón «Abrir»).
 const BLINK_URL = /Android/i.test(navigator.userAgent) ? 'intent://www.blinklearning.com/#Intent;scheme=https;package=com.blinklearning;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.blinklearning') + ';end' : 'https://www.blinklearning.com';
 function paintBlink() { const b = $('#ntBlink'); if (!b || !cur) return; const fr = tags.list(SYS).filter(t => /^franc(e|ai)s\s*a1$/.test(nrm(t.nombre))).map(t => t.id); b.hidden = !cur.meta.tags.some(id => fr.includes(id)); b.href = BLINK_URL; }
-function renderChips() { paintShare(); paintBlink(); $('#ntChips').innerHTML = cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join(''); }
+function renderChips() { paintShare(); paintBlink(); $('#ntChips').innerHTML = (cur.meta.plantilla ? `<a class="chip nt-otback" href="#dia/onething/${cur.meta.plantilla}">← One Thing</a>` : '') + cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join(''); }
 function renderTabs() { $('#ntTabs').innerHTML = cur.meta.tabs.map(t => `<button class="tab${t.id === cur.tab ? ' on' : ''}" data-tab="${t.id}" title="Doble clic para renombrar">${esc(t.name)}</button>`).join('') + `<button class="tab" id="ntAddTab" aria-label="Nueva pestaña">+</button>`; }
 function renderNote() { $('#ntTitle').value = cur.meta.title; renderChips(); renderTabs(); renderItems(); }
 
@@ -635,7 +639,11 @@ function itemHtml(i) {
   const ext = (i.f.n.split('.').pop() || '').slice(0, 4);
   return `<div class="it fi" data-id="${i.id}" style="${pos}"><span class="fic">${esc(ext)}</span><span class="fn">${esc(i.f.n)}<small>${i.f.sz ? size(i.f.sz) : ''}</small></span>${SHEET_RE.test(i.f.n) || /\.pdf$/i.test(i.f.n) ? `<button class="fa" data-fembed="1">Abrir aquí</button>` : ''}<button class="fa" data-fopen="${esc(i.f.id)}">Abrir</button><button class="fa" data-fdrive="${esc(i.f.id)}">Drive</button></div>`;
 }
+// Hojas del One Thing: la plantilla se ve debajo de lo escrito (solo en la primera hoja de la nota)
+const tplOf = () => cur?.meta.plantilla && cur.tab === cur.meta.tabs[0]?.id ? plantilla(cur.meta.plantilla, cur.meta.title) : null;
+function paintTpl() { if (!tplEl) return; const t = tplOf(); tplEl.innerHTML = t ? t.svg : ''; }
 function renderItems() {
+  paintTpl();
   const a = items();
   ink.innerHTML = ''; a.filter(i => i.t === 's').forEach(s => ink.appendChild(mkPath(s)));
   itemsEl.innerHTML = a.filter(i => i.t !== 's').map(itemHtml).join('');
@@ -1584,6 +1592,7 @@ export async function mount(el, opts = {}) {
   root = el; el.innerHTML = HTML;
   toast = document.getElementById('toast');
   stage = $('#ntStage'); world = $('.nt-world', el); ink = $('.nt-ink', el); itemsEl = $('.nt-items', el);
+  tplEl = document.createElement('div'); tplEl.className = 'nt-tpl'; world.prepend(tplEl); // plantilla de fondo (4-1-1, GPS, Someday Letter)
   caret = document.createElement('div'); caret.className = 'nt-caret'; caret.hidden = true; world.appendChild(caret);
   const sb = document.createElement('div'); sb.className = 'nt-selbox'; sb.hidden = true; world.appendChild(sb);
   await col.init(); await tags.init(); tags.system(SYS, 'Áreas');
