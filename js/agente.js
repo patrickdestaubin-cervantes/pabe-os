@@ -223,6 +223,8 @@ export function mountAgent() {
    <form id="agForm" class="ag-form"><input id="agIn" placeholder="Pregúntame algo…" autocomplete="off"><button type="button" id="agMic" class="ag-mic" aria-label="Hablar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button><button class="ag-send" aria-label="Enviar">↑</button></form>
   </section>`;
   document.body.appendChild(el);
+  // el botón vive abajo del carril de módulos (así no tapa «Guardar» ni las herramientas de ninguna pantalla)
+  const rail = document.getElementById('rail'); if (rail) { rail.appendChild($('#agFab')); $('#agFab').classList.add('in-rail'); }
   const panel = $('#agPanel');
   const open = async () => { panel.hidden = false; renderLog(); if (!L.get('key', '')) { await pullSettings(); if (!L.get('key', '')) openSettings(); } };
   // Tocar: abre y empieza a escuchar. Si ya está abierto: escuchar / parar.
