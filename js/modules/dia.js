@@ -9,6 +9,7 @@ import { collection, tags, on, sync } from '../store.js';
 import { supa } from '../supa.js';
 import { createTable, pickColor } from '../tabla.js';
 import { plantilla } from '../ot-plantilla.js';
+import { hojaPreview } from './notas.js';
 import { agente } from '../agente.js';
 import { loadHand, paintHands, onHand, hasHand } from '../mano.js';
 import { loadHandFont } from '../handfont.js';
@@ -249,6 +250,8 @@ function renderOT() {
   el.innerHTML = `<nav class="ot-tabs">${[['411', '4-1-1'], ['gps', 'GPS'], ['someday', 'Someday Letter']].map(([k, n]) => `<a class="ot-tab${k === otTab ? ' on' : ''}" href="#dia/onething/${k}" data-ot="${k}">${n}</a>`).join('')}</nav>
     ${otTab === 'gps' ? renderGPSYears() : otTab === '411' ? renderMeses() : ''}
     ${body}`;
+  // lo escrito en el lienzo se ve encima de la plantilla
+  el.querySelectorAll('[data-pv]').forEach(async g => { try { const h = await hojaPreview(g.dataset.pv); if (g.isConnected) g.innerHTML = h; } catch (e) { console.warn('vista previa', e); } });
   paintHands(el);
 }
 /* ---------- hojas del One Thing como lienzo ----------
@@ -259,7 +262,7 @@ const hojaTitulo = o => o.tipo === '411' ? '4-1-1 · ' + fmtMes(p411(o)) : o.tip
 function renderHoja(o) {
   const L = plantilla(o.tipo, hojaTitulo(o)), hay = o.nota && notasCol.index.get(o.nota) && !notasCol.index.get(o.nota).deleted;
   return `<section class="ot-sheet ot-hoja">
-    <button class="ot-prev" data-hoja title="Abrir la hoja para escribir">${L.svg}<span class="btn ot-go">✎ ${hay ? 'Abrir la hoja' : 'Empezar a escribir'}</span></button>
+    <button class="ot-prev" data-hoja title="Abrir la hoja para escribir">${hay ? L.svg.replace('</svg>', `<g class="ot-pv" data-pv="${esc(o.nota)}"></g></svg>`) : L.svg}<span class="btn ot-go">✎ ${hay ? 'Abrir la hoja' : 'Empezar a escribir'}</span></button>
     <p class="mut ot-tip">Se abre como un lienzo: escribe con el lápiz encima de la plantilla, borra con la goma o tachando, haz zoom con dos dedos. Tu letra se lee sola.</p>
     ${o.tipo === 'someday' ? `<details class="ot-q"><summary>Preguntas para inspirarte</summary><ul>${SOMEDAY_Q.map(q => `<li>${esc(q)}</li>`).join('')}</ul></details>` : ''}
   </section>`;

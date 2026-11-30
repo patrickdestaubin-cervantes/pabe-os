@@ -1783,6 +1783,16 @@ export async function mount(el, opts = {}) {
 }
 let isActive = () => true;
 function active() { return isActive(); }
+// Vista previa de una hoja (One Thing): trazos y textos de la primera hoja de la nota, en las mismas coordenadas que la plantilla
+export async function hojaPreview(id) {
+  if (cur?.meta.id === id) saveNow();
+  await col.init(); const m = col.index.get(id); if (!m || m.deleted) return '';
+  const doc = cur?.meta.id === id ? cur.doc : await col.load(id); if (!doc) return '';
+  const a = doc.tabs?.[m.tabs[0]?.id] || [];
+  const paths = a.filter(i => i.t === 's').map(s => { const c = penColor(s.c), st = s.v === 2 || s.k === 'pencil' ? `fill="${s.k === 'pencil' ? pencilColor(s) : c}"` : `fill="none" stroke="${s.k === 'mark' && s.c === 'ink' ? '#FFC53D' : c}" stroke-width="${s.w}" stroke-opacity="${s.k === 'mark' ? .4 : 1}" stroke-linecap="round" stroke-linejoin="round"`; return `<path ${st} d="${strokeD(s)}"/>`; }).join('');
+  const texts = a.filter(i => i.t === 'x' && String(i.s || '').trim()).map(i => `<foreignObject x="${i.x}" y="${i.y}" width="${i.mw || 700}" height="${Math.ceil(textH(i.s) + 24)}"><div xmlns="http://www.w3.org/1999/xhtml" class="nt-pvtx${i.kb ? ' kb' : ''}" style="font-size:${TXT}px${i.c && i.c !== 'ink' ? ';color:' + penCss(i.c) : ''}">${esc(i.s).replace(/\n/g, '<br/>')}</div></foreignObject>`).join('');
+  return paths + texts;
+}
 export function setActiveCheck(fn) { isActive = fn; }
 export function enter() { closeLib(); newNote(); }
 // #notas/nueva → nota en blanco · #notas/todas → biblioteca · #notas/<id> → esa nota

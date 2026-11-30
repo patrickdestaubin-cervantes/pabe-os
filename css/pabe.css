@@ -566,6 +566,6 @@ html.mano-font .tx:not(.kb){font-family:'PabeMano',var(--font,system-ui),sans-se
 .nt-blink{display:inline-flex;align-items:center;height:28px;padding:0 10px;border-radius:999px;font-size:13px;text-decoration:none;color:var(--ink);border:1px solid var(--line);background:var(--pop);white-space:nowrap}.nt-blink[hidden]{display:none}
 .nt-tpl{position:absolute;left:0;top:0;z-index:0;pointer-events:none;color:var(--ink)}.nt-tpl svg{display:block}
 .nt-otback{text-decoration:none;color:var(--ink);font-weight:500}
-.ot-hoja{padding:12px}.ot-prev{position:relative;display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);cursor:pointer;overflow:hidden;max-height:520px}
-.ot-prev svg{display:block;width:100%;height:auto}.ot-prev::after{content:'';position:absolute;left:0;right:0;bottom:0;height:140px;background:linear-gradient(transparent,var(--bg))}
-.ot-go{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:1;height:44px;padding:0 22px;font-size:15px;display:inline-flex;align-items:center;border-radius:999px;box-shadow:var(--shadow)}
+.ot-hoja{padding:12px}.ot-prev{position:relative;display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);cursor:pointer;overflow:hidden}
+.ot-prev svg{display:block;width:100%;height:auto}.ot-go{position:absolute;right:14px;top:14px;z-index:1;height:44px;padding:0 22px;font-size:15px;display:inline-flex;align-items:center;border-radius:999px;box-shadow:var(--shadow)}
+.nt-pvtx{text-align:left;white-space:pre-wrap;line-height:1.35;color:var(--ink);font-family:var(--font,system-ui),sans-serif}html.mano-font .nt-pvtx:not(.kb){font-family:'PabeMano',var(--font,system-ui),sans-serif}
