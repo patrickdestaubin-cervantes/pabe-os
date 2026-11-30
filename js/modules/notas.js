@@ -581,8 +581,11 @@ function focusLast() {
 
 /* =================== pintar nota =================== */
 // Notas de francés: botón para abrir Blink (libro Odyssée, UNED Francés A1). En Android abre la app; si no está, Google Play (botón «Abrir»).
-const BLINK_URL = /Android/i.test(navigator.userAgent) ? 'intent://www.blinklearning.com/#Intent;scheme=https;package=com.blinklearning;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.blinklearning') + ';end' : 'https://www.blinklearning.com';
-function paintBlink() { const b = $('#ntBlink'); if (!b || !cur) return; const fr = tags.list(SYS).filter(t => /^franc(e|ai)s\s*a1$/.test(nrm(t.nombre))).map(t => t.id); b.hidden = !cur.meta.tags.some(id => fr.includes(id)); b.href = BLINK_URL; }
+// (las tablets Xiaomi suelen pedir la «versión de ordenador» y no dicen «Android»: se mira también la plataforma y la pantalla táctil)
+const IS_ANDROID = /Android/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Android' || (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 0);
+// Google Play abre directamente la app instalada con «market://launch»; si no estuviera instalada, va a su página para instalarla
+const BLINK_URL = IS_ANDROID ? 'intent://launch?id=com.blinklearning#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.blinklearning') + ';end' : 'https://www.blinklearning.com';
+function paintBlink() { const b = $('#ntBlink'); if (!b || !cur) return; const fr = tags.list(SYS).filter(t => /^franc(e|ai)s\s*a1$/.test(nrm(t.nombre))).map(t => t.id); b.hidden = !cur.meta.tags.some(id => fr.includes(id)); b.href = BLINK_URL; if (IS_ANDROID) b.removeAttribute('target'); }
 function renderChips() { paintShare(); paintBlink(); $('#ntChips').innerHTML = (cur.meta.plantilla ? `<a class="chip nt-otback" href="#dia/onething/${cur.meta.plantilla}">← One Thing</a>` : '') + cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join(''); }
 function renderTabs() { $('#ntTabs').innerHTML = cur.meta.tabs.map(t => `<button class="tab${t.id === cur.tab ? ' on' : ''}" data-tab="${t.id}" title="Doble clic para renombrar">${esc(t.name)}</button>`).join('') + `<button class="tab" id="ntAddTab" aria-label="Nueva pestaña">+</button>`; }
 function renderNote() { $('#ntTitle').value = cur.meta.title; renderChips(); renderTabs(); renderItems(); }
