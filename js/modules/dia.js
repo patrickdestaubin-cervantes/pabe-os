@@ -282,28 +282,52 @@ let ink = null, inkTs = 0;
 const INK_WAIT = 1400;
 function inkOpen(f) {
   const o = ot(otTab); if (!o || verHist != null) return null;
-  const path = f.dataset.edit, long = path === 'texto', r = f.getBoundingClientRect(), pad = 12;
-  const w = r.width + 2 * pad, h = Math.max(r.height, long ? 200 : 46) + 2 * pad;
+  const path = f.dataset.edit, long = path === 'texto', r = f.getBoundingClientRect(), px = 16, py = long ? 16 : 34;
+  const w = r.width + 2 * px, h = Math.max(r.height, long ? 200 : 40) + 2 * py;
   const cv = document.createElement('canvas'); cv.className = 'ot-ink';
-  cv.style.cssText = `left:${r.left - pad}px;top:${r.top - pad}px;width:${w}px;height:${h}px`;
+  cv.style.cssText = `left:${r.left - px}px;top:${r.top - py}px;width:${w}px;height:${h}px`;
   document.body.appendChild(cv);
-  const dpr = devicePixelRatio || 1; cv.width = w * dpr; cv.height = h * dpr; const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
-  const k = { id: o.id, path, long, color: f.dataset.ink || getComputedStyle(f).color || '#1a1a1a', cv, cx, w, h, strokes: [], cur: null, timer: 0 };
+  const dpr = Math.min(3, (devicePixelRatio || 1) * (visualViewport?.scale || 1)); cv.width = w * dpr; cv.height = h * dpr;
+  let cx; try { cx = cv.getContext('2d', { desynchronized: true }); } catch (_) { cx = cv.getContext('2d'); } cx.scale(dpr, dpr);
+  const k = { id: o.id, path, long, color: f.dataset.ink || getComputedStyle(f).color || '#1a1a1a', cv, cx, w, h, strokes: [], cur: null, timer: 0, rect: null };
   cv.addEventListener('pointerdown', e => {
-    if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') { inkRead(k); return; } // con el dedo: termina y deja desplazar
-    e.preventDefault(); clearTimeout(k.timer); inkTs = Date.now(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    if (e.button === 5 || (e.buttons & 32)) { inkCancel(k); return inkErase(k.id, k.path); }
-    k.cur = [[e.offsetX, e.offsetY, e.pressure || .5]]; k.strokes.push(k.cur); inkDraw(k);
+    if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') { inkRead(k); return; } // con el dedo: termina y deja desplazar/zoom
+    inkDown(k, e);
   });
-  cv.addEventListener('pointermove', e => { if (!k.cur) return; for (const c of e.getCoalescedEvents?.() || [e]) k.cur.push([c.offsetX, c.offsetY, c.pressure || .5]); inkDraw(k); });
-  const up = () => { if (!k.cur) return; k.cur = null; inkTs = Date.now(); clearTimeout(k.timer); k.timer = setTimeout(() => inkRead(k), INK_WAIT); };
+  cv.addEventListener('pointermove', e => {
+    if (!k.cur) return; e.preventDefault();
+    const cs = e.getCoalescedEvents?.() || []; for (const c of cs.length ? cs : [e]) inkAdd(k, c);
+  });
+  const up = e => { if (!k.cur) return; if (e?.type === 'pointerup') inkAdd(k, e); k.cur = null; inkTs = Date.now(); clearTimeout(k.timer); k.timer = setTimeout(() => inkRead(k), INK_WAIT); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   return k;
+}
+// coordenadas siempre desde la posición real en pantalla (nunca offsetX: el primer toque venía de otro elemento y salía una raya desde lejos)
+const inkPt = (k, e) => [e.clientX - k.rect.left, e.clientY - k.rect.top, e.pressure > 0 ? e.pressure : .5];
+function inkDown(k, e) {
+  e.preventDefault(); clearTimeout(k.timer); inkTs = Date.now(); try { k.cv.setPointerCapture(e.pointerId); } catch (_) {}
+  if (e.button === 5 || (e.buttons & 32)) { inkCancel(k); return inkErase(k.id, k.path); }
+  k.rect = k.cv.getBoundingClientRect(); const p = inkPt(k, e);
+  k.cur = [p]; k.strokes.push(k.cur); k.wp = .5;
+  const { cx } = k; cx.fillStyle = k.color; cx.beginPath(); cx.arc(p[0], p[1], inkW(p[2]) / 2, 0, Math.PI * 2); cx.fill();
+}
+const inkW = p => 1.3 + 2.4 * p;
+// cada punto nuevo se dibuja al momento, con curva suave y grosor según la presión (como en Notas)
+function inkAdd(k, e) {
+  const s = k.cur; if (!s) return; const p = inkPt(k, e), q = s[s.length - 1];
+  if (Math.hypot(p[0] - q[0], p[1] - q[1]) < .6) return;
+  s.push(p); const n = s.length, { cx } = k;
+  cx.strokeStyle = k.color; cx.lineCap = cx.lineJoin = 'round';
+  k.wp = k.wp * .6 + p[2] * .4; cx.lineWidth = inkW(k.wp);
+  cx.beginPath();
+  if (n < 3) { cx.moveTo(q[0], q[1]); cx.lineTo(p[0], p[1]); }
+  else { const a = s[n - 3], m1 = [(a[0] + q[0]) / 2, (a[1] + q[1]) / 2], m2 = [(q[0] + p[0]) / 2, (q[1] + p[1]) / 2]; cx.moveTo(m1[0], m1[1]); cx.quadraticCurveTo(q[0], q[1], m2[0], m2[1]); }
+  cx.stroke();
 }
 function inkDraw(k, fade) {
   const { cx, w, h } = k; cx.clearRect(0, 0, w, h); cx.globalAlpha = fade ? .35 : 1;
   cx.strokeStyle = k.color; cx.lineCap = cx.lineJoin = 'round';
-  for (const s of k.strokes) { cx.beginPath(); s.forEach(([x, y, p], i) => { cx.lineWidth = 1.4 + 2 * p; i ? cx.lineTo(x, y) : cx.moveTo(x, y); }); if (s.length === 1) cx.lineTo(s[0][0] + .1, s[0][1]); cx.stroke(); }
+  for (const s of k.strokes) { cx.lineWidth = inkW(s.reduce((t, p) => t + p[2], 0) / s.length); cx.beginPath(); cx.moveTo(s[0][0], s[0][1]); for (let i = 1; i < s.length - 1; i++) cx.quadraticCurveTo(s[i][0], s[i][1], (s[i][0] + s[i + 1][0]) / 2, (s[i][1] + s[i + 1][1]) / 2); const z = s[s.length - 1]; cx.lineTo(z[0] + (s.length === 1 ? .1 : 0), z[1]); cx.stroke(); }
   cx.globalAlpha = 1;
 }
 function inkCancel(k) { clearTimeout(k.timer); k.cv.remove(); if (ink === k) ink = null; }
@@ -354,7 +378,7 @@ function bindInk(el) {
     if (ink && ink.path !== f.dataset.edit) inkRead(ink);
     if (!ink) ink = inkOpen(f); if (!ink) return;
     // el lienzo ya está encima: el trazo empieza aquí mismo
-    ink.cv.dispatchEvent(new PointerEvent('pointerdown', { pointerId: e.pointerId, pointerType: 'pen', clientX: e.clientX, clientY: e.clientY, pressure: e.pressure, button: e.button, buttons: e.buttons, bubbles: true }));
+    inkDown(ink, e);
   }, true);
   // si la página se mueve, se lee lo escrito para que no quede descolocado
   el.addEventListener('scroll', () => { if (ink && !ink.cur) inkRead(ink); }, true);

@@ -485,7 +485,7 @@ path.mk{mix-blend-mode:multiply}@media (prefers-color-scheme:dark){path.mk{mix-b
 .ot-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 28px}
 .ot-colh{font-size:13px;font-weight:600;margin:4px 0 2px}
 .ot-sheet ol{margin:0;padding-left:22px}.ot-sheet li{padding:2px 0}.ot-sheet li::marker{font-size:13px;color:var(--mut)}
-.ot-f{position:relative;touch-action:pan-y;min-height:30px;padding:5px 4px 4px;border-bottom:1px solid var(--line);border-radius:4px 4px 0 0;cursor:text}.ot-f:hover,.ot-f:focus-visible{background:var(--soft)}
+.ot-f{position:relative;touch-action:manipulation;min-height:30px;padding:5px 4px 4px;border-bottom:1px solid var(--line);border-radius:4px 4px 0 0;cursor:text}.ot-f:hover,.ot-f:focus-visible{background:var(--soft)}
 .ot-vals{display:flex;align-items:flex-end;gap:10px;font-size:13px;font-weight:600}.ot-vals .ot-f{flex:1}
 .ot-weeks{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .ot-week{padding:8px 10px;border-right:1px solid var(--line)}.ot-week:last-child{border-right:0}
