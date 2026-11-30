@@ -40,13 +40,13 @@ export function handSVG(text, { size = 16, width = 320, color = 'currentColor' }
   text = String(text ?? '').trim(); if (!text) return '';
   const key = [ver, size, Math.round(width), color, text].join('|'); if (cache.has(key)) return cache.get(key);
   const Hc = size, step = Hc * 1.75, gap = Hc * .14, space = Hc * .6, bw = Math.max(1, Hc * .085), rnd = seeded(text);
-  const words = [], paths = [], texts = []; let x = 0, line = 0, maxX = 0;
+  const words = [], paths = [], texts = [], wb = []; let x = 0, line = 0, maxX = 0, off = 0;
   const lines = text.toUpperCase().split('\n');
   for (const ln of lines) {
-    for (const w of ln.split(/\s+/).filter(Boolean)) {
+    for (const mw of ln.matchAll(/\S+/g)) { const w = mw[0];
       const gs = [...w].map(ch => ({ ch, g: glyphFor(ch) })), ww = gs.reduce((a, o) => a + (o.g ? o.g[0].adv * Hc : Hc * .62) + gap, 0);
       if (x > 0 && x + ww > width) { line++; x = 0; }
-      const y = Hc * 1.3 + line * step;
+      const y = Hc * 1.3 + line * step, wx0 = x;
       for (const { ch, g } of gs) {
         if (!g) { texts.push(`<text x="${rd(x)}" y="${rd(y)}" font-size="${rd(Hc * 1.35)}">${escX(ch)}</text>`); x += Hc * .62 + gap; continue; }
         const sc = Hc * (.96 + rnd() * .08), rot = (rnd() - .5) * .06, dy = (rnd() - .5) * .05 * Hc, cs = Math.cos(rot), sn = Math.sin(rot);
@@ -56,12 +56,13 @@ export function handSVG(text, { size = 16, width = 320, color = 'currentColor' }
         }
         x += g[0].adv * sc + gap;
       }
+      wb.push([rd(wx0), rd(x), line, off + mw.index, off + mw.index + w.length]); // caja de cada palabra (para borrar tachando)
       maxX = Math.max(maxX, x); x += space;
     }
-    line++; x = 0;
+    line++; x = 0; off += ln.length + 1;
   }
   const W = Math.ceil(Math.min(width, maxX + 2)), H = Math.ceil(Hc * 1.3 + (line - 1) * step + Hc * .55);
-  const svg = `<svg class="hand" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escX(text)}"><path fill="${color}" d="${paths.join('')}"/>${texts.length ? `<g fill="${color}" class="hand-fb">${texts.join('')}</g>` : ''}</svg>`;
+  const svg = `<svg class="hand" data-w="${wb.map(b => b.join(',')).join(';')}" data-st="${rd(step)}" data-hc="${rd(Hc)}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escX(text)}"><path fill="${color}" d="${paths.join('')}"/>${texts.length ? `<g fill="${color}" class="hand-fb">${texts.join('')}</g>` : ''}</svg>`;
   if (cache.size > 800) cache.clear(); cache.set(key, svg); return svg;
 }
 

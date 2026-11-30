@@ -288,7 +288,7 @@ function inkOpen(f) {
   cv.style.cssText = `left:${r.left - px}px;top:${r.top - py}px;width:${w}px;height:${h}px`;
   document.body.appendChild(cv);
   const dpr = Math.min(3, (devicePixelRatio || 1) * (visualViewport?.scale || 1)); cv.width = w * dpr; cv.height = h * dpr;
-  let cx; try { cx = cv.getContext('2d', { desynchronized: true }); } catch (_) { cx = cv.getContext('2d'); } cx.scale(dpr, dpr);
+  const cx = cv.getContext('2d'); cx.scale(dpr, dpr); // sin «desynchronized»: en algunas tablets Android pintaba el lienzo en negro
   const k = { id: o.id, path, long, color: f.dataset.ink || getComputedStyle(f).color || '#1a1a1a', cv, cx, w, h, strokes: [], cur: null, timer: 0, rect: null };
   cv.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'pen' && e.pointerType !== 'mouse') { inkRead(k); return; } // con el dedo: termina y deja desplazar/zoom
@@ -298,7 +298,7 @@ function inkOpen(f) {
     if (!k.cur) return; e.preventDefault();
     const cs = e.getCoalescedEvents?.() || []; for (const c of cs.length ? cs : [e]) inkAdd(k, c);
   });
-  const up = e => { if (!k.cur) return; if (e?.type === 'pointerup') inkAdd(k, e); k.cur = null; inkTs = Date.now(); clearTimeout(k.timer); k.timer = setTimeout(() => inkRead(k), INK_WAIT); };
+  const up = e => { if (!k.cur) return; if (e?.type === 'pointerup') inkAdd(k, e); const st = k.cur; k.cur = null; inkTs = Date.now(); clearTimeout(k.timer); if (st.er || isScratch(st)) return inkEraseStroke(k, st); k.timer = setTimeout(() => inkRead(k), INK_WAIT); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   return k;
 }
@@ -306,9 +306,9 @@ function inkOpen(f) {
 const inkPt = (k, e) => [e.clientX - k.rect.left, e.clientY - k.rect.top, e.pressure > 0 ? e.pressure : .5];
 function inkDown(k, e) {
   e.preventDefault(); clearTimeout(k.timer); inkTs = Date.now(); try { k.cv.setPointerCapture(e.pointerId); } catch (_) {}
-  if (e.button === 5 || (e.buttons & 32)) { inkCancel(k); return inkErase(k.id, k.path); }
   k.rect = k.cv.getBoundingClientRect(); const p = inkPt(k, e);
-  k.cur = [p]; k.strokes.push(k.cur); k.wp = .5;
+  k.cur = [p]; k.cur.er = e.button === 5 || !!(e.buttons & 32); k.strokes.push(k.cur); k.wp = .5; // la goma del lápiz no pinta: borra
+  if (k.cur.er) return;
   const { cx } = k; cx.fillStyle = k.color; cx.beginPath(); cx.arc(p[0], p[1], inkW(p[2]) / 2, 0, Math.PI * 2); cx.fill();
 }
 const inkW = p => 1.3 + 2.4 * p;
@@ -316,7 +316,7 @@ const inkW = p => 1.3 + 2.4 * p;
 function inkAdd(k, e) {
   const s = k.cur; if (!s) return; const p = inkPt(k, e), q = s[s.length - 1];
   if (Math.hypot(p[0] - q[0], p[1] - q[1]) < .6) return;
-  s.push(p); const n = s.length, { cx } = k;
+  s.push(p); if (s.er) return; const n = s.length, { cx } = k;
   cx.strokeStyle = k.color; cx.lineCap = cx.lineJoin = 'round';
   k.wp = k.wp * .6 + p[2] * .4; cx.lineWidth = inkW(k.wp);
   cx.beginPath();
@@ -332,25 +332,53 @@ function inkDraw(k, fade) {
 }
 function inkCancel(k) { clearTimeout(k.timer); k.cv.remove(); if (ink === k) ink = null; }
 // tachado: un trazo en zigzag, más ancho que alto, con varios cambios de dirección
-function isScratch(strokes) {
-  if (strokes.length !== 1 || strokes[0].length < 8) return false;
-  const s = strokes[0], xs = s.map(p => p[0]), ys = s.map(p => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
-  let rev = 0, dir = 0; for (let i = 1; i < s.length; i++) { const d = s[i][0] - s[i - 1][0]; if (Math.abs(d) < 1.5) continue; const sg = Math.sign(d); if (dir && sg !== dir) rev++; dir = sg; }
-  return bw > 30 && bh < bw * .8 && rev >= 4;
+// tachado: un trazo en zigzag de ida y vuelta, más ancho que alto
+function isScratch(st) {
+  if (!st || st.length < 6) return false;
+  const xs = st.map(p => p[0]), ys = st.map(p => p[1]), bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+  let rev = 0, dir = 0, run = 0; for (let i = 1; i < st.length; i++) { const d = st[i][0] - st[i - 1][0]; run += d; if (Math.abs(run) < 3) continue; const sg = Math.sign(run); run = 0; if (dir && sg !== dir) rev++; dir = sg; }
+  return bw > 10 && bh < bw * 1.1 && rev >= 3;
 }
-function inkErase(id, path) {
-  const o = col.index.get(id), old = o && getP(o, path); if (!o || !old) return;
-  if (path === 'texto') { const f = root.querySelector('.ot-f[data-edit="texto"]'); return f && typeStart(f); } // la Someday Letter es larga: se corrige tecleando ahí mismo
-  setP(o, path, ''); save(o); render();
+const sBox = st => { const xs = st.map(p => p[0]), ys = st.map(p => p[1]); return { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) }; };
+const hit = (a, b, m = 4) => a.x1 - m < b.x2 && a.x2 + m > b.x1 && a.y1 - m < b.y2 && a.y2 + m > b.y1;
+// Borrar con el lápiz (tachando o con la goma): primero lo que acabas de escribir y aún no se ha leído; si no, las palabras guardadas que quedan debajo
+function inkEraseStroke(k, st) {
+  k.strokes = k.strokes.filter(s => s !== st);
+  const bx = sBox(st), before = k.strokes.length; k.strokes = k.strokes.filter(s => !hit(sBox(s), bx));
+  if (k.strokes.length < before) { inkDraw(k); if (!k.strokes.length) inkCancel(k); else k.timer = setTimeout(() => inkRead(k), INK_WAIT); return; }
+  const r = k.cv.getBoundingClientRect(), cb = { x1: r.left + bx.x1, y1: r.top + bx.y1, x2: r.left + bx.x2, y2: r.top + bx.y2 };
+  if (k.strokes.length) { inkDraw(k); k.timer = setTimeout(() => inkRead(k), INK_WAIT); } else inkCancel(k);
+  eraseWords(k.id, k.path, cb);
+}
+function eraseWords(id, path, cb) {
+  const o = col.index.get(id), old = o && String(getP(o, path) || ''); if (!o || !old) return;
+  const f = root.querySelector(`#diaOT .ot-f[data-edit="${CSS.escape(path)}"]`), svg = f?.querySelector('svg.hand[data-w]');
+  let nv = '';
+  if (svg) {
+    const r = svg.getBoundingClientRect(), W = +svg.getAttribute('width') || r.width, sc = r.width / W || 1, step = +svg.dataset.st, Hc = +svg.dataset.hc;
+    const cut = svg.dataset.w.split(';').filter(Boolean).map(x => x.split(',').map(Number)).filter(([x0, x1, ln]) => {
+      const wb = { x1: r.left + x0 * sc, x2: r.left + x1 * sc, y1: r.top + (ln * step + Hc * .2) * sc, y2: r.top + (ln * step + Hc * 1.45) * sc }; return hit(wb, cb, 2); });
+    if (!cut.length) return flash('No hay nada escrito debajo del tachón');
+    nv = old; for (const [, , , a, b] of cut.sort((p, q) => q[3] - p[3])) nv = nv.slice(0, a) + nv.slice(b);
+    nv = nv.replace(/[ \t]{2,}/g, ' ').replace(/ *\n */g, '\n').trim();
+  } else {
+    // sin tu alfabeto se ve con letra genérica: se mide cada palabra en pantalla
+    const sp = f?.querySelector('.hand-font'), cutR = [];
+    if (sp) { const tw = document.createTreeWalker(sp, NodeFilter.SHOW_TEXT); let off = 0, n; const plain = old.replace(/\n/g, '');
+      while ((n = tw.nextNode())) { for (const m of n.data.matchAll(/\S+/g)) { const rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length); const rr = rg.getBoundingClientRect(); if (hit({ x1: rr.left, x2: rr.right, y1: rr.top, y2: rr.bottom }, cb, 2)) cutR.push(m[0]); } off += n.data.length; } }
+    if (sp && !cutR.length) return flash('No hay nada escrito debajo del tachón');
+    nv = old; for (const w of cutR) nv = nv.replace(w, '');
+    nv = nv.replace(/[ \t]{2,}/g, ' ').replace(/ *\n */g, '\n').trim();
+  }
+  setP(o, path, nv); save(o); render();
   const t = document.getElementById('toast'); flash('Borrado. Toca aquí para deshacer');
-  t.style.pointerEvents = 'auto'; t.onclick = () => { t.onclick = null; t.style.pointerEvents = ''; const o2 = col.index.get(id); if (o2 && !getP(o2, path)) { setP(o2, path, old); save(o2); render(); } t.classList.remove('on'); };
+  t.style.pointerEvents = 'auto'; t.onclick = () => { t.onclick = null; t.style.pointerEvents = ''; const o2 = col.index.get(id); if (o2) { setP(o2, path, old); save(o2); render(); } t.classList.remove('on'); };
   setTimeout(() => { t.style.pointerEvents = ''; t.onclick = null; }, 4300);
 }
 async function inkRead(k) {
   if (!k || k.reading) return; clearTimeout(k.timer); if (ink === k) ink = null;
   const ss = k.strokes.filter(s => s.length > 1 || k.strokes.length > 1);
   if (!ss.length) return inkCancel(k);
-  if (isScratch(ss)) { inkCancel(k); return inkErase(k.id, k.path); }
   if (!(await agente.ensureKey())) { inkCancel(k); return flash('Para leer tu letra, pon tu clave de Claude en el asistente (✦ → ⚙)'); }
   k.reading = true; inkDraw(k, true); k.cv.classList.add('reading'); k.cv.style.pointerEvents = 'none';
   try {
