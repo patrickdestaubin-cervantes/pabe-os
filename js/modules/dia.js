@@ -10,6 +10,7 @@ import { supa } from '../supa.js';
 import { createTable } from '../tabla.js';
 import { agente } from '../agente.js';
 import { loadHand, paintHands, onHand, hasHand } from '../mano.js';
+import { loadHandFont } from '../handfont.js';
 
 const col = collection('dia');
 const $ = (s, r = document) => r.querySelector(s);
@@ -140,7 +141,7 @@ const gpsDe = y => col.index.get(gpsId(y));
 let gpsYear = null; // año elegido en las subpestañas; por defecto el año en curso si existe, si no el más reciente
 const gpsSel = () => { const ys = gpsAnios(); if (gpsYear != null && ys.includes(gpsYear)) return gpsYear; const y = new Date().getFullYear(); return ys.includes(y) ? y : (ys[ys.length - 1] ?? GPS_BASE); };
 function crearGPS(y) {
-  y = +y; if (!(y >= 2000 && y <= 2100)) return null;
+  y = +y; if (!(y >= 2000 && y <= new Date().getFullYear() + 1)) return null; // como mucho, el año que viene
   const ya = gpsDe(y); if (ya && !ya.deleted) return ya;
   const prev = gpsList().filter(o => gpsAnio(o) < y).pop() || gpsList()[0];
   const o = { id: gpsId(y), kind: 'ot', tipo: 'gps', anio: y, titulo: 'GPS ' + y + (prev?.titulo?.includes('·') ? ' · ' + prev.titulo.split('·').slice(1).join('·').trim() : ''), quien: prev?.quien || '',
@@ -158,7 +159,7 @@ const sigMes = k => { const [y, m] = k.split('-').map(Number); return mkey(new D
 let mes411 = null;
 const sel411 = () => { const ks = l411().map(p411); if (mes411 && ks.includes(mes411)) return mes411; const k = mkey(); return ks.includes(k) ? k : (ks[ks.length - 1] ?? k); };
 function crear411(k) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(k || '')) return null; const ya = de411(k); if (ya) return ya;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(k || '') || k > sigMes(mkey())) return null; const ya = de411(k); if (ya) return ya; // como mucho, el mes que viene
   // los objetivos anuales y los valores pasan del mes anterior; los del mes y las semanas empiezan en blanco
   const prev = l411().filter(o => p411(o) < k).pop() || l411()[0];
   const o = { id: 'ot-411-' + k, kind: 'ot', tipo: '411', periodo: k, titulo: '4-1-1 · ' + fmtMes(k), actualizado: dkey(), core: prev?.core || '',
@@ -169,7 +170,7 @@ function renderMeses() {
   const sel = sel411(), ks = l411().map(p411), last = ks[ks.length - 1], now = mkey();
   const nuevo = !ks.includes(now) && (!last || now > last) ? now : sigMes(last || now);
   return `<nav class="ot-years" aria-label="4-1-1 por mes">${ks.map(k => `<a class="ot-year${k === sel ? ' on' : ''}" href="#dia/onething/411/${k}" data-m411="${k}">${esc(fmtMesC(k))}</a>`).join('')}
-    <button class="ot-year ot-yadd" data-m411new="${nuevo}" title="Crear el 4-1-1 de ${esc(fmtMes(nuevo))}">+ ${esc(fmtMesC(nuevo))}</button></nav>`;
+    ${nuevo <= sigMes(now) ? `<button class="ot-year ot-yadd" data-m411new="${nuevo}" title="Crear el 4-1-1 de ${esc(fmtMes(nuevo))}">+ ${esc(fmtMesC(nuevo))}</button>` : ''}</nav>`;
 }
 const ot = t => t === 'gps' ? gpsDe(gpsSel()) : t === '411' ? de411(sel411()) : col.index.get(OT[t]);
 // campos por ruta: «anual.per.0», «sem.2.neg.1», «p.0.s.3», «goal», «texto»…
@@ -207,7 +208,7 @@ function renderHoy() {
 
 /* ---------- One Thing ---------- */
 function field(o, path, size, color, ph = 'Toca para escribir') {
-  return `<div class="ot-f" data-edit="${esc(path)}"${color && color !== INK.base ? ` data-ink="${color}"` : ''} tabindex="0" role="button">${hand(getP(o, path) || '', size, { color, ph })}<button class="ot-big" data-big="${esc(path)}" tabindex="-1" title="Abrir para escribir más" aria-label="Abrir para escribir más">⤢</button></div>`;
+  return `<div class="ot-f" data-edit="${esc(path)}" data-fs="${size}"${color && color !== INK.base ? ` data-ink="${color}"` : ''} tabindex="0" role="button">${hand(getP(o, path) || '', size, { color, ph })}</div>`;
 }
 function render411(o, ro) {
   const col2 = (base, n, s) => ['per', 'neg'].map(k => `<div class="ot-col"><div class="ot-colh">${k === 'per' ? 'Personal' : 'Negocio'}</div><ol>${Array.from({ length: Math.max(n, (getP(o, base + '.' + k) || []).length) }, (_, i) => `<li>${field(o, `${base}.${k}.${i}`, s, INK[k])}</li>`).join('')}</ol></div>`).join('');
@@ -223,7 +224,7 @@ function render411(o, ro) {
 function renderGPSYears() {
   const sel = gpsSel(), ys = gpsAnios(), sig = Math.max(new Date().getFullYear(), ...ys) + (ys.includes(new Date().getFullYear()) ? 1 : 0);
   return `<nav class="ot-years" aria-label="GPS por año">${ys.map(y => `<a class="ot-year${y === sel ? ' on' : ''}" href="#dia/onething/gps/${y}" data-gpsy="${y}">${y}</a>`).join('')}
-    <button class="ot-year ot-yadd" data-gpsnew="${sig}" title="Crear el GPS de otro año">+ ${sig}</button></nav>`;
+    ${sig <= new Date().getFullYear() + 1 ? `<button class="ot-year ot-yadd" data-gpsnew="${sig}" title="Crear el GPS de ${sig}">+ ${sig}</button>` : ''}</nav>`;
 }
 function renderGPS(o, ro) {
   return `<section class="ot-sheet ot-gps">
@@ -273,50 +274,6 @@ function restaurarVersion() {
 
 /* ---------- editor: tecleando, dictando o a mano ---------- */
 const HW_SYS = 'Eres un transcriptor. Transcribe exactamente el texto manuscrito de la imagen (en español, inglés o francés), de arriba abajo, respetando los saltos de línea. Corrige solo lo imprescindible para que sean palabras reales. No añadas comentarios ni comillas. Si no hay texto legible, responde con una cadena vacía.';
-function openEditor(path, { mano = false, ink = '' } = {}) {
-  const o = ot(otTab); if (!o || verHist != null) return;
-  const box = document.getElementById('diaEd'), long = path === 'texto';
-  box.innerHTML = `<div class="ed-panel"><header><b>${long ? 'Someday Letter' : 'Escribir'}</b><span class="mut">Tecleando, dictando o a mano: se guarda y se muestra con tu letra.</span></header>
-    <textarea id="edTx" rows="${long ? 12 : 3}" placeholder="Escribe aquí…">${esc(getP(o, path) || '')}</textarea>
-    <div class="ed-pad" id="edPad" hidden><canvas id="edCv"></canvas><div class="ed-padbar"><button class="ghost" id="edClr">Borrar</button><span class="mut">Escribe con el lápiz o el dedo</span><button class="btn" id="edRead">Pasar a texto</button></div></div>
-    <footer><button class="ghost" id="edHand">✎ Escribir a mano</button><span style="flex:1"></span><button class="ghost" id="edCancel">Cancelar</button><button class="btn" id="edOk">Guardar</button></footer></div>`;
-  box.hidden = false;
-  const tx = $('#edTx', box); setTimeout(() => { if (matchMedia('(pointer:fine)').matches) tx.focus(); }, 50);
-  const close = () => { box.hidden = true; box.innerHTML = ''; };
-  $('#edCancel', box).onclick = close; box.onclick = e => { if (e.target === box) close(); };
-  $('#edOk', box).onclick = async () => { if (strokes.length) { await leer(); if (strokes.length) return; } const o2 = ot(otTab); setP(o2, path, tx.value.trim()); if (o2.tipo === '411' && !o2.actualizado) o2.actualizado = dkey(); if (o2.tipo === 'someday' && !o2.fecha) o2.fecha = dkey(); save(o2); close(); };
-  // lienzo para escribir a mano
-  let cv, cx, strokes = [], cur = null;
-  const setup = () => {
-    cv = $('#edCv', box); const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr; cx = cv.getContext('2d'); cx.scale(dpr, dpr); redraw();
-    cv.onpointerdown = e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); cur = [[e.offsetX, e.offsetY, e.pressure || .5]]; strokes.push(cur); };
-    cv.onpointermove = e => { if (!cur) return; cur.push([e.offsetX, e.offsetY, e.pressure || .5]); redraw(); };
-    cv.onpointerup = cv.onpointercancel = () => { cur = null; };
-  };
-  const redraw = () => {
-    const w = cv.width / (devicePixelRatio || 1), h = cv.height / (devicePixelRatio || 1);
-    cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.strokeStyle = '#e6e6ea'; cx.lineWidth = 1; for (let y = 48; y < h; y += 48) { cx.beginPath(); cx.moveTo(8, y); cx.lineTo(w - 8, y); cx.stroke(); }
-    cx.strokeStyle = ink || '#1a1a1a'; cx.lineCap = cx.lineJoin = 'round';
-    for (const s of strokes) { cx.beginPath(); s.forEach(([x, y, p], i) => { cx.lineWidth = 1.6 + 2.2 * p; i ? cx.lineTo(x, y) : cx.moveTo(x, y); }); if (s.length === 1) cx.lineTo(s[0][0] + .1, s[0][1]); cx.stroke(); }
-  };
-  $('#edHand', box).onclick = () => { const p = $('#edPad', box); p.hidden = !p.hidden; if (!p.hidden) setup(); };
-  $('#edClr', box).onclick = () => { strokes = []; redraw(); };
-  $('#edRead', box).onclick = () => leer();
-  const leer = async () => {
-    if (!strokes.length) return flash('Escribe algo primero');
-    if (!(await agente.ensureKey())) return flash('Para leer tu letra, pon tu clave de Claude en el asistente (✦ → ⚙)');
-    const b = $('#edRead', box); b.disabled = true; b.textContent = 'Leyendo…';
-    try {
-      const data = cv.toDataURL('image/png').split(',')[1];
-      const t = (await agente.once({ system: HW_SYS, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }, { type: 'text', text: 'Transcribe el texto manuscrito.' }], max_tokens: 1500 })).replace(/^["“]|["”]$/g, '').trim();
-      if (t) { tx.value = (tx.value.trim() ? tx.value.trim() + (long ? '\n' : ' ') : '') + t; strokes = []; redraw(); } else flash('No he encontrado texto escrito');
-    } catch (e) { flash(String(e?.message) === 'api-429' ? 'Claude está ocupado; prueba en un momento' : 'No he podido leer la letra (¿sin conexión?)'); }
-    b.disabled = false; b.textContent = 'Pasar a texto';
-  };
-  // con el lápiz se abre directamente el lienzo: escribes, Guardar lo pasa a texto y lo guarda
-  if (mano) { $('#edPad', box).hidden = false; requestAnimationFrame(setup); }
-}
-
 /* ---------- escribir a mano directamente en cada línea del One Thing ----------
    Con el lápiz se escribe encima del campo (sin abrir ventana). Al levantar el lápiz un momento, PABE lee la letra,
    la añade al campo y la muestra ordenada con tu letra. Tachar (zigzag) o la goma del lápiz borra el campo (con «Deshacer»).
@@ -359,7 +316,7 @@ function isScratch(strokes) {
 }
 function inkErase(id, path) {
   const o = col.index.get(id), old = o && getP(o, path); if (!o || !old) return;
-  if (path === 'texto') return openEditor(path); // la Someday Letter es larga: se corrige en el editor grande
+  if (path === 'texto') { const f = root.querySelector('.ot-f[data-edit="texto"]'); return f && typeStart(f); } // la Someday Letter es larga: se corrige tecleando ahí mismo
   setP(o, path, ''); save(o); render();
   const t = document.getElementById('toast'); flash('Borrado. Toca aquí para deshacer');
   t.style.pointerEvents = 'auto'; t.onclick = () => { t.onclick = null; t.style.pointerEvents = ''; const o2 = col.index.get(id); if (o2 && !getP(o2, path)) { setP(o2, path, old); save(o2); render(); } t.classList.remove('on'); };
@@ -391,7 +348,8 @@ function bindInk(el) {
   el.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'pen') { if (ink) inkRead(ink); return; }
     const f = e.target.closest('.ot-f[data-edit]');
-    if (e.target.closest('[data-big]') || !f || f.closest('.ot-readonly')) { if (ink) inkRead(ink); return; }
+    if (!f || f.closest('.ot-readonly')) { if (ink) inkRead(ink); return; }
+    if (typing) typeEnd();
     e.preventDefault(); inkTs = Date.now();
     if (ink && ink.path !== f.dataset.edit) inkRead(ink);
     if (!ink) ink = inkOpen(f); if (!ink) return;
@@ -402,6 +360,36 @@ function bindInk(el) {
   el.addEventListener('scroll', () => { if (ink && !ink.cur) inkRead(ink); }, true);
   addEventListener('resize', () => { if (ink && !ink.cur) inkRead(ink); });
 }
+
+/* ---------- escribir tecleando ahí mismo (sin ventana) ----------
+   Tocar un campo con el dedo o el ratón pone el cursor dentro: se escribe con tu letra («PabeMano») y en el color de la columna.
+   Se guarda sola mientras escribes; Intro pasa a la línea siguiente (en la Someday Letter, salto de línea). */
+let typing = null;
+function typeStart(f, atStart = false) {
+  const o = ot(otTab); if (!o || verHist != null || f.closest('.ot-readonly')) return;
+  if (typing?.f === f) return typing.ta.focus();
+  if (typing) typeEnd();
+  const path = f.dataset.edit, long = path === 'texto', fs = +f.dataset.fs || 16;
+  const ta = document.createElement('textarea'); ta.className = 'ot-ta'; ta.rows = 1; ta.value = getP(o, path) || '';
+  ta.setAttribute('autocapitalize', 'sentences'); ta.spellcheck = true;
+  ta.style.fontSize = Math.round(fs * 1.45) + 'px'; if (f.dataset.ink) ta.style.color = f.dataset.ink;
+  const hw = f.querySelector('.hw'); if (hw) hw.hidden = true; f.classList.add('typing'); f.appendChild(ta);
+  typing = { f, ta, id: o.id, path, long, t: 0 };
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }; fit();
+  ta.addEventListener('input', () => { fit(); clearTimeout(typing?.t); if (typing) typing.t = setTimeout(typeSave, 700); });
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); ta.blur(); }
+    else if (e.key === 'Enter' && !long && !e.shiftKey) { e.preventDefault(); const all = [...root.querySelectorAll('#diaOT .ot-f[data-edit]')], nx = all[all.indexOf(f) + 1]; typeEnd(); if (nx) typeStart(root.querySelector(`#diaOT .ot-f[data-edit="${CSS.escape(nx.dataset.edit)}"]`) || nx); }
+  });
+  ta.addEventListener('blur', () => setTimeout(() => { if (typing?.ta === ta && document.activeElement !== ta) typeEnd(); }, 0));
+  ta.focus({ preventScroll: true }); const n = atStart ? 0 : ta.value.length; ta.setSelectionRange(n, n);
+}
+function typeSave() {
+  if (!typing) return; const { id, path, ta } = typing, o = col.index.get(id); if (!o) return;
+  const v = ta.value.replace(/\s+$/, ''); if ((getP(o, path) || '') === v) return;
+  setP(o, path, v); if (o.tipo === '411' && !o.actualizado) o.actualizado = dkey(); if (o.tipo === 'someday' && !o.fecha) o.fecha = dkey(); save(o);
+}
+function typeEnd() { if (!typing) return; clearTimeout(typing.t); typeSave(); typing = null; render(); }
 
 /* ---------- arrastrar para cambiar la prioridad (pulsación larga) ---------- */
 let drag = null, press = null, justDragged = false, lastPen = false;
@@ -509,7 +497,7 @@ export async function mount(el) {
    <header class="fin-head"><div class="fin-title"><h1>Orden del día</h1><nav class="fin-tabs"><a class="fin-tab" data-sec="hoy" href="#dia/hoy">Hoy</a><a class="fin-tab" data-sec="lista" href="#dia/lista">Compromisos</a><a class="fin-tab" data-sec="onething" href="#dia/onething">One Thing</a></nav></div></header>
    <div class="dia-host" id="diaHoy"></div><div class="tb-host" id="diaTab" hidden></div><div class="dia-host" id="diaOT" hidden></div></div>`;
   if (!document.getElementById('diaEd')) { const ed = document.createElement('div'); ed.className = 'ed-back'; ed.id = 'diaEd'; ed.hidden = true; document.body.appendChild(ed); }
-  await col.init(); await tags.init(); seedTags(); await loadHand();
+  await col.init(); await tags.init(); seedTags(); const gl = await loadHand(); if (!document.documentElement.classList.contains('mano-font')) loadHandFont(gl); // tu letra también al teclear
   // lo que viene de serie se crea después de traer lo de la nube (así no se duplica en cada dispositivo)
   if (!supa.signedIn) seedItems();
   else { const off = on('sync', s => { if (s.state === 'ok') { off(); seedItems(); render(); } }); if (sync.state === 'ok') { off(); seedItems(); } }
@@ -525,16 +513,15 @@ export async function mount(el) {
     const m4 = e.target.closest('[data-m411]'); if (m4) { if (!plainClick(e)) return; e.preventDefault(); return route('onething/411/' + m4.dataset.m411); }
     const m4n = e.target.closest('[data-m411new]'); if (m4n) { const o = crear411(m4n.dataset.m411new); if (o) { flash('4-1-1 de ' + fmtMes(p411(o)) + ' creado: los objetivos anuales vienen del mes anterior.'); route('onething/411/' + p411(o)); } return; }
     const gn = e.target.closest('[data-gpsnew]'); if (gn) { const o = crearGPS(gn.dataset.gpsnew); if (o) { flash('GPS ' + gpsAnio(o) + ' creado. Toca cada campo para escribirlo.'); route('onething/gps/' + gpsAnio(o)); } return; }
-    const bg = e.target.closest('[data-big]'); if (bg) { const f = bg.closest('[data-edit]'); return openEditor(bg.dataset.big, { mano: lastPen, ink: f?.dataset.ink || '' }); }
-    const ed = e.target.closest('[data-edit]'); if (ed) { if (lastPen || Date.now() - inkTs < 900) return; return openEditor(ed.dataset.edit, { ink: ed.dataset.ink || '' }); } // con el lápiz se escribe encima, sin ventana
+    const ed = e.target.closest('[data-edit]'); if (ed) { if (lastPen || Date.now() - inkTs < 900 || e.target.closest('.ot-ta')) return; return typeStart(ed); } // dedo o ratón: cursor ahí mismo · lápiz: se escribe a mano encima
     if (e.target.closest('[data-once]')) { addOnce = !addOnce; render(); return $('#diaNew', el)?.focus(); }
     const d = e.target.closest('[data-d]'); if (d) { dia = d.dataset.d === '0' ? dkey() : addDays(dia, +d.dataset.d); if (dia > dkey()) dia = dkey(); return render(); }
     const t = e.target.closest('[data-t]'); if (t && !justDragged) { const r = col.index.get(t.closest('[data-id]').dataset.id); if (r) { const v = !hecho(r, dia); marcar(r, dia, v); if (v && deHoy(dia).every(x => hecho(x, dia))) flash('Todo cumplido. Bien hecho.'); } }
   });
   el.addEventListener('pointerdown', e => { lastPen = e.pointerType === 'pen'; }, true);
-  el.addEventListener('keydown', e => { const ed = e.target.closest?.('[data-edit]'); if (ed && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openEditor(ed.dataset.edit); } });
+  el.addEventListener('keydown', e => { const ed = e.target.closest?.('[data-edit]'); if (ed && !e.target.closest('.ot-ta') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); typeStart(ed); } });
   el.addEventListener('submit', e => { e.preventDefault(); const i = $('#diaNew', el), v = i.value.trim(); if (!v) return; crear(v, addOnce ? { frec: ['solohoy'], fdia: dia } : {}); i.value = ''; render(); $('#diaNew', el)?.focus(); });
-  on('change', d => { if (d.col === 'dia') render(); });
+  on('change', d => { if (d.col === 'dia' && !typing) render(); }); // mientras tecleas no se repinta (se perdería el cursor)
   on('remote', d => { if (d.col === 'dia') render(); });
   on('cfg', d => { if (d.col === 'dia') render(); });
   on('tags', () => render());

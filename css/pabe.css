@@ -485,7 +485,7 @@ path.mk{mix-blend-mode:multiply}@media (prefers-color-scheme:dark){path.mk{mix-b
 .ot-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 28px}
 .ot-colh{font-size:13px;font-weight:600;margin:4px 0 2px}
 .ot-sheet ol{margin:0;padding-left:22px}.ot-sheet li{padding:2px 0}.ot-sheet li::marker{font-size:13px;color:var(--mut)}
-.ot-f{position:relative;touch-action:pan-y;min-height:30px;padding:5px 22px 4px 4px;border-bottom:1px solid var(--line);border-radius:4px 4px 0 0;cursor:text}.ot-f:hover,.ot-f:focus-visible{background:var(--soft)}
+.ot-f{position:relative;touch-action:pan-y;min-height:30px;padding:5px 4px 4px;border-bottom:1px solid var(--line);border-radius:4px 4px 0 0;cursor:text}.ot-f:hover,.ot-f:focus-visible{background:var(--soft)}
 .ot-vals{display:flex;align-items:flex-end;gap:10px;font-size:13px;font-weight:600}.ot-vals .ot-f{flex:1}
 .ot-weeks{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .ot-week{padding:8px 10px;border-right:1px solid var(--line)}.ot-week:last-child{border-right:0}
@@ -553,7 +553,8 @@ html.mano-font .tx:not(.kb){font-family:'PabeMano',var(--font,system-ui),sans-se
 @media (max-width:600px){.cl-panel{left:8px;right:8px;width:auto;bottom:calc(70px + env(safe-area-inset-bottom));max-height:calc(100% - 130px)}.cl-pill{top:auto;bottom:calc(76px + env(safe-area-inset-bottom));left:8px;right:8px;transform:none;max-width:none}.cl-pill .btn,.cl-link{min-height:44px}.cl-big{height:48px}}
 
 /* One Thing: escribir a mano encima de cada línea */
-.ot-big{position:absolute;right:0;bottom:3px;width:20px;height:20px;padding:0;border:0;background:none;color:var(--mut,#888);font-size:13px;line-height:1;opacity:.45;cursor:pointer}.ot-big:hover,.ot-f:focus-within .ot-big{opacity:1}
-.ot-readonly .ot-big{display:none}
 .ot-ink{position:fixed;z-index:70;touch-action:none;border-radius:8px;background:rgba(255,255,255,.04);outline:1px dashed rgba(127,127,127,.35)}
 .ot-ink.reading{outline-style:solid;animation:otInk 1s ease-in-out infinite alternate}@keyframes otInk{from{opacity:1}to{opacity:.55}}
+.ot-ta{display:block;width:100%;border:0;outline:none;resize:none;overflow:hidden;background:transparent;padding:0;margin:0;font-family:'PabeMano',Caveat,'Bradley Hand','Segoe Print',cursive;line-height:1.15;color:var(--ink);caret-color:var(--sel,#3e63dd)}
+.ot-f.typing{background:var(--soft);border-bottom-color:var(--sel,#3e63dd)}
+.ot-letter .ot-f.typing .ot-ta{min-height:300px;line-height:34px}
