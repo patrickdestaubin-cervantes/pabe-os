@@ -40,7 +40,7 @@ const HTML = `
 <div class="nt-top">
  <a class="libb" id="ntLib" href="#notas/todas" title="Todas las notas (Ctrl+K)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lg">Todas las notas</span><span class="sm">Notas</span></a>
  <input id="ntTitle" class="nt-title" placeholder="Sin título" autocomplete="off" aria-label="Nombre de la nota">
- <div id="ntChips" class="nt-chips"></div><button id="ntTagBtn" class="ghost">+ área</button><button id="ntShare" class="ghost nt-share" hidden>Compartir</button><div class="nt-sharepop" id="ntSharePop" hidden></div>
+ <div id="ntChips" class="nt-chips"></div><button id="ntTagBtn" class="ghost">+ área</button><a id="ntBlink" class="ghost nt-blink" hidden target="_blank" rel="noopener" title="Abrir el libro Odyssée en Blink">📖 Odyssée</a><button id="ntShare" class="ghost nt-share" hidden>Compartir</button><div class="nt-sharepop" id="ntSharePop" hidden></div>
 </div>
 <div class="nt-side"><button id="ntZoom" class="nt-zoom" title="Restablecer vista">100%</button></div>
 <button id="ntMic" class="nt-mic" title="Dictar: lo que digas se escribe con tu letra (mantén pulsado para enseñarle tu letra)" aria-label="Dictar con tu letra"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><div class="nt-dict" id="ntDict" hidden></div>
@@ -576,7 +576,10 @@ function focusLast() {
 }
 
 /* =================== pintar nota =================== */
-function renderChips() { paintShare(); $('#ntChips').innerHTML = cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join(''); }
+// Notas de francés: botón para abrir Blink (libro Odyssée, UNED Francés A1). En Android abre la app; si no está, Google Play (botón «Abrir»).
+const BLINK_URL = /Android/i.test(navigator.userAgent) ? 'intent://www.blinklearning.com/#Intent;scheme=https;package=com.blinklearning;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.blinklearning') + ';end' : 'https://www.blinklearning.com';
+function paintBlink() { const b = $('#ntBlink'); if (!b || !cur) return; const fr = tags.list(SYS).filter(t => /^franc(e|ai)s\s*a1$/.test(nrm(t.nombre))).map(t => t.id); b.hidden = !cur.meta.tags.some(id => fr.includes(id)); b.href = BLINK_URL; }
+function renderChips() { paintShare(); paintBlink(); $('#ntChips').innerHTML = cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join(''); }
 function renderTabs() { $('#ntTabs').innerHTML = cur.meta.tabs.map(t => `<button class="tab${t.id === cur.tab ? ' on' : ''}" data-tab="${t.id}" title="Doble clic para renombrar">${esc(t.name)}</button>`).join('') + `<button class="tab" id="ntAddTab" aria-label="Nueva pestaña">+</button>`; }
 function renderNote() { $('#ntTitle').value = cur.meta.title; renderChips(); renderTabs(); renderItems(); }
 
@@ -732,6 +735,31 @@ function lassoSelect(P) {
 
 /* ---------- menú flotante ---------- */
 let menuFor = null, menuPt = null, menuW = null;
+// Poner una palabra en lugar de un enlace largo (o cambiarla). Vacío = vuelve a verse la dirección completa.
+function nameLink(it) {
+  if (!it || it.t !== 'x') return;
+  const t = it.lk?.[0] || autoUrls(it.s, it.lk)[0]; if (!t) return;
+  const [a, b, url] = t, named = !!it.lk?.some(x => x[0] === a && x[1] === b);
+  document.querySelector('.nt-lname')?.remove();
+  const p = document.createElement('form'); p.className = 'nt-lname pop';
+  p.innerHTML = `<h4>Nombre del enlace</h4><p class="mut">${esc(url.length > 60 ? url.slice(0, 57) + '…' : url)}</p><input id="ntLName" maxlength="60" placeholder="Por ejemplo: Odyssée, factura, web…" value="${named ? esc(it.s.slice(a, b)) : ''}" autocomplete="off" enterkeyhint="done"><div class="newt-row"><button type="button" class="ghost" data-x>Cancelar</button><span style="flex:1"></span><button class="btn">Guardar</button></div>`;
+  document.body.appendChild(p); const inp = p.querySelector('input'); setTimeout(() => inp.focus(), 30);
+  const close = () => { p.remove(); document.removeEventListener('pointerdown', out, true); };
+  const out = e => { if (!p.contains(e.target)) close(); }; document.addEventListener('pointerdown', out, true);
+  p.querySelector('[data-x]').onclick = close;
+  p.onsubmit = e => {
+    e.preventDefault(); const w = inp.value.trim().replace(/\s+/g, ' '), txt = w || url;
+    snap(); it.s = it.s.slice(0, a) + txt + it.s.slice(b);
+    const r = runsEdit(it.r, a, b - a, txt.length, undefined); if (r.length) it.r = r; else delete it.r;
+    const lk = runsEdit((it.lk || []).filter(x => !(x[0] === a && x[1] === b)), a, b - a, txt.length, null);
+    setLk(it, w ? runsNorm([...lk, [a, a + txt.length, url]]) : lk);
+    close(); renderItems(); dirty(); flash(w ? `Enlace guardado como «${w}»: tócalo para abrirlo` : 'El enlace vuelve a verse completo');
+  };
+}
+// Tocar un enlace (fuera de la edición) lo abre; al escribir dentro del cuadro no se abre
+function openLinkFrom(e) {
+  const a = e.target.closest?.('#ntStage a.lnk'); if (!a || a.closest('.tx.editing')) return null; return a;
+}
 function showMenu(kind, pt) {
   const m = $('#ntMenu'); menuFor = kind; menuPt = pt || null; menuW = pt ? toW({ clientX: pt.x, clientY: pt.y }) : null;
   const b = [];
@@ -739,6 +767,7 @@ function showMenu(kind, pt) {
     const list = selItems(), one = list.length === 1 ? list[0] : null;
     if (!list.length) return hideMenu();
     if (one?.t === 'x') b.push(['edit', 'Editar']);
+    if (one?.t === 'x' && (one.lk?.length || autoUrls(one.s).length)) b.push(['lname', one.lk?.length ? 'Cambiar nombre del enlace' : 'Poner nombre al enlace']);
     b.push(['copy', 'Copiar'], ['cut', 'Cortar'], ['dup', 'Duplicar']);
     if (list.some(i => i.t === 's')) b.push(['copytx', 'Copiar como texto'], ['tidy', 'Ordenar letra']);
     if (list.some(i => i.t === 'x') && document.documentElement.classList.contains('mano-font')) b.push(['kbfont', list.filter(i => i.t === 'x').every(i => i.kb) ? 'Ver con mi letra' : 'Letra de teclado']);
@@ -764,6 +793,7 @@ function placeMenu() {
 }
 function menuAction(k) {
   const w = menuW; hideMenu();
+  if (k === 'lname') return nameLink(selItems()[0]);
   if (k === 'edit') { const it = selItems()[0], el = it && itemsEl.querySelector(`[data-id="${it.id}"]`); if (el) edit(el); }
   if (k === 'copy') copySel(false);
   if (k === 'copytx') copyHandText(selItems());
@@ -1003,11 +1033,23 @@ function addText(w, initial) {
    Lo que no está en un tramo lleva el color del cuadro (i.c, o negro). Seleccionar texto + elegir color = ese trozo cambia;
    sin seleccionar, lo que escribas a partir de ahí sale en el color elegido. */
 let txSnap = null, txPen = null; // última selección dentro del cuadro que se escribe · color pendiente para lo próximo que se teclee
+// Enlaces: las direcciones escritas (https://…) se abren al tocarlas; i.lk = [[desde, hasta, url], …] son palabras que llevan a un enlace
+const URL_RE = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]»]/g;
+function autoUrls(s, lk = []) { const out = []; for (const m of String(s || '').matchAll(URL_RE)) { const a = m.index, b = a + m[0].length; if (!lk.some(([x, y]) => x < b && y > a)) out.push([a, b, m[0]]); } return out; }
 function txHtml(i) {
-  const s = String(i.s ?? '') + (String(i.s ?? '').endsWith('\n') ? '\n' : ''); if (!i.r?.length) return esc(s);
-  let out = '', p = 0;
-  for (const [a, b, c] of i.r) { if (a < p || a >= s.length) continue; if (a > p) out += esc(s.slice(p, a)); out += `<span data-c="${esc(c)}" style="color:${penCss(c)}">${esc(s.slice(a, b))}</span>`; p = Math.min(b, s.length); }
-  return out + esc(s.slice(p));
+  const s = String(i.s ?? '') + (String(i.s ?? '').endsWith('\n') ? '\n' : ''), r = i.r || [], lk = (i.lk || []).filter(x => x[1] <= s.length), au = autoUrls(s, lk);
+  if (!r.length && !lk.length && !au.length) return esc(s);
+  const cuts = new Set([0, s.length]); for (const [x, y] of [...r, ...lk, ...au]) { cuts.add(Math.max(0, Math.min(s.length, x))); cuts.add(Math.max(0, Math.min(s.length, y))); }
+  const pts = [...cuts].sort((x, y) => x - y); let out = '';
+  for (let k = 0; k < pts.length - 1; k++) {
+    const x = pts[k], y = pts[k + 1]; if (y <= x) continue;
+    let h = esc(s.slice(x, y)); const c = r.find(q => q[0] <= x && q[1] >= y)?.[2];
+    if (c) h = `<span data-c="${esc(c)}" style="color:${penCss(c)}">${h}</span>`;
+    const l = lk.find(q => q[0] <= x && q[1] >= y), u = !l && au.find(q => q[0] <= x && q[1] >= y);
+    if (l || u) h = `<a class="lnk" data-href="${esc((l || u)[2])}"${u ? ' data-auto="1"' : ''} title="${esc((l || u)[2])}">${h}</a>`;
+    out += h;
+  }
+  return out;
 }
 const rgbHex = v => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(v || ''); return m ? '#' + [m[1], m[2], m[3]].map(n => (+n).toString(16).padStart(2, '0')).join('').toUpperCase() : String(v || '').toUpperCase(); };
 function nodeColor(n, el) {
@@ -1027,10 +1069,15 @@ function txWalk(el) {
   walk(el); return { s, segs };
 }
 function txRead(el) {
-  const { s: raw, segs } = txWalk(el), s = raw.replace(/\n$/, ''), r = [];
-  for (const g of segs) { const b = Math.min(g.a + g.n.data.length, s.length); if (g.c && b > g.a) { const l = r[r.length - 1]; if (l && l[2] === g.c && l[1] === g.a) l[1] = b; else r.push([g.a, b, g.c]); } }
-  return { s, r };
+  const { s: raw, segs } = txWalk(el), s = raw.replace(/\n$/, ''), r = [], lk = [];
+  for (const g of segs) {
+    const b = Math.min(g.a + g.n.data.length, s.length); if (b <= g.a) continue;
+    if (g.c) { const l = r[r.length - 1]; if (l && l[2] === g.c && l[1] === g.a) l[1] = b; else r.push([g.a, b, g.c]); }
+    const an = g.n.parentElement?.closest('a.lnk'); if (an && el.contains(an) && !an.dataset.auto) { const u = an.dataset.href, l = lk[lk.length - 1]; if (l && l[2] === u && l[1] === g.a) l[1] = b; else lk.push([g.a, b, u]); }
+  }
+  return { s, r, lk };
 }
+const setLk = (it, lk) => { if (lk?.length) it.lk = lk; else delete it.lk; };
 function txOffset(el, node, off) {
   if (node.nodeType === 3) { const g = txWalk(el).segs.find(g => g.n === node); return g ? g.a + Math.min(off, node.data.length) : 0; }
   const r = document.createRange(); r.setStart(el, 0); r.setEnd(node, off); const d = document.createElement('div'); d.appendChild(r.cloneContents()); return txWalk(d).s.length;
@@ -1059,7 +1106,7 @@ function txColor(c) {
   const it = items().find(i => i.id === el.dataset.id); if (!it) return false;
   const k = c === (it.c || 'ink') ? null : c, { a, b } = txSnap;
   if (a === b) { txPen = { id: it.id, c: k }; txSelect(el, a); return true; }
-  snap(); const v = txRead(el); it.s = v.s; it.r = runsSet(v.r, a, b, k); if (!it.r.length) delete it.r; txWrite(el, it, a, b); return true;
+  snap(); const v = txRead(el); it.s = v.s; setLk(it, v.lk); it.r = runsSet(v.r, a, b, k); if (!it.r.length) delete it.r; txWrite(el, it, a, b); return true;
 }
 // Texto dentro de un cuadro: saltos de línea reales; los colores de cada trozo se mantienen
 function splitAtCaret(el) { const v = txRead(el), o = txSelOffsets(el), a = o ? o.a : v.s.length, b = o ? o.b : a; return { before: v.s.slice(0, a), after: v.s.slice(b) }; }
@@ -1069,7 +1116,7 @@ function setPlain(el, text, caret, c) {
   while (p < n && v.s[p] === text[p]) p++;
   while (q < n - p && v.s[v.s.length - 1 - q] === text[text.length - 1 - q]) q++;
   const r = runsEdit(v.r, p, v.s.length - p - q, text.length - p - q, c);
-  it.s = text; if (r.length) it.r = r; else delete it.r;
+  it.s = text; if (r.length) it.r = r; else delete it.r; setLk(it, runsEdit(v.lk, p, v.s.length - p - q, text.length - p - q, null));
   txWrite(el, it, caret);
 }
 function editAt(el, e) {
@@ -1545,6 +1592,10 @@ export async function mount(el, opts = {}) {
 
   // el navegador no debe desplazar el lienzo al enfocar un campo (tablas, textos): solo se mueve con la cámara
   stage.addEventListener('scroll', () => { if (stage.scrollTop || stage.scrollLeft) { stage.scrollTop = 0; stage.scrollLeft = 0; } });
+  let lnkDown = null;
+  window.addEventListener('pointerdown', e => { const a = openLinkFrom(e); lnkDown = a ? { a, x: e.clientX, y: e.clientY } : null; if (a) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  window.addEventListener('pointerup', e => { const d = lnkDown; lnkDown = null; if (!d) return; e.stopImmediatePropagation(); if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12) { const u = d.a.dataset.href; if (/^https?:/i.test(u)) window.open(u, '_blank', 'noopener'); } }, true);
+  window.addEventListener('click', e => { if (openLinkFrom(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   stage.addEventListener('pointerdown', onDown); stage.addEventListener('pointermove', onMove);
   stage.addEventListener('pointerup', onUp); stage.addEventListener('pointercancel', onUp);
   ['touchstart', 'touchmove'].forEach(t => stage.addEventListener(t, e => { if (!e.target.closest('.tx.editing') && !e.target.closest('button,a') && !(e.target.closest('.xl') && !e.target.closest('.xl-grip,.rz')) && !(e.target.closest('.tbl') && !e.target.closest('.tbl-h span') && e.touches.length < 2 && t === 'touchstart')) e.preventDefault(); }, { passive: false }));
@@ -1583,9 +1634,9 @@ export async function mount(el, opts = {}) {
   $('#ntPager').addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (!b || !pager) return; if (b.dataset.pg === 'x') pagerOff(); else pagerGo(pager.k + +b.dataset.pg); });
   stage.addEventListener('click', e => { const o = e.target.closest('[data-fopen]'), d = e.target.closest('[data-fdrive]'), x = e.target.closest('[data-fembed]'); if (o || d || x) { const it = items().find(i => i.id === e.target.closest('.it').dataset.id); if (it) x ? embedFileItem(it) : openFile(it.f, !!d); } });
 
-  itemsEl.addEventListener('input', e => { const el = e.target.closest('.tx'); if (!el) return; const it = items().find(i => i.id === el.dataset.id); if (it) { if (el.querySelector('span')) { const v = txRead(el); it.s = v.s; if (v.r.length) it.r = v.r; else delete it.r; } else { it.s = el.innerText.replace(/\n$/, ''); delete it.r; } markLast(it.id); autoTitle(); dirty(); keepCaret(); } });
+  itemsEl.addEventListener('input', e => { const el = e.target.closest('.tx'); if (!el) return; const it = items().find(i => i.id === el.dataset.id); if (it) { if (el.querySelector('span,a')) { const v = txRead(el); it.s = v.s; if (v.r.length) it.r = v.r; else delete it.r; setLk(it, v.lk); } else { it.s = el.innerText.replace(/\n$/, ''); delete it.r; delete it.lk; } markLast(it.id); autoTitle(); dirty(); keepCaret(); } });
   window.visualViewport?.addEventListener('resize', () => { if (editing()) keepCaret(); }); // al abrirse el teclado
-  itemsEl.addEventListener('focusout', e => { const el = e.target.closest('.tx'); if (!el) return; txSnap = txPen = null; el.contentEditable = 'false'; el.classList.remove('editing'); const it = items().find(i => i.id === el.dataset.id); if (it && !it.s.trim()) { cur.doc.tabs[cur.tab] = items().filter(i => i !== it); hist.pop(); renderItems(); dirty(); } });
+  itemsEl.addEventListener('focusout', e => { const el = e.target.closest('.tx'); if (!el) return; txSnap = txPen = null; el.contentEditable = 'false'; el.classList.remove('editing'); const it = items().find(i => i.id === el.dataset.id); if (it && !it.s.trim()) { cur.doc.tabs[cur.tab] = items().filter(i => i !== it); hist.pop(); renderItems(); dirty(); } else if (it && (it.lk?.length || autoUrls(it.s).length)) el.innerHTML = txHtml(it); }); // al terminar de escribir, los enlaces se ven como enlaces
   // color elegido sin seleccionar nada: lo próximo que teclees sale en ese color
   itemsEl.addEventListener('beforeinput', e => {
     const el = e.target.closest?.('.tx.editing'); if (!el || !txPen || txPen.id !== el.dataset.id || e.inputType !== 'insertText' || !e.data) return;
@@ -1599,7 +1650,7 @@ export async function mount(el, opts = {}) {
   itemsEl.addEventListener('compositionend', () => {
     const k = txComp; txComp = null; if (!k) return;
     setTimeout(() => { const el = k.el, it = items().find(i => i.id === el.dataset.id); if (!it || !el.isConnected) return; const v = txRead(el), b = k.a + v.s.length - k.n, o = txSelOffsets(el); if (b <= k.a) return;
-      txPen = null; it.s = v.s; it.r = runsSet(v.r, k.a, b, k.c); if (!it.r.length) delete it.r; txWrite(el, it, o ? o.a : b, o ? o.b : b); }, 0);
+      txPen = null; it.s = v.s; setLk(it, v.lk); it.r = runsSet(v.r, k.a, b, k.c); if (!it.r.length) delete it.r; txWrite(el, it, o ? o.a : b, o ? o.b : b); }, 0);
   });
   document.addEventListener('selectionchange', () => { const el = document.activeElement; if (!el?.classList?.contains('tx') || !el.classList.contains('editing')) return; const o = txSelOffsets(el); if (o) { if (txPen && !txComp && txSnap && (o.a !== txSnap.a || o.b !== txSnap.b)) txPen = null; txSnap = { id: el.dataset.id, ...o }; } });
   // tocar el círculo de color o la paleta no quita el cursor ni la selección del cuadro de texto
