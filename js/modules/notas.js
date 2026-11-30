@@ -82,7 +82,7 @@ function isBlank() { return !cur.meta.title.trim() && !cur.meta.tags.length && O
 let saveT;
 // Nota nueva + empezar a dictar o escribir en los primeros segundos = es un recordatorio rápido:
 // se le pone sola la etiqueta «Recordatorios» (si ya existe). Pasado ese margen, no se toca nada.
-const AUTO_TAG_MS = 5000;
+const AUTO_TAG_MS = 2500;
 function autoReminder() {
   if (!cur || cur.saved || cur.autoTag || !cur.openedAt) return;
   cur.autoTag = true; // solo se decide una vez por nota
@@ -1476,12 +1476,24 @@ async function openFile(ref, inDrive) {
 // Áreas: primero el campo para crear (siempre a la vista, también con el teclado del móvil abierto) y debajo la lista
 let tagPlace = null;
 function renderTagPop(msg = '') {
-  const list = tags.list(SYS), used = tags.usedColors(SYS), pop = $('#ntTagPop');
-  pop.innerHTML = `<form class="newt top" id="ntNewT"><div class="newt-row"><input type="text" id="ntTName" placeholder="Nueva área" maxlength="32" autocomplete="off" enterkeyhint="done"><button class="btn">Crear</button></div>
-  <div class="pal">${PALETTE.map(c => `<button type="button" data-c="${c}" style="--c:${c}" ${used.has(c.toLowerCase()) ? 'disabled' : ''} class="${c === pop.dataset.color ? 'on' : ''}" aria-label="Color"></button>`).join('')}</div>
+  const used = tags.usedColors(SYS), pop = $('#ntTagPop'), q = $('#ntTName')?.value || '';
+  pop.innerHTML = `<form class="newt top" id="ntNewT"><div class="newt-row"><input type="text" id="ntTName" placeholder="Buscar o crear área" maxlength="32" autocomplete="off" enterkeyhint="done"><button class="btn" id="ntTCreate">Crear</button></div>
+  <div class="pal" id="ntTPal">${PALETTE.map(c => `<button type="button" data-c="${c}" style="--c:${c}" ${used.has(c.toLowerCase()) ? 'disabled' : ''} class="${c === pop.dataset.color ? 'on' : ''}" aria-label="Color"></button>`).join('')}</div>
   ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}</form>
-  <h4>Áreas</h4>${list.length ? list.map(t => `<button class="trow" data-tg="${t.id}" style="--c:${t.color}"><i></i><span>${esc(t.nombre)}</span><em>${cur.meta.tags.includes(t.id) ? '✓' : ''}</em></button>`).join('') : '<p class="mut pad">Aún no hay áreas.</p>'}`;
-  tagPlace?.();
+  <h4 id="ntTH">Áreas</h4><div id="ntTList"></div>`;
+  $('#ntTName').value = q; tagList(); tagPlace?.();
+}
+// Mientras escribes: salen las áreas que ya existen con esas letras (para marcarlas) y «Crear» solo si no existe
+const tnorm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function tagList() {
+  const pop = $('#ntTagPop'), q = tnorm($('#ntTName')?.value), all = tags.list(SYS);
+  const list = q ? all.filter(t => tnorm(t.nombre).includes(q)).sort((a, b) => (tnorm(b.nombre).startsWith(q) - tnorm(a.nombre).startsWith(q)) || a.nombre.localeCompare(b.nombre, 'es')) : all;
+  const exact = q && all.some(t => tnorm(t.nombre) === q), raw = ($('#ntTName')?.value || '').trim();
+  $('#ntTList', pop).innerHTML = list.length ? list.map(t => `<button class="trow" data-tg="${t.id}" style="--c:${t.color}"><i></i><span>${esc(t.nombre)}</span><em>${cur.meta.tags.includes(t.id) ? '✓' : ''}</em></button>`).join('')
+    : `<p class="mut pad">${q ? 'No hay ningún área así.' : 'Aún no hay áreas.'}</p>`;
+  $('#ntTH', pop).textContent = q ? (list.length ? 'Coinciden' : 'Áreas') : 'Áreas';
+  const cb = $('#ntTCreate', pop); cb.hidden = !!exact; cb.textContent = raw && !exact ? `Crear «${raw.length > 14 ? raw.slice(0, 13) + '…' : raw}»` : 'Crear';
+  $('#ntTPal', pop).hidden = !!exact || (!!q && list.length > 0 && !raw);
 }
 function openTagPop() { const pop = $('#ntTagPop'); pop.dataset.color = pickColor(SYS); pop.hidden = false; renderTagPop(); pop.scrollTop = 0; tagPlace = fitPop(pop, $('#ntTagBtn')); setTimeout(() => $('#ntTName')?.focus({ preventScroll: true }), 0); }
 
@@ -1655,15 +1667,17 @@ export async function mount(el, opts = {}) {
   document.addEventListener('pointerdown', e => { const p = $('#ntTagPop'); if (p && !p.hidden && !e.target.closest('#ntTagPop') && !e.target.closest('#ntTagBtn')) p.hidden = true; });
   $('#ntTagPop').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.tg) { cur.autoTag = true; const id = b.dataset.tg, a = cur.meta.tags; cur.meta.tags = a.includes(id) ? a.filter(x => x !== id) : [...a, id]; renderChips(); dirty(); renderTagPop(); }
-    if (b.dataset.c) { const n = $('#ntTName').value; $('#ntTagPop').dataset.color = b.dataset.c; renderTagPop(); $('#ntTName').value = n; }
+    if (b.dataset.tg) { cur.autoTag = true; const id = b.dataset.tg, a = cur.meta.tags; cur.meta.tags = a.includes(id) ? a.filter(x => x !== id) : [...a, id]; renderChips(); dirty(); const typed = !!$('#ntTName').value; $('#ntTName').value = ''; renderTagPop(); if (typed) $('#ntTName').focus({ preventScroll: true }); }
+    if (b.dataset.c) { $('#ntTagPop').dataset.color = b.dataset.c; renderTagPop(); $('#ntTName')?.focus({ preventScroll: true }); }
   });
+  $('#ntTagPop').addEventListener('input', e => { if (e.target.id === 'ntTName') tagList(); });
   $('#ntTagPop').addEventListener('submit', e => {
     e.preventDefault(); const nombre = $('#ntTName').value.trim(), color = $('#ntTagPop').dataset.color;
     if (!nombre) return renderTagPop('Escribe un nombre');
-    if (tags.list(SYS).some(t => t.nombre.toLowerCase() === nombre.toLowerCase())) return renderTagPop('Ya existe un área con ese nombre');
+    const ya = tags.list(SYS).find(t => tnorm(t.nombre) === tnorm(nombre));
+    if (ya) { cur.autoTag = true; if (!cur.meta.tags.includes(ya.id)) { cur.meta.tags.push(ya.id); renderChips(); dirty(); } $('#ntTName').value = ''; return renderTagPop(); } // ya existe: Intro la marca
     if (tags.usedColors(SYS).has(color.toLowerCase())) return renderTagPop('Ese color ya lo usa otra área');
-    cur.autoTag = true; const t = tags.add(SYS, nombre, color); cur.meta.tags.push(t.id); $('#ntTagPop').dataset.color = pickColor(SYS); renderChips(); dirty(); renderTagPop();
+    cur.autoTag = true; const t = tags.add(SYS, nombre, color); cur.meta.tags.push(t.id); $('#ntTagPop').dataset.color = pickColor(SYS); renderChips(); dirty(); $('#ntTName').value = ''; renderTagPop();
   });
   $('#ntShare').onclick = () => { const p = $('#ntSharePop'); if (!p.hidden) { p.hidden = true; return; } openShare(); };
   $('#ntSharePop').addEventListener('change', e => { const c = e.target.closest('[data-sh-email]'); if (!c) return; const set = new Set((cur.meta.shared || []).map(lc)); c.checked ? set.add(c.dataset.shEmail) : set.delete(c.dataset.shEmail); cur.meta.shared = [...set]; cur.meta.hiddenFor = (cur.meta.hiddenFor || []).filter(x => !set.has(x)); dirty(); saveNow(); paintShare(); flash(c.checked ? 'Compartida con ' + c.dataset.shEmail : 'Ya no se comparte con ' + c.dataset.shEmail); });
