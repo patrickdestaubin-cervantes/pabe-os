@@ -2,12 +2,16 @@
 // La hoja se escribe en el lienzo de Notas (lápiz, goma, lazo, zoom, teclado…) y debajo se ve la plantilla:
 // títulos, columnas y renglones. plantilla(tipo, titulo) → { svg, w, h, campos: { ruta: { x, y, w } } }
 // «campos» dice dónde va cada dato del formulario antiguo (para pasar lo ya escrito a la hoja nueva).
+// GPS versión 2 (v = 2): una prioridad debajo de otra, a todo el ancho, y cada estrategia con dos renglones.
+// Sus campos llevan n (renglones) y lh (interlineado = distancia entre rayas): el texto escrito cae justo sobre las rayas.
+export const R = 40, TOP = 32; // distancia entre rayas · la raya queda TOP px por debajo de donde empieza el cuadro de texto
+export const TPL_V = { gps: 2 }; // versión que usan las hojas nuevas
 
 const W = 1100, M = 40, LINE = 58;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PER = '#2453c6', NEG = '#d23a3a';
 
-export function plantilla(tipo, titulo = '') {
+export function plantilla(tipo, titulo = '', v = 1) {
   const g = [], campos = {};
   const text = (x, y, s, { size = 15, weight = 600, color = 'currentColor', op = .55, anchor = 'start', ls = 0 } = {}) =>
     g.push(`<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}" fill-opacity="${op}" text-anchor="${anchor}"${ls ? ` letter-spacing="${ls}"` : ''}>${esc(s)}</text>`);
@@ -38,6 +42,24 @@ export function plantilla(tipo, titulo = '') {
     bar(y, 'Objetivos del mes'); y = cols(y + 46, 'mes', 3);
     bar(y, 'Objetivos semanales'); y += 46;
     for (let s = 0; s < 4; s++) { text(M, y + 24, 'Semana ' + (s + 1), { size: 16, op: .7 }); y = cols(y + 30, `sem.${s}`, 3); }
+  } else if (tipo === 'gps' && v >= 2) {
+    head('The ONE Thing · GPS', titulo || 'GPS');
+    const fx = M + 4, fw = W - 2 * M - 8, rules = (x1, r1, n, x2 = W - M) => { for (let k = 0; k < n; k++) line(x1, r1 + k * R, x2, k ? .14 : .24); };
+    y = 130; g.push(`<rect x="${M}" y="${y}" width="${W - 2 * M}" height="150" rx="12" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="2"/>`);
+    text(M + 18, y + 32, 'GOAL · EL ONE THING DEL AÑO', { size: 13, op: .7, ls: 1.2 });
+    rules(M + 18, y + 88, 2, W - M - 18); campos.goal = { x: M + 18, y: y + 88 - TOP, w: W - 2 * M - 36, n: 2, lh: R };
+    y += 186;
+    for (let p = 0; p < 3; p++) {
+      g.push(`<rect x="${M}" y="${y}" width="${W - 2 * M}" height="34" rx="8" fill="${NEG}" fill-opacity=".08"/>`); text(M + 14, y + 23, 'PRIORIDAD ' + (p + 1), { size: 14, color: NEG, op: .85, ls: 1.2 });
+      const t1 = y + 34 + 50; rules(M, t1, 2); campos[`p.${p}.t`] = { x: fx, y: t1 - TOP, w: fw, n: 2, lh: R };
+      y = t1 + R + 34; text(M, y, 'ESTRATEGIAS', { size: 12, op: .6, ls: 1.2 });
+      for (let i = 0; i < 6; i++) {
+        const r1 = y + 44; text(M, r1 - 8, (i + 1) + '.', { size: 15, color: PER, op: .6 });
+        rules(M + 26, r1, 2); campos[`p.${p}.s.${i}`] = { x: M + 30, y: r1 - TOP, w: W - 2 * M - 34, n: 2, lh: R };
+        y = r1 + R;
+      }
+      y += 44;
+    }
   } else if (tipo === 'gps') {
     head('The ONE Thing · GPS', titulo || 'GPS');
     y = 130; g.push(`<rect x="${M}" y="${y}" width="${W - 2 * M}" height="150" rx="12" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="2"/>`);

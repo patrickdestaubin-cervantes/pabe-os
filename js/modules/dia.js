@@ -8,7 +8,7 @@ import { plainClick } from '../ui.js';
 import { collection, tags, on, sync } from '../store.js';
 import { supa } from '../supa.js';
 import { createTable, pickColor } from '../tabla.js';
-import { plantilla } from '../ot-plantilla.js';
+import { plantilla, TPL_V } from '../ot-plantilla.js';
 import { hojaPreview } from './notas.js';
 import { agente } from '../agente.js';
 import { loadHand, paintHands, onHand, hasHand } from '../mano.js';
@@ -260,7 +260,7 @@ function renderOT() {
 const notasCol = collection('notas');
 const hojaTitulo = o => o.tipo === '411' ? '4-1-1 · ' + fmtMes(p411(o)) : o.tipo === 'gps' ? (o.titulo || 'GPS ' + gpsAnio(o)) : 'Someday Letter';
 function renderHoja(o) {
-  const L = plantilla(o.tipo, hojaTitulo(o)), hay = o.nota && notasCol.index.get(o.nota) && !notasCol.index.get(o.nota).deleted;
+  const nm = o.nota && notasCol.index.get(o.nota), hay = nm && !nm.deleted, L = plantilla(o.tipo, hojaTitulo(o), hay ? (nm.tplv || 1) : (TPL_V[o.tipo] || 1));
   return `<section class="ot-sheet ot-hoja">
     <button class="ot-prev" data-hoja title="Abrir la hoja para escribir">${hay ? L.svg.replace('</svg>', `<g class="ot-pv" data-pv="${esc(o.nota)}"></g></svg>`) : L.svg}<span class="btn ot-go">✎ ${hay ? 'Abrir la hoja' : 'Empezar a escribir'}</span></button>
     <p class="mut ot-tip">Se abre como un lienzo: escribe con el lápiz encima de la plantilla, borra con la goma o tachando, haz zoom con dos dedos. Tu letra se lee sola.</p>
@@ -271,10 +271,10 @@ async function abrirHoja(o) {
   if (!o) return; await notasCol.init();
   const ya = o.nota && notasCol.index.get(o.nota);
   if (ya && !ya.deleted) { location.hash = '#notas/' + o.nota; return; }
-  const titulo = hojaTitulo(o), L = plantilla(o.tipo, titulo), its = [];
-  for (const [path, c] of Object.entries(L.campos)) { const v = String(getP(o, path) || '').trim(); if (v) its.push({ id: gid(), t: 'x', x: c.x, y: c.y, s: v, mw: c.w }); }
+  const tplv = TPL_V[o.tipo] || 1, titulo = hojaTitulo(o), L = plantilla(o.tipo, titulo, tplv), its = [];
+  for (const [path, c] of Object.entries(L.campos)) { const v = String(getP(o, path) || '').trim(); if (v) its.push({ id: gid(), t: 'x', x: c.x, y: c.y, s: v, mw: c.w, ...(c.n ? { n: c.n, lh: c.lh } : {}) }); }
   const area = tags.list('areas').find(x => nrm(x.nombre) === 'one thing') || tags.add('areas', 'One Thing', pickColor('areas'));
-  const tab = gid(), m = { id: gid(), title: titulo, titleManual: true, tags: [area.id], tabs: [{ id: tab, name: 'Hoja 1' }], created: Date.now(), updated: Date.now(), text: its.map(i => i.s).join('\n'), files: [], valores: {}, plantilla: o.tipo };
+  const tab = gid(), m = { id: gid(), title: titulo, titleManual: true, tags: [area.id], tabs: [{ id: tab, name: 'Hoja 1' }], created: Date.now(), updated: Date.now(), text: its.map(i => i.s).join('\n'), files: [], valores: {}, plantilla: o.tipo, ...(tplv > 1 ? { tplv } : {}) };
   await notasCol.put(m, { tabs: { [tab]: its } });
   o.nota = m.id; save(o);
   location.hash = '#notas/' + m.id;
