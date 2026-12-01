@@ -785,6 +785,14 @@ function bboxOf(i) {
 }
 const unionBox = bs => bs.reduce((a, b) => ({ x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1), x2: Math.max(a.x2, b.x2), y2: Math.max(a.y2, b.y2) }));
 function originOf(list) { let x = Infinity, y = Infinity; list.forEach(i => { if (i.t === 's') { const st = i.v === 2 ? 3 : 2; for (let k = 0; k < i.p.length; k += st) { x = Math.min(x, i.p[k]); y = Math.min(y, i.p[k + 1]); } } else { x = Math.min(x, i.x); y = Math.min(y, i.y); } }); return { x, y }; }
+// Escalar un elemento (desde su copia original o) respecto al punto (ax, ay)
+function scaleItem(i, o, ax, ay, f) {
+  const X = x => rd(ax + (x - ax) * f), Y = y => rd(ay + (y - ay) * f);
+  if (i.t === 's') { const st = o.v === 2 ? 3 : 2; i.p = o.p.slice(); for (let k = 0; k < i.p.length; k += st) { i.p[k] = X(o.p[k]); i.p[k + 1] = Y(o.p[k + 1]); if (st === 3) i.p[k + 2] = rd2(o.p[k + 2] * f); } if (o.w) i.w = rd2(o.w * f); return; }
+  i.x = X(o.x); i.y = Y(o.y);
+  if (i.t === 'x') { const fs = Math.max(6, Math.round((o.fs || TXT) * f)); if (fs === TXT) delete i.fs; else i.fs = fs; if (o.mw) i.mw = Math.round(o.mw * f); if (o.lh) i.lh = rd(o.lh * f); delete i.n; return; }
+  if (o.w) i.w = rd(o.w * f); if (o.h) i.h = rd(o.h * f);
+}
 function shiftItem(i, dx, dy) { if (i.t === 's') { const st = i.v === 2 ? 3 : 2; for (let k = 0; k < i.p.length; k += st) { i.p[k] = rd(i.p[k] + dx); i.p[k + 1] = rd(i.p[k + 1] + dy); } } else { i.x = rd(i.x + dx); i.y = rd(i.y + dy); } }
 // recuadro de la selección: cuando hay trazos o varios elementos
 const boxOn = () => sel.size > 1 || selItems().some(i => i.t === 's');
@@ -793,6 +801,7 @@ function drawSelBox() {
   if (!sel.size || !boxOn()) { b.hidden = true; return; }
   const bb = unionBox(selItems().map(bboxOf)), pad = 6 / cam.k;
   b.hidden = false; b.style.transform = ''; Object.assign(b.style, { left: bb.x1 - pad + 'px', top: bb.y1 - pad + 'px', width: bb.x2 - bb.x1 + 2 * pad + 'px', height: bb.y2 - bb.y1 + 2 * pad + 'px', borderWidth: 1.5 / cam.k + 'px' });
+  const h = b.firstChild; if (h) { const z = 22 / cam.k; Object.assign(h.style, { width: z + 'px', height: z + 'px', right: -z / 2 + 'px', bottom: -z / 2 + 'px', borderWidth: 1.5 / cam.k + 'px' }); }
 }
 function inSelBox(w) { if (!sel.size || !boxOn()) return false; const bb = unionBox(selItems().map(bboxOf)), pad = 14 / cam.k; return w.x >= bb.x1 - pad && w.x <= bb.x2 + pad && w.y >= bb.y1 - pad && w.y <= bb.y2 + pad; }
 function selectAll() { sel = new Set(items().map(i => i.id)); markSel(); if (sel.size) showMenu('sel'); else flash('La hoja está vacía'); }
@@ -840,7 +849,7 @@ function showMenu(kind, pt) {
     const list = selItems(), one = list.length === 1 ? list[0] : null;
     if (!list.length) return hideMenu();
     if (one?.t === 'x') b.push(['edit', 'Editar']);
-    if (list.some(i => i.t === 'x')) b.push(['fsup', 'A+'], ['fsdn', 'A−']);
+    if (list.some(i => i.t === 'x' || i.t === 's')) b.push(['fsup', 'A+'], ['fsdn', 'A−']);
     if (one?.t === 'x' && (one.lk?.length || autoUrls(one.s).length)) b.push(['lname', one.lk?.length ? 'Cambiar nombre del enlace' : 'Poner nombre al enlace']);
     b.push(['copy', 'Copiar'], ['cut', 'Cortar'], ['dup', 'Duplicar']);
     if (list.some(i => i.t === 's')) b.push(['copytx', 'Copiar como texto'], ['tidy', 'Ordenar letra']);
@@ -869,6 +878,7 @@ function menuAction(k) {
   const w = menuW; hideMenu();
   if (k === 'lname') return nameLink(selItems()[0]);
   if (k === 'dots') return toggleDots();
+  if ((k === 'fsup' || k === 'fsdn') && selItems().some(i => i.t === 's')) { const list = selItems(), bb = unionBox(list.map(bboxOf)), f = k === 'fsup' ? 1.2 : 1 / 1.2; snap(); list.forEach(i => scaleItem(i, JSON.parse(JSON.stringify(i)), bb.x1, bb.y1, f)); renderItems(); dirty(); drawSelBox(); return showMenu('sel'); }
   if (k === 'fsup' || k === 'fsdn') { const tx = selItems().filter(i => i.t === 'x'); snap(); tx.forEach(i => { const a = i.fs || TXT; setFs(i, Math.max(9, Math.min(160, Math.round(a * (k === 'fsup' ? 1.2 : 1 / 1.2)))), a, i.mw); }); renderItems(); dirty(); drawSelBox(); return showMenu('sel'); }
   if (k === 'edit') { const it = selItems()[0], el = it && itemsEl.querySelector(`[data-id="${it.id}"]`); if (el) edit(el); }
   if (k === 'copy') copySel(false);
@@ -1350,6 +1360,8 @@ function onDown(e) {
   const w = toW(e), itEl = e.target.closest('.it');
   if (gapArmed != null) { const r = stage.getBoundingClientRect(); startGap(gapArmed, r.top + cam.y + gapArmed * cam.k, e.clientY); gapArmed = null; return; }
   if (e.button === 1 || space) { act = { k: 'pan', sx: e.clientX, sy: e.clientY, cam: { ...cam } }; stage.classList.add('panning'); return; }
+  // Asa de la esquina del recuadro: agranda o achica lo seleccionado (letra a mano incluida), sin zoom
+  if (e.target.classList.contains('sbz') && sel.size) { hideCaret(); clearTimeout(lpT); const bb = unionBox(selItems().map(bboxOf)); act = { k: 'scalesel', sx: e.clientX, sy: e.clientY, bb, orig: selItems().map(i => [i, JSON.parse(JSON.stringify(i))]), touch: isTouch }; return; }
   // Lazo: rodear para seleccionar (con dedo, ratón o lápiz)
   if (lasso) { hideCaret(); sel = new Set(); markSel(); const el = document.createElementNS('http://www.w3.org/2000/svg', 'path'); el.setAttribute('class', 'nt-lasso'); ink.appendChild(el); act = { k: 'lasso', P: [rd(w.x), rd(w.y)], el, touch: isTouch }; return; }
   if (eraser || (isPen && (e.buttons & 32))) { hideCaret(); snap(); act = { k: 'erase', hit: false }; eraseAt(w); return; }
@@ -1404,6 +1416,13 @@ function onMove(e) {
     else act.el.setAttribute('d', strokeD(act.s));
     return;
   }
+  if (act.k === 'scalesel') {
+    const { bb } = act, w0 = Math.max(10, bb.x2 - bb.x1), h0 = Math.max(10, bb.y2 - bb.y1), dx = (e.clientX - act.sx) / cam.k, dy = (e.clientY - act.sy) / cam.k;
+    const f = Math.max(.15, Math.min(8, ((w0 + dx) / w0 + (h0 + dy) / h0) / 2)); if (!act.snapped) { if (Math.abs(f - 1) < .01) return; snap(); act.snapped = true; }
+    act.f = f; for (const [i, o] of act.orig) scaleItem(i, o, bb.x1, bb.y1, f);
+    if (!act.raf) act.raf = requestAnimationFrame(() => { act && (act.raf = 0); renderItems(); drawSelBox(); });
+    return;
+  }
   if (act.k === 'erase') { eraseAt(toW(e)); return; }
   if (act.k === 'move') { const dx = (e.clientX - act.sx) / cam.k, dy = (e.clientY - act.sy) / cam.k; if (!act.moved) { if (Math.hypot(dx, dy) * cam.k < 4) return; snap(); act.moved = true; } act.it.x = rd(act.x0 + dx); act.it.y = rd(act.y0 + dy); act.el.style.left = act.it.x + 'px'; act.el.style.top = act.it.y + 'px'; act.adx = act.it.x - act.x0; act.ady = act.it.y - act.y0; act.att.forEach(s => ink.querySelector(`[data-id="${s.id}"]`)?.setAttribute('transform', `translate(${act.adx} ${act.ady})`)); return; }
   if (act.k === 'resize' && act.it.t === 'x') { // cuadro de texto: el asa agranda o achica la letra (y su ancho) de ESTE cuadro
@@ -1430,6 +1449,7 @@ function onUp(e) {
   if (a.k === 'pan' && a.tap && ok) { if (!selectLineAt(e)) tapAt(e); return; }
   if (a.k === 'move') { if (a.moved) { if (a.att?.length) { a.att.forEach(s => shiftItem(s, a.adx, a.ady)); renderItems(); } dirty(); drawSelBox(); } else if (ok && a.it.t === 'x' && sel.size <= 1) editAt(a.el, e); else if (ok) showMenu('sel'); return; }
   if (a.k === 'resize' && a.snapped) { dirty(); if (a.it.t === 'pdf' || a.it.t === 'x') renderItems(); if (a.it.t === 'x') showMenu('sel'); }
+  if (a.k === 'scalesel') { if (a.raf) cancelAnimationFrame(a.raf); if (a.snapped) { renderItems(); dirty(); drawSelBox(); showMenu('sel'); } return; }
   if (a.k === 'erase') { if (a.hit) dirty(); else hist.pop(); }
 }
 let act0v = 0;
@@ -1682,7 +1702,7 @@ export async function mount(el, opts = {}) {
   stage = $('#ntStage'); world = $('.nt-world', el); ink = $('.nt-ink', el); itemsEl = $('.nt-items', el);
   tplEl = document.createElement('div'); tplEl.className = 'nt-tpl'; world.prepend(tplEl); // plantilla de fondo (4-1-1, GPS, Someday Letter)
   caret = document.createElement('div'); caret.className = 'nt-caret'; caret.hidden = true; world.appendChild(caret);
-  const sb = document.createElement('div'); sb.className = 'nt-selbox'; sb.hidden = true; world.appendChild(sb);
+  const sb = document.createElement('div'); sb.className = 'nt-selbox'; sb.hidden = true; sb.innerHTML = '<span class="sbz" title="Arrastra para agrandar o achicar"></span>'; world.appendChild(sb);
   await col.init(); await tags.init(); tags.system(SYS, 'Áreas');
   loadGlyphs().catch(() => {}); // tu letra para los cuadros de texto
   buildTable(); syncTools(); newNote();

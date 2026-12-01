@@ -615,3 +615,9 @@ html.mano-font .tx:not(.kb){font-family:'PabeMano',var(--font,system-ui),sans-se
 @media (max-width:420px){.mn-cards{grid-template-columns:1fr}}
 .mn-prev .ot-go{top:auto;bottom:14px}
 @media (max-width:700px){.mn-prev{overflow-x:auto;-webkit-overflow-scrolling:touch}.mn-prev svg.mn-svg{width:1100px;max-width:none}.mn-prev .ot-go{position:sticky;left:10px;bottom:auto;width:calc(100vw - 110px)}}
+/* asa del recuadro de selección: agranda o achica lo seleccionado (también la letra a mano) */
+.nt-selbox .sbz{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;background:var(--bg);border:1.5px solid var(--sel);cursor:nwse-resize;box-sizing:border-box}
+.nt-selbox .sbz::before{content:'';position:absolute;inset:-60%}
+/* PABE es una app: pellizcar no hace zoom de la página entera (en el One Thing se quedaba ampliada y no se podía salir).
+   El zoom va dentro de cada lienzo (Notas). */
+html,body{touch-action:pan-x pan-y}
