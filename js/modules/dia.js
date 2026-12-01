@@ -272,7 +272,7 @@ async function abrirHoja(o) {
   const ya = o.nota && notasCol.index.get(o.nota);
   if (ya && !ya.deleted) { location.hash = '#notas/' + o.nota; return; }
   const tplv = TPL_V[o.tipo] || 1, titulo = hojaTitulo(o), L = plantilla(o.tipo, titulo, tplv), its = [];
-  for (const [path, c] of Object.entries(L.campos)) { const v = String(getP(o, path) || '').trim(); if (v) its.push({ id: gid(), t: 'x', x: c.x, y: c.y, s: v, mw: c.w, ...(c.n ? { n: c.n, lh: c.lh } : {}) }); }
+  for (const [path, c] of Object.entries(L.campos)) { const v = String(getP(o, path) || '').trim(); if (v) its.push({ id: gid(), t: 'x', x: c.x, y: c.y, s: v, mw: c.w, ...(c.n ? { n: c.n, lh: c.lh } : {}), ...(c.fx ? { fx: c.fx, fs: c.fx } : {}) }); }
   const area = tags.list('areas').find(x => nrm(x.nombre) === 'one thing') || tags.add('areas', 'One Thing', pickColor('areas'));
   const tab = gid(), m = { id: gid(), title: titulo, titleManual: true, tags: [area.id], tabs: [{ id: tab, name: 'Hoja 1' }], created: Date.now(), updated: Date.now(), text: its.map(i => i.s).join('\n'), files: [], valores: {}, plantilla: o.tipo, ...(tplv > 1 ? { tplv } : {}) };
   await notasCol.put(m, { tabs: { [tab]: its } });

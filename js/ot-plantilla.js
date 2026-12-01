@@ -5,7 +5,10 @@
 // GPS versión 2 (v = 2): una prioridad debajo de otra, a todo el ancho, y cada estrategia con dos renglones.
 // Sus campos llevan n (renglones) y lh (interlineado = distancia entre rayas): el texto escrito cae justo sobre las rayas.
 export const R = 40, TOP = 32; // distancia entre rayas · la raya queda TOP px por debajo de donde empieza el cuadro de texto
-export const TPL_V = { gps: 2 }; // versión que usan las hojas nuevas
+export const TPL_V = { gps: 2, '411': 2, someday: 2 }; // versión que usan las hojas nuevas
+// 4-1-1 y Someday v2: el dibujo es el mismo que v1 (los trazos a mano siguen encajando); solo cambia que el texto es grande (fx) y va sobre la raya
+export const TPL_SAME = { '411': true, someday: true };
+const BIG = 28; // tamaño de letra del texto en los renglones de 58 px
 
 const W = 1100, M = 40, LINE = 58;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -24,7 +27,7 @@ export function plantilla(tipo, titulo = '', v = 1) {
       const by = y + (i + 1) * LINE;
       if (num) text(x1, by - 8, (i + 1) + '.', { size: 15, color, op: .6 });
       line(x1 + (num ? 26 : 0), by, x2);
-      campos[`${base}.${i}`] = { x: x1 + (num ? 32 : 4), y: by - 40, w: x2 - x1 - (num ? 36 : 8) };
+      campos[`${base}.${i}`] = v >= 2 ? { x: x1 + (num ? 30 : 2), y: by - 46, w: x2 - x1 - (num ? 32 : 4), n: 1, lh: LINE, fx: BIG } : { x: x1 + (num ? 32 : 4), y: by - 40, w: x2 - x1 - (num ? 36 : 8) };
     }
     return y + n * LINE;
   };
@@ -37,7 +40,7 @@ export function plantilla(tipo, titulo = '', v = 1) {
   let y;
   if (tipo === '411') {
     head('The ONE Thing · 4-1-1', titulo || '4-1-1');
-    text(M, 160, 'Valores:', { size: 16, op: .6 }); line(M + 80, 168, W - M); campos.core = { x: M + 88, y: 128, w: W - 2 * M - 96 };
+    text(M, 160, 'Valores:', { size: 16, op: .6 }); line(M + 80, 168, W - M); campos.core = v >= 2 ? { x: M + 86, y: 168 - 46, w: W - 2 * M - 92, n: 1, lh: LINE, fx: BIG } : { x: M + 88, y: 128, w: W - 2 * M - 96 };
     y = 200; bar(y, 'Objetivos anuales'); y = cols(y + 46, 'anual', 3);
     bar(y, 'Objetivos del mes'); y = cols(y + 46, 'mes', 3);
     bar(y, 'Objetivos semanales'); y += 46;
@@ -78,7 +81,7 @@ export function plantilla(tipo, titulo = '', v = 1) {
   } else {
     head('The ONE Thing · Someday Letter', titulo || '¿Dónde estarás algún día?');
     y = 120; for (let i = 0; i < 26; i++) { y += LINE; line(M, y, W - M, .18); }
-    campos.texto = { x: M + 4, y: 140, w: W - 2 * M - 8 };
+    campos.texto = v >= 2 ? { x: M + 2, y: 120 + LINE - 46, w: W - 2 * M - 4, n: 26, lh: LINE, fx: BIG } : { x: M + 4, y: 140, w: W - 2 * M - 8 };
     y += 30;
   }
   const h = y + 20;

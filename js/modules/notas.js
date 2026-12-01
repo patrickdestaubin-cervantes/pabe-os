@@ -9,7 +9,7 @@ import { gcal } from '../gcal.js';
 import { drive } from '../drive.js';
 import { CONFIG } from '../config.js';
 import * as CL from '../clase.js';
-import { plantilla, TPL_V } from '../ot-plantilla.js';
+import { plantilla, TPL_V, TPL_SAME } from '../ot-plantilla.js';
 import { createSheet, importWorkbook, exportWorkbook, sheetFromRows, sheetTSV, newSheet, fmtVal } from '../hoja.js';
 const TXT = 18; // tamaño de letra estándar de los cuadros de texto (cada cuadro puede tener el suyo: i.fs)
 const TX_RZ = '<span class="rz" contenteditable="false"></span>'; // asa para agrandar o achicar un cuadro de texto (letra y ancho juntos)
@@ -663,9 +663,13 @@ const tplOf = () => cur?.meta.plantilla && cur.tab === cur.meta.tabs[0]?.id ? pl
 // Cada texto que estaba en un hueco de la plantilla pasa a su hueco nuevo. Si ya hay trazos a mano, no se toca (no casarían).
 function tplUpgrade() {
   const m = cur.meta, v = TPL_V[m.plantilla]; if (!m.plantilla || !v || (m.tplv || 1) >= v) return;
-  const a = cur.doc.tabs[m.tabs[0].id] || []; if (a.some(i => i.t === 's')) return;
+  const a = cur.doc.tabs[m.tabs[0].id] || []; if (!TPL_SAME[m.plantilla] && a.some(i => i.t === 's')) return;
   const old = plantilla(m.plantilla, m.title, m.tplv || 1).campos, nu = plantilla(m.plantilla, m.title, v).campos;
-  for (const i of a) { if (i.t !== 'x') continue; const k = Object.keys(old).find(k => Math.abs(old[k].x - i.x) < 3 && Math.abs(old[k].y - i.y) < 3); const c = k && nu[k]; if (c) { Object.assign(i, { x: c.x, y: c.y, mw: c.w, n: c.n, lh: c.lh }); delete i.fs; } }
+  const taken = new Set(), inSlot = (c, i) => i.x >= c.x - 30 && i.x <= c.x + c.w && i.y + 20 >= c.y - 6 && i.y + 20 <= c.y + 50 + ((c.n || 1) - 1) * (c.lh || 58);
+  const tx = a.filter(i => i.t === 'x'), keyOf = new Map();
+  for (const i of tx) { const k = Object.keys(old).find(k => !taken.has(k) && Math.abs(old[k].x - i.x) < 3 && Math.abs(old[k].y - i.y) < 3); if (k) { taken.add(k); keyOf.set(i, k); } }
+  for (const i of tx) { if (keyOf.has(i)) continue; const k = Object.keys(old).find(k => !taken.has(k) && inSlot(old[k], i)); if (k) { taken.add(k); keyOf.set(i, k); } } // textos escritos tocando un renglón
+  for (const i of tx) { const k = keyOf.get(i); const c = k && nu[k]; if (c) { Object.assign(i, { x: c.x, y: c.y, mw: c.w, n: c.n, lh: c.lh }); if (c.fx) i.fx = c.fx; delete i.fs; } }
   m.tplv = v; cur.sig = ''; dirty();
 }
 // Textos de la plantilla (i.n renglones): la letra se ajusta para que quepan en sus renglones y no pisen al siguiente
@@ -673,9 +677,9 @@ function fitTpl() {
   if (!tplOf()) return; let ch = false;
   for (const i of items()) {
     if (i.t !== 'x' || !i.n || !i.lh) continue; const el = itemsEl.querySelector(`[data-id="${i.id}"]`); if (!el || el.classList.contains('editing')) continue;
-    const max = i.n * i.lh + 6, fits = () => el.offsetHeight <= max; let fs = i.fs || TXT;
+    const max = i.n * i.lh + 6, top = i.fx || TXT, fits = () => el.offsetHeight <= max; let fs = i.fs || TXT;
     while (!fits() && fs > 11) { fs--; el.style.fontSize = fs + 'px'; }
-    while (fs < TXT) { el.style.fontSize = (fs + 1) + 'px'; if (fits()) fs++; else { el.style.fontSize = fs + 'px'; break; } }
+    while (fs < top) { el.style.fontSize = (fs + 1) + 'px'; if (fits()) fs++; else { el.style.fontSize = fs + 'px'; break; } }
     if (fs !== (i.fs || TXT)) { if (fs === TXT) delete i.fs; else i.fs = fs; ch = true; }
   }
   if (ch) dirty();
@@ -1072,12 +1076,23 @@ function syncTools() {
 const roomRight = x => (stage.clientWidth - cam.x) / cam.k - x - 16 / cam.k;
 // tamaño de letra propio de un cuadro (i.fs); el ancho máximo crece en la misma proporción
 const txMw = i => i.mw || (i.fs ? Math.round(560 * i.fs / TXT) : 0); // sin ancho propio: 560 px a tamaño normal
+// Hueco de la plantilla (One Thing) donde se ha tocado, si está libre: el texto nuevo se pone justo en su renglón
+function tplSlot(w) {
+  const tp = tplOf(); if (!tp) return null; const a = items();
+  for (const c of Object.values(tp.campos)) {
+    if (!c.n || w.x < c.x - 30 || w.x > c.x + c.w || w.y < c.y - 6 || w.y > c.y + c.n * c.lh + 10) continue;
+    if (a.some(i => i.t === 'x' && Math.abs(i.x - c.x) < 3 && Math.abs(i.y - c.y) < 3)) return null;
+    return c;
+  }
+  return null;
+}
 function setFs(i, fs, fs0, mw0) { delete i.n; if (fs === TXT) delete i.fs; else i.fs = fs; if (mw0) i.mw = Math.round(mw0 * fs / fs0); }
 function addText(w, initial) {
   hideCaret(); snap();
   const t = { id: gid(), t: 'x', x: rd(w.x), y: rd(w.y - 14), s: '', z: TXT }; if (pen !== 'ink') t.c = pen; // se escribe con el color del lápiz
-  const minW = 150 / cam.k; if (roomRight(t.x) < minW) t.x = rd(Math.max(-cam.x / cam.k + 12 / cam.k, (stage.clientWidth - cam.x) / cam.k - minW - 16 / cam.k));
-  const room = roomRight(t.x); if (room < 560) t.mw = Math.round(Math.max(minW, room));
+  const slot = tplSlot(w); if (slot) { Object.assign(t, { x: slot.x, y: slot.y, mw: Math.round(slot.w), n: slot.n, lh: slot.lh }); if (slot.fx) t.fx = slot.fx; if ((slot.fx || TXT) !== TXT) t.fs = slot.fx; }
+  const minW = 150 / cam.k; if (!slot && roomRight(t.x) < minW) t.x = rd(Math.max(-cam.x / cam.k + 12 / cam.k, (stage.clientWidth - cam.x) / cam.k - minW - 16 / cam.k));
+  const room = roomRight(t.x); if (!slot && room < 560) t.mw = Math.round(Math.max(minW, room));
   items().push(t); renderItems();
   const el = itemsEl.querySelector(`[data-id="${t.id}"]`); edit(el); if (initial) document.execCommand('insertText', false, initial);
 }
