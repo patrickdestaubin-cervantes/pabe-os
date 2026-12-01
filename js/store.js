@@ -299,6 +299,21 @@ async function applyKV(r) {
   if (r.key === 'ag:key') { try { const cur = localStorage.getItem('pabe:ag:key'); if (r.data?.key && !space.isOwner && (!cur || cur === '""')) localStorage.setItem('pabe:ag:key', JSON.stringify(r.data.key)); } catch (e) {} return; }
   if (r.key.startsWith('file:')) { const m = (await kv.get('files:map')) || {}; if (!m[r.key.slice(5)]) { m[r.key.slice(5)] = r.data.id; await kv.set('files:map', m); emit('file', { localId: r.key.slice(5), id: r.data.id }); } return; }
   if (r.key.startsWith('cfg:') && cols[r.key.slice(4)]?.loaded) return cols[r.key.slice(4)].applyCfg(r.data);
+  if (r.key.startsWith('ui:')) { const k = r.key.slice(3), cur = uiPrefs.get(k); if (!cur || (r.data?.updated || 0) > (cur.updated || 0)) { try { localStorage.setItem(UIK(k), JSON.stringify(r.data)); } catch (e) {} emit('ui', { key: k }); } }
+}
+
+/* ---------- vistas iguales en todos los aparatos ----------
+   Filtros, orden y vista de cada tabla se guardan en la nube (kvs «ui:<tabla>») y llegan al resto de aparatos.
+   Columnas y anchos NO: cada aparato tiene su pantalla. */
+const UIK = k => 'pabe:ui:' + k, uiPend = {}; let uiT = null;
+export const uiPrefs = {
+  get(k) { try { return JSON.parse(localStorage.getItem(UIK(k)) || 'null'); } catch (e) { return null; } },
+  seed(k, data) { try { localStorage.setItem(UIK(k), JSON.stringify({ ...data, updated: 1 })); } catch (e) {} },
+  set(k, data) { const v = { ...data, updated: Date.now() }; try { localStorage.setItem(UIK(k), JSON.stringify(v)); } catch (e) {} uiPend[k] = v; clearTimeout(uiT); uiT = setTimeout(pushUi, 800); },
+};
+async function pushUi() {
+  if (!supa.signedIn) return;
+  for (const [k, v] of Object.entries(uiPend)) { try { await upsertKV('ui:' + k, v, v.updated); if (uiPend[k] === v) delete uiPend[k]; } catch (e) { console.warn('ui', e); } }
 }
 
 // Cambios de otros dispositivos, al instante
@@ -378,6 +393,7 @@ export async function syncNow() {
   if (!supa.signedIn) { setSync('auth'); return; }
   if (running) { again = true; return; }
   running = true; setSync('syncing');
+  if (Object.keys(uiPend).length) pushUi();
   try {
     const work = (async () => {
       if (!space.loaded) await space.load();

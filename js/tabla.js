@@ -1,6 +1,6 @@
 // «Tabla PABE» — tabla tipo Notion, compartida por TODOS los módulos.
 // Cambiar este archivo cambia la tabla en todos los módulos a la vez.
-import { tags as tagStore } from './store.js';
+import { tags as tagStore, uiPrefs, on as onStore } from './store.js';
 import { plainClick, fitPop } from './ui.js';
 
 export const PALETTE = ['#E5484D','#F76B15','#E2A400','#46A758','#12A594','#0090FF','#3E63DD','#8E4EC6','#D6409F','#A18072','#5B5BD6','#2B9A66','#CA244D','#978365','#0D74CE','#6E56CF'];
@@ -51,7 +51,13 @@ export function createTable(el, cfg) {
   if (!P.order.length && cfg.defaultHidden) P.hidden = [...cfg.defaultHidden];
   // Filtros fijos: siempre a la vista encima de la tabla (activos o no). cfg.defaultPins: [{ id: propiedad, tagName?: 'Plan semanal' }]
   if (!P.pins) P.pins = (cfg.defaultPins || []).map((x, i) => ({ key: 'pin' + i, ...x }));
-  const saveP = () => { if (cfg.savePrefs) { cfg.savePrefs(P); return; } try { localStorage.setItem(PK, JSON.stringify(P)); } catch (e) {} };
+  // filtros, orden y vista: iguales en todos los aparatos (en la nube); columnas y anchos: de cada aparato
+  const SHARED = ['sort', 'filters', 'view', 'pins', 'calc', 'names'], cloud = !cfg.prefs && !cfg.savePrefs && cfg.key;
+  const pickShared = () => Object.fromEntries(SHARED.filter(k => P[k] !== undefined).map(k => [k, P[k]]));
+  const takeShared = () => { const u = cloud && uiPrefs.get(cfg.key); if (u) for (const k of SHARED) if (u[k] !== undefined) P[k] = u[k]; return !!u; };
+  if (cloud && !takeShared()) uiPrefs.seed(cfg.key, pickShared()); // lo de este aparato se queda como punto de partida; lo que venga de la nube manda
+  const saveP = () => { if (cfg.savePrefs) { cfg.savePrefs(P); return; } try { localStorage.setItem(PK, JSON.stringify(P)); } catch (e) {} if (cloud) uiPrefs.set(cfg.key, pickShared()); };
+  if (cloud) { const off = onStore('ui', d => { if (!el.isConnected) return off(); if (d.key !== cfg.key) return; takeShared(); try { localStorage.setItem(PK, JSON.stringify(P)); } catch (e) {} render(); }); }
   let q = '', searchOpen = false, editing = null, pop = null, formId = null;
   const openRow = r => { if (!r) return; if (cfg.open) cfg.open(r); else { formId = String(r.id); render(); } };
   const sel = new Set(); // filas seleccionadas para acciones en bloque
