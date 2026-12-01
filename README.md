@@ -6,6 +6,7 @@ Sistema operativo personal de Patrick, organizado por módulos. Web estática (G
 - **Acceso**: inicio de sesión con la cuenta personal de Google (ID de cliente en `js/config.js`).
 - **Tabla PABE** (`js/tabla.js`): tabla tipo Notion compartida por todos los módulos. Un cambio aquí cambia la tabla en todos.
 - **Módulos**: `js/modules/` (Notas listo; Finanzas, Calendario y Viajes por conectar).
+- **Método Natural** (`js/modules/natural.js` + `js/mn-plantilla.js`): gráficas sintotérmicas de Berna y Patrick, una por ciclo. La hoja se escribe en el lienzo de Notas (sin puntos) con la gráfica de fondo; «Pasar a limpio» lee temperaturas (por su casilla), franja, días remarcados y, con Claude, horas y moco. Histórico por años y Normas. Datos en la colección `natural` (compartida con Berna); nada personal en este repositorio.
 - **Calendario (en pruebas)**: `calendario.html` — conectado a Google Calendar de la cuenta personal (`js/gcal.js`), vistas día/semana/mes y Tabla PABE.
 
 Reglas completas: documento «PABE_OS_reglas_y_arquitectura» del proyecto PABE OS en Claude.

@@ -589,7 +589,7 @@ const IS_ANDROID = /Android/i.test(navigator.userAgent) || navigator.userAgentDa
 // Google Play abre directamente la app instalada con «market://launch»; si no estuviera instalada, va a su página para instalarla
 const BLINK_URL = IS_ANDROID ? 'intent://launch?id=com.blinklearning#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.blinklearning') + ';end' : 'https://www.blinklearning.com';
 function paintBlink() { const b = $('#ntBlink'); if (!b || !cur) return; const fr = tags.list(SYS).filter(t => /^franc(e|ai)s\s*a1$/.test(nrm(t.nombre))).map(t => t.id); b.hidden = !cur.meta.tags.some(id => fr.includes(id)); b.href = BLINK_URL; if (IS_ANDROID) b.removeAttribute('target'); }
-function renderChips() { paintShare(); paintBlink(); $('#ntChips').innerHTML = (cur.meta.plantilla ? `<a class="chip nt-otback" href="#dia/onething/${cur.meta.plantilla}">← One Thing</a>` : '') + cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join(''); }
+function renderChips() { paintShare(); paintBlink(); $('#ntChips').innerHTML = (cur.meta.plantilla === 'mn' ? `<a class="chip nt-otback" href="#natural/g/${esc(cur.meta.mnRef || '')}">← Método Natural</a>` : cur.meta.plantilla ? `<a class="chip nt-otback" href="#dia/onething/${cur.meta.plantilla}">← One Thing</a>` : '') + cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join(''); }
 function renderTabs() { $('#ntTabs').innerHTML = cur.meta.tabs.map(t => `<button class="tab${t.id === cur.tab ? ' on' : ''}" data-tab="${t.id}" title="Doble clic para renombrar">${esc(t.name)}</button>`).join('') + `<button class="tab" id="ntAddTab" aria-label="Nueva pestaña">+</button>`; }
 // Fondo de la nota: con puntos (por defecto) o liso. Se guarda en cada nota (doc.liso).
 function toggleDots() { if (!cur) return; if (cur.doc.liso) delete cur.doc.liso; else cur.doc.liso = true; applyCam(); dirty(); flash(cur.doc.liso ? 'Fondo liso' : 'Fondo con puntos'); }
@@ -658,7 +658,29 @@ function itemHtml(i) {
   return `<div class="it fi" data-id="${i.id}" style="${pos}"><span class="fic">${esc(ext)}</span><span class="fn">${esc(i.f.n)}<small>${i.f.sz ? size(i.f.sz) : ''}</small></span>${SHEET_RE.test(i.f.n) || /\.pdf$/i.test(i.f.n) ? `<button class="fa" data-fembed="1">Abrir aquí</button>` : ''}<button class="fa" data-fopen="${esc(i.f.id)}">Abrir</button><button class="fa" data-fdrive="${esc(i.f.id)}">Drive</button></div>`;
 }
 // Hojas del One Thing: la plantilla se ve debajo de lo escrito (solo en la primera hoja de la nota)
-const tplOf = () => cur?.meta.plantilla && cur.tab === cur.meta.tabs[0]?.id ? plantilla(cur.meta.plantilla, cur.meta.title, cur.meta.tplv || 1) : null;
+// Otros módulos pueden registrar su plantilla de fondo (p. ej. Método Natural: la gráfica sintotérmica con sus datos ya ordenados)
+const TPL_EXT = {};
+export function registerTpl(k, fn) { TPL_EXT[k] = fn; if (cur?.meta.plantilla === k) paintTpl(); }
+const tplOf = () => { if (!cur?.meta.plantilla || cur.tab !== cur.meta.tabs[0]?.id) return null; const f = TPL_EXT[cur.meta.plantilla]; if (f) { try { return f(cur.meta); } catch (e) { console.warn('plantilla', e); return null; } } return cur.meta.plantilla === 'mn' ? null : plantilla(cur.meta.plantilla, cur.meta.title, cur.meta.tplv || 1); };
+// Vuelve a pintar la plantilla de la hoja abierta (cuando cambian sus datos desde su módulo)
+export function repaintTpl(id) { if (cur && (!id || cur.meta.id === id)) paintTpl(); }
+// Trazos y textos de la primera hoja de una nota (copia), para que otro módulo los lea
+export async function hojaItems(id) {
+  if (cur?.meta.id === id) { saveNow(); return clone(cur.doc.tabs[cur.meta.tabs[0].id] || []); }
+  await col.init(); const m = col.index.get(id); if (!m || m.deleted) return null;
+  const doc = await col.load(id); return doc ? clone(doc.tabs?.[m.tabs[0]?.id] || []) : null;
+}
+// Cambiar la primera hoja de una nota desde otro módulo: fn(items, doc) la modifica. Se deshace con ↶ si está abierta.
+export async function editHoja(id, fn) {
+  if (cur?.meta.id === id) { const t = cur.meta.tabs[0].id, back = cur.tab; cur.tab = t; snap(); cur.tab = back; fn(cur.doc.tabs[t], cur.doc); if (cur.tab === t) renderItems(); dirty(); saveNow(); return true; }
+  await col.init(); const m = col.index.get(id); if (!m || m.deleted) return false;
+  const doc = await col.load(id); if (!doc) return false; doc.tabs = doc.tabs || {}; const t = m.tabs[0].id; doc.tabs[t] = doc.tabs[t] || [];
+  fn(doc.tabs[t], doc); const mm = clone(m); mm.text = noteText(mm, doc); await col.put(mm, doc); return true;
+}
+// Contorno de un trazo (para dibujarlo fuera de Notas) y su relleno
+export const inkPath = s => strokeD(s);
+export const inkFill = s => s.v === 2 || s.k === 'pencil';
+export const inkBox = s => bboxOf(s);
 // Hoja del One Thing con la plantilla antigua → la nueva (más espacio y el texto sobre las rayas).
 // Cada texto que estaba en un hueco de la plantilla pasa a su hueco nuevo. Si ya hay trazos a mano, no se toca (no casarían).
 function tplUpgrade() {
