@@ -370,7 +370,10 @@ function openCals(btn) {
   const p = $('#calPop', root);
   if (!p.hidden) { p.hidden = true; return; }
   const r = btn.getBoundingClientRect(), host = root.getBoundingClientRect();
-  p.style.top = (r.bottom - host.top + 6) + 'px'; p.style.right = Math.max(8, host.right - r.right) + 'px';
+  // siempre dentro del módulo (en el móvil no queda debajo de la barra de módulos): alineado a la izquierda del botón y sin salirse por la derecha
+  const w = Math.min(330, host.width - 16); p.style.width = w + 'px'; p.style.right = 'auto';
+  p.style.top = (r.bottom - host.top + 6) + 'px'; p.style.left = Math.max(8, Math.min(r.left - host.left, host.width - w - 8)) + 'px';
+  p.style.maxHeight = Math.max(200, innerHeight - r.bottom - 20) + 'px'; p.style.overflowY = 'auto';
   const draw = () => {
     p.innerHTML = `<div class="cal-pl">${cals.map(c => `<label class="cal-ck"><input type="checkbox" data-cal="${esc(c.id)}" ${c.on ? 'checked' : ''}><i style="--c:${c.color}"></i>${esc(calName(c))}${writable(c) ? '' : ' <em>solo ver</em>'}</label>`).join('') || '<p class="mut pad">Conecta Google para ver tus calendarios.</p>'}</div>
     ${needShare && gcal.ready ? `<p class="cal-tip">El calendario de <b>I&amp;S Homes</b> no está compartido con tu cuenta personal. Desde Google Calendar (cuenta de empresa) → I&amp;S Homes → Configuración y uso compartido → «Compartir con personas»: añade patrick.destaubin@gmail.com con «Hacer cambios en eventos». Luego toca «Volver a buscar».</p><button class="cal-b" data-retry>Volver a buscar</button>` : ''}`;
