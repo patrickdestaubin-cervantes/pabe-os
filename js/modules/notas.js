@@ -263,7 +263,7 @@ async function tidyAll(only) {
     // quitar la letra original (solo la que se ha leído)
     const gone = new Set(ink.map(i => i.id)), keep = items().filter(i => !gone.has(i.id));
     items().length = 0; items().push(...keep);
-    const Hc = Math.max(16, Math.min(48, r.T));
+    const Hc = Math.max(12, r.T * 1.05); // mismo tamaño que la letra escrita (antes se limitaba a 48 y salía más pequeña)
     const cnt = {}; ink.forEach(i => { cnt[i.c] = (cnt[i.c] || 0) + 1; }); const col0 = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
     const ws = ink.map(i => i.w).filter(Boolean).sort((a, b) => a - b), w0 = ws[ws.length >> 1];
     const opt = { Hc, step: Math.max(r.step, Math.ceil(Hc * 1.7 / 24) * 24), c: col0, w: w0 };
