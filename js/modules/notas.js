@@ -45,7 +45,7 @@ const HTML = `
  <input id="ntTitle" class="nt-title" placeholder="Sin título" autocomplete="off" aria-label="Nombre de la nota">
  <div id="ntChips" class="nt-chips"></div><button id="ntTagBtn" class="ghost">+ área</button><a id="ntBlink" class="ghost nt-blink" hidden target="_blank" rel="noopener" title="Abrir el libro Odyssée en Blink">📖 Odyssée</a><button id="ntShare" class="ghost nt-share" hidden>Compartir</button><div class="nt-sharepop" id="ntSharePop" hidden></div>
 </div>
-<div class="nt-side"><button id="ntZoom" class="nt-zoom" title="Restablecer vista">100%</button></div>
+<div class="nt-side"><button id="ntDots" class="nt-zoom nt-dots" title="Fondo con puntos o liso" aria-label="Fondo con puntos o liso"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="8" cy="3" r="1.4"/><circle cx="13" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="8" cy="13" r="1.4"/><circle cx="13" cy="13" r="1.4"/></svg></button><button id="ntZoom" class="nt-zoom" title="Restablecer vista">100%</button></div>
 <button id="ntMic" class="nt-mic" title="Dictar: lo que digas se escribe con tu letra (mantén pulsado para enseñarle tu letra)" aria-label="Dictar con tu letra"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><div class="nt-dict" id="ntDict" hidden></div>
 <div class="nt-glyphs" id="ntGlyphs" hidden></div>
 <div class="nt-tabs" id="ntTabs"></div>
@@ -591,7 +591,9 @@ const BLINK_URL = IS_ANDROID ? 'intent://launch?id=com.blinklearning#Intent;sche
 function paintBlink() { const b = $('#ntBlink'); if (!b || !cur) return; const fr = tags.list(SYS).filter(t => /^franc(e|ai)s\s*a1$/.test(nrm(t.nombre))).map(t => t.id); b.hidden = !cur.meta.tags.some(id => fr.includes(id)); b.href = BLINK_URL; if (IS_ANDROID) b.removeAttribute('target'); }
 function renderChips() { paintShare(); paintBlink(); $('#ntChips').innerHTML = (cur.meta.plantilla ? `<a class="chip nt-otback" href="#dia/onething/${cur.meta.plantilla}">← One Thing</a>` : '') + cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join(''); }
 function renderTabs() { $('#ntTabs').innerHTML = cur.meta.tabs.map(t => `<button class="tab${t.id === cur.tab ? ' on' : ''}" data-tab="${t.id}" title="Doble clic para renombrar">${esc(t.name)}</button>`).join('') + `<button class="tab" id="ntAddTab" aria-label="Nueva pestaña">+</button>`; }
-function renderNote() { $('#ntTitle').value = cur.meta.title; renderChips(); renderTabs(); renderItems(); }
+// Fondo de la nota: con puntos (por defecto) o liso. Se guarda en cada nota (doc.liso).
+function toggleDots() { if (!cur) return; if (cur.doc.liso) delete cur.doc.liso; else cur.doc.liso = true; applyCam(); dirty(); flash(cur.doc.liso ? 'Fondo liso' : 'Fondo con puntos'); }
+function renderNote() { applyCam(); $('#ntTitle').value = cur.meta.title; renderChips(); renderTabs(); renderItems(); }
 
 function pathD(p) { if (p.length < 4) return `M${p[0]} ${p[1]}l.01 0`; let d = `M${p[0]} ${p[1]}`; for (let i = 2; i < p.length - 2; i += 2) d += `Q${p[i]} ${p[i + 1]} ${rd((p[i] + p[i + 2]) / 2)} ${rd((p[i + 1] + p[i + 3]) / 2)}`; return d + `L${p[p.length - 2]} ${p[p.length - 1]}`; }
 function polyD(p, closed) { let d = `M${p[0]} ${p[1]}`; for (let i = 2; i < p.length; i += 2) d += `L${p[i]} ${p[i + 1]}`; return d + (closed ? 'Z' : ''); }
@@ -729,7 +731,7 @@ function markSel() {
 function applyCam() {
   world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.k})`;
   const g = 24 * cam.k; stage.style.backgroundSize = `${g}px ${g}px`; stage.style.backgroundPosition = `${cam.x}px ${cam.y}px`;
-  stage.style.backgroundImage = cam.k < .35 ? 'none' : ''; $('#ntZoom').textContent = Math.round(cam.k * 100) + '%';
+  stage.style.backgroundImage = cam.k < .35 || cur?.doc?.liso ? 'none' : ''; $('#ntDots')?.classList.toggle('off', !!cur?.doc?.liso); $('#ntZoom').textContent = Math.round(cam.k * 100) + '%';
   placeMenu();
 }
 function resetCam() { cam = { x: 0, y: 0, k: 1 }; applyCam(); }
@@ -821,7 +823,7 @@ function showMenu(kind, pt) {
     if (one?.t === 'xl') b.push(['xlsx', 'Descargar Excel']);
     if (list.length < items().length) b.push(['all', 'Todo']);
     b.push(['del', 'Eliminar']);
-  } else b.push(['paste', 'Pegar'], ['pastesheet', 'Pegar como hoja'], ['lasso', 'Seleccionar'], ['all', 'Seleccionar todo'], ['gap', 'Mover lo de abajo']);
+  } else b.push(['paste', 'Pegar'], ['pastesheet', 'Pegar como hoja'], ['lasso', 'Seleccionar'], ['all', 'Seleccionar todo'], ['gap', 'Mover lo de abajo'], ['dots', cur?.doc?.liso ? 'Fondo con puntos' : 'Fondo liso']);
   m.innerHTML = b.map(([k, t]) => `<button data-mn="${k}" role="menuitem"${k === 'del' ? ' class="dng"' : ''}>${t}</button>`).join('');
   m.hidden = false; placeMenu();
 }
@@ -840,6 +842,7 @@ function placeMenu() {
 function menuAction(k) {
   const w = menuW; hideMenu();
   if (k === 'lname') return nameLink(selItems()[0]);
+  if (k === 'dots') return toggleDots();
   if (k === 'fsup' || k === 'fsdn') { const tx = selItems().filter(i => i.t === 'x'); snap(); tx.forEach(i => { const a = i.fs || TXT; setFs(i, Math.max(9, Math.min(160, Math.round(a * (k === 'fsup' ? 1.2 : 1 / 1.2)))), a, i.mw); }); renderItems(); dirty(); drawSelBox(); return showMenu('sel'); }
   if (k === 'edit') { const it = selItems()[0], el = it && itemsEl.querySelector(`[data-id="${it.id}"]`); if (el) edit(el); }
   if (k === 'copy') copySel(false);
@@ -1751,6 +1754,7 @@ export async function mount(el, opts = {}) {
   $('#ntFile').onchange = e => { attach([...e.target.files]); e.target.value = ''; };
   mountClase();
   $('#ntZoom').onclick = resetCam;
+  $('#ntDots').onclick = toggleDots;
   $('#ntLib').onclick = e => { if (!plainClick(e)) return; e.preventDefault(); openLib(); }; $('#ntLibClose').onclick = closeLib; $('.nt-lib .scrim', el).onclick = closeLib;
 
   $('#ntTitle').addEventListener('input', e => { cur.meta.title = e.target.value; cur.meta.titleManual = !!e.target.value.trim(); if (!cur.meta.titleManual) autoTitle(); dirty(); });
