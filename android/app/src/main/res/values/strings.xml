@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PABE</string>
+    <string name="servicio_nombre">PABE Bloqueo</string>
+    <string name="servicio_desc">Bloquea las apps que elijas en el horario que pongas en PABE. Solo mira qué app está abierta; no lee lo que escribes ni lo que hay en pantalla.</string>
+</resources>
