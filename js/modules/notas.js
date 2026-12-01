@@ -242,6 +242,9 @@ function tidyHand(only, quiet) {
 // «Ordenar»: renglones a la distancia justa y, si tienes tu alfabeto, la letra reescrita con TU letra registrada
 // (lee lo escrito y lo vuelve a escribir en el mismo sitio con tus letras bonitas). Con el lazo, solo lo seleccionado.
 let tidying = false;
+// Texto con tu letra: cuadro de texto con la fuente PabeMano, del tamaño de la letra (Hc = altura de mayúscula en px)
+const handFs = Hc => Math.max(12, Math.round(Hc / .76));
+function handBox(s, x, base, fs, c, mw) { const it = { id: gid(), t: 'x', x: rd(x - 4), y: rd(base - fs * 1.12), s, fs }; if (fs === TXT) delete it.fs; if (c && c !== 'ink') it.c = c; if (mw) it.mw = Math.round(mw); return it; }
 async function tidyAll(only) {
   if (tidying) return; tidying = true;
   try {
@@ -267,15 +270,11 @@ async function tidyAll(only) {
     // el color de cada renglón se mantiene (el que más se usó en ese renglón)
     const byId = new Map(ink.map(i => [i.id, i]));
     const lineCol = r.lines.map(L0 => { const c = {}; L0.ids.forEach(id => { const i = byId.get(id); if (i) c[i.c] = (c[i.c] || 0) + (i.p?.length || 1); }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || col0; });
-    const newIds = [];
-    const put = (t, pos) => { const n0 = items().length; const p2 = writeHand(t, pos, opt); items().slice(n0).forEach(i => newIds.push(i.id)); return p2; };
-    if (tl.length === r.lines.length) { // cada renglón en su sitio
-      tl.forEach((t, k) => { opt.c = lineCol[k]; put(t, { x: r.lines[k].x1, x0: r.lines[k].x1, y: r.lines[k].base, maxX: Infinity }); });
-    } else {                              // si no cuadran los renglones, todo seguido desde el primero
-      const x0 = Math.min(...r.lines.map(L0 => L0.x1)), maxX = Math.max(x0 + 400, ...ink.map(i => bboxOf(i).x2));
-      let pos = { x: x0, x0, y: r.lines[0].base, maxX };
-      tl.forEach((t, k) => { opt.c = lineCol[Math.min(lineCol.length - 1, Math.round(k * lineCol.length / tl.length))]; pos = put(t, pos); pos = { ...pos, x: x0, y: pos.y + opt.step }; });
-    }
+    // Queda como TEXTO con tu letra (fuente PabeMano): se puede tocar, poner el cursor y corregir con el teclado
+    const newIds = [], fs = handFs(Hc), maxX = Math.max(...ink.map(i => bboxOf(i).x2));
+    const put = (t, x, base, c, lh) => { const it = handBox(t, x, base, fs, c, Math.max(300, maxX - x + 40)); if (lh) it.lh = lh; items().push(it); newIds.push(it.id); };
+    if (tl.length === r.lines.length) tl.forEach((t, k) => put(t, r.lines[k].x1, r.lines[k].base, lineCol[k])); // cada renglón en su sitio
+    else { const x0 = Math.min(...r.lines.map(L0 => L0.x1)); put(tl.join('\n'), x0, r.lines[0].base, col0, opt.step); } // si no cuadran, todo junto desde el primero
     if (only && only.length) { sel = new Set(newIds); markSel(); }
     renderItems(); dirty(); flash('Ordenada y con tu letra · ↶ para deshacer');
   } finally { tidying = false; }
@@ -442,13 +441,17 @@ async function dictate() {
   if (!SR) return flash('Este navegador no deja dictar aquí. Prueba en Chrome o Safari');
   autoReminder(); // tocar el micrófono nada más abrir la nota cuenta como empezar a escribir
   const mic = $('#ntMic'), bub = $('#ntDict');
-  let pos = dictStart(); followPos(pos);
+  let pos = dictStart(), box = null; followPos(pos);
   rec = new SR(); rec.lang = 'es-ES'; rec.continuous = true; rec.interimResults = true;
   rec.onresult = e => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      if (r.isFinal) { const t = r[0].transcript.trim(); if (t) { if (!cur.doc.said) cur.doc.said = t.charAt(0).toUpperCase() + t.slice(1); snap(); pos = writeHand(t, pos, { c: DICT_PEN }); renderItems(); dirty(); followPos(pos); } }
+      if (r.isFinal) { const t = r[0].transcript.trim(); if (t) { if (!cur.doc.said) cur.doc.said = t.charAt(0).toUpperCase() + t.slice(1); snap();
+        // lo dictado es TEXTO con tu letra: se puede tocar y corregir con el teclado
+        if (!box || !items().includes(box)) { box = handBox(t.charAt(0).toUpperCase() + t.slice(1), pos.x0, pos.y, handFs(30 * (SIZES[curSize()]?.[1] || 1)), DICT_PEN, pos.maxX - pos.x0); items().push(box); markLast(box.id); }
+        else box.s += ' ' + t;
+        renderItems(); dirty(); const el = itemsEl.querySelector(`[data-id="${box.id}"]`); if (el) { pos = { ...pos, y: box.y + el.offsetHeight }; followPos(pos); } } }
       else interim += r[0].transcript;
     }
     bub.hidden = !interim; bub.textContent = interim;
