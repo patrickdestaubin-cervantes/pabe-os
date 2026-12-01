@@ -2029,7 +2029,7 @@ async function runJob(job, chunks) {
     const id = isClase(job.tipo) ? await createClassNote(job) : await createMeetingNote(job);
     await kv.del(JOB);
     const here = active() && (!cur || !cur.saved || isBlank());
-    pill(`<span>✓ ${esc(job.title)} lista${job.ev ? ' y vinculada al evento del calendario' : ''}</span>${here ? '' : `<a class="btn" href="#notas/${id}" data-cl="dismiss">Abrir nota</a>`}<button class="cl-link" data-cl="dismiss">Cerrar</button>`);
+    pill(''); // sin aviso: la grabación queda en Notas › Grabaciones
     if (here) { await openNote(id); setTimeout(() => { if ($('#clPill')?.textContent.includes(job.title)) pill(''); }, 8000); }
   } catch (e) { console.error(e); pillRetry(job, 'Algo falló: ' + (e.message || e)); }
   finally { clBusy = false; wakeOff(); }
@@ -2282,7 +2282,7 @@ async function plaudScan() {
       await createRecordingNote({ ai, text, fecha: new Date(f.createdTime).getTime(), fuente: 'Plaud', fileRef: { id: f.id, n: f.name, mime: f.mimeType, sz: +f.size || 0 }, origen: { plaud: f.id } });
       await move(); n++;
     }
-    if (n) { pill(`<span>✓ ${n === 1 ? 'Nueva grabación de Plaud en Notas' : n + ' grabaciones de Plaud nuevas en Notas'} (área Grabaciones)</span><a class="btn" href="#notas/todas" data-cl="dismiss">Ver</a><button class="cl-link" data-cl="dismiss">Cerrar</button>`); syncNow(); }
+    if (n) { pill(''); syncNow(); } // sin aviso cada vez: quedan en Notas › Grabaciones
     else if ($('#clPill')?.textContent.startsWith('Plaud:')) pill('');
   } catch (e) { console.warn('plaud', e); if ($('#clPill')?.textContent.startsWith('Plaud:')) pill(''); }
   finally { plaudBusy = false; }
@@ -2348,7 +2348,7 @@ async function callScan() {
         return;
       }
     }
-    if (n) { pill(`<span>✓ ${n === 1 ? 'Nueva llamada en Notas' : n + ' llamadas nuevas en Notas'} (área Grabaciones)</span><a class="btn" href="#notas/todas" data-cl="dismiss">Ver</a><button class="cl-link" data-cl="dismiss">Cerrar</button>`); syncNow(); }
+    if (n) { pill(''); syncNow(); } // sin aviso cada vez: quedan en Notas › Grabaciones
   } catch (e) { console.warn('llamadas', e); if (/^Llamada/.test($('#clPill')?.textContent || '')) pill(''); }
   finally { callBusy = false; }
 }

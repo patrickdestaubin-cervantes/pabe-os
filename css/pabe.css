@@ -85,7 +85,7 @@ main{flex:1;position:relative;overflow:hidden}
 .pal button.on{box-shadow:0 0 0 2px var(--pop),0 0 0 4px var(--c)}.pal button:disabled{opacity:.15;cursor:not-allowed}
 .msg{font-size:12px;color:#e5484d;min-height:16px}
 .nt-penpop .pp-t{font-size:12px;color:var(--mut);margin:0 4px 8px}.nt-penpop .pp-t+.pp-sz{margin-top:0;padding-top:0;border-top:0}
-.nt-lib{position:fixed;inset:0;z-index:20}
+.nt-lib{position:fixed;inset:0;left:56px;z-index:20} /* la barra de módulos sigue a la vista para poder ir a otro módulo */
 .nt-lib .panel{padding-right:clamp(16px,3vw,36px);padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .tb-lnk{color:inherit;text-decoration:none}.tb-lnk:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
 a.fin-tab{display:inline-flex;align-items:center;text-decoration:none}
@@ -98,7 +98,7 @@ a.fin-tab{display:inline-flex;align-items:center;text-decoration:none}
 /* ---------- Tabla PABE (tipo Notion) — común a todos los módulos ---------- */
 .tb-bar{display:flex;align-items:flex-end;gap:12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .tb-views{display:flex;gap:4px;margin-right:auto;overflow-x:auto}
-.tb-view{height:38px;padding:0 10px;font-size:14px;color:var(--mut);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tb-view{flex:none;height:38px;padding:0 10px;font-size:14px;color:var(--mut);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .tb-view:hover{color:var(--ink)}.tb-view.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:500}
 .tb-tools{display:flex;align-items:center;gap:2px;padding-bottom:6px}
 .tb-tool{height:30px;padding:0 9px;border-radius:7px;font-size:14px;color:var(--mut);white-space:nowrap}.tb-tool:hover{background:var(--soft);color:var(--ink)}
@@ -569,3 +569,4 @@ html.mano-font .tx:not(.kb){font-family:'PabeMano',var(--font,system-ui),sans-se
 .ot-hoja{padding:12px}.ot-prev{position:relative;display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);cursor:pointer;overflow:hidden}
 .ot-prev svg{display:block;width:100%;height:auto}.ot-go{position:absolute;right:14px;top:14px;z-index:1;height:44px;padding:0 22px;font-size:15px;display:inline-flex;align-items:center;border-radius:999px;box-shadow:var(--shadow)}
 .nt-pvtx{text-align:left;white-space:pre-wrap;line-height:1.35;color:var(--ink);font-family:var(--font,system-ui),sans-serif}html.mano-font .nt-pvtx:not(.kb){font-family:'PabeMano',var(--font,system-ui),sans-serif}
+@media (max-width:600px){.nt-lib{left:48px}.nt-lib .lh{padding-right:64px}.nt-lib .panel{padding-left:12px;padding-right:12px}}
