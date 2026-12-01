@@ -621,3 +621,8 @@ html.mano-font .tx:not(.kb){font-family:'PabeMano',var(--font,system-ui),sans-se
 /* PABE es una app: pellizcar no hace zoom de la página entera (en el One Thing se quedaba ampliada y no se podía salir).
    El zoom va dentro de cada lienzo (Notas). */
 html,body{touch-action:pan-x pan-y}
+/* Menú de lo seleccionado en el móvil: en rejilla de botones grandes (en una fila se amontonaban y no se podían tocar) */
+@media (max-width:700px){
+  .nt-menu{flex-wrap:wrap;gap:4px;padding:6px;overflow:visible;width:min(340px,calc(100vw - 64px));max-width:none}
+  .nt-menu button{flex:1 1 calc(33.3% - 4px);min-width:0;height:44px;padding:0 6px;font-size:14px;border-radius:8px!important;border-left:0!important;background:color-mix(in srgb,var(--bg) 9%,transparent);white-space:normal;line-height:1.15}
+}

@@ -863,7 +863,7 @@ function showMenu(kind, pt) {
   m.hidden = false; placeMenu();
 }
 function hideMenu() { const m = root && $('#ntMenu'); if (m) m.hidden = true; menuFor = null; }
-function placeMenu() {
+function placeMenu() { // (a la izquierda, nunca encima de la barra de módulos)
   const m = root && $('#ntMenu'); if (!m || m.hidden) return;
   const r = stage.getBoundingClientRect(), W = m.offsetWidth, H = m.offsetHeight; let x, y;
   if (menuFor === 'sel') {
@@ -872,7 +872,7 @@ function placeMenu() {
     x = r.left + cam.x + (bb.x1 + bb.x2) / 2 * cam.k - W / 2;
     y = top - H > r.top + 64 ? top - H : bot + H < r.bottom - 70 ? bot : Math.max(r.top + 64, Math.min(r.bottom - H - 70, top - H));
   } else { x = menuPt.x - W / 2; y = menuPt.y - H - 14; if (y < r.top + 56) y = menuPt.y + 18; }
-  m.style.left = Math.max(8, Math.min(innerWidth - W - 8, x)) + 'px'; m.style.top = Math.max(8, Math.min(innerHeight - H - 8, y)) + 'px';
+  m.style.left = Math.max(Math.min(r.left + 8, innerWidth - W - 8), Math.min(innerWidth - W - 8, x)) + 'px'; m.style.top = Math.max(8, Math.min(innerHeight - H - 8, y)) + 'px';
 }
 function menuAction(k) {
   const w = menuW; hideMenu();
