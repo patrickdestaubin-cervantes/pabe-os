@@ -24,4 +24,12 @@ object Almacen {
         _config.value = nueva
         prefs?.edit()?.putString("config", nueva.toJson())?.apply()
     }
+
+    /** Cambio de configuración que afloja el bloqueo: no hace nada si hay un bloqueo en curso. */
+    @Synchronized
+    fun ajustar(f: (Config) -> Config): Boolean {
+        if (Motor.configCerrada(_config.value)) return false
+        cambiar(f)
+        return true
+    }
 }

@@ -86,7 +86,8 @@ fun PantallaApps(c: Config, modifier: Modifier) {
     val ctx = LocalContext.current
     val apps by produceState<List<InfoApp>?>(null) { value = withContext(Dispatchers.IO) { cargarApps(ctx) } }
     val siempre = remember { Motor.siemprePermitidas(ctx) }
-    val cerrado = Motor.configCerrada(c)
+    val ahora by rememberAhora()
+    val cerrado = Motor.configCerrada(c, ahora)
     var buscar by remember { mutableStateOf("") }
     var editando by remember { mutableStateOf<Grupo?>(null) }
     val instaladas = remember(apps) { apps?.map { it.pkg }?.toSet() ?: emptySet() }
@@ -101,10 +102,10 @@ fun PantallaApps(c: Config, modifier: Modifier) {
                     Text("Apps que no están en ningún grupo", fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = c.bloquearSinGrupo, enabled = !cerrado,
-                            onClick = { Almacen.cambiar { it.copy(bloquearSinGrupo = true) } },
+                            onClick = { Almacen.ajustar { it.copy(bloquearSinGrupo = true) } },
                             label = { Text("Bloquear") })
                         FilterChip(selected = !c.bloquearSinGrupo, enabled = !cerrado,
-                            onClick = { Almacen.cambiar { it.copy(bloquearSinGrupo = false) } },
+                            onClick = { Almacen.ajustar { it.copy(bloquearSinGrupo = false) } },
                             label = { Text("Permitir") })
                     }
                 }
@@ -176,7 +177,7 @@ fun PantallaApps(c: Config, modifier: Modifier) {
     }
 }
 
-private fun cambiarGrupo(g: Grupo) = Almacen.cambiar { cfg ->
+private fun cambiarGrupo(g: Grupo) = Almacen.ajustar { cfg ->
     if (cfg.grupos.any { it.id == g.id }) cfg.copy(grupos = cfg.grupos.map { if (it.id == g.id) g else it })
     else cfg.copy(grupos = cfg.grupos + g)
 }
@@ -210,7 +211,7 @@ private fun FilaApp(a: InfoApp, c: Config, siempre: Boolean, cerrado: Boolean) {
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     fun poner(m: ModoApp) {
-                        Almacen.cambiar { cfg ->
+                        Almacen.ajustar { cfg ->
                             cfg.copy(apps = if (m == ModoApp.AUTO) cfg.apps - a.pkg else cfg.apps + (a.pkg to m))
                         }
                         menu = false
@@ -285,7 +286,7 @@ private fun EditorGrupo(grupo: Grupo, nuevo: Boolean, apps: List<InfoApp>, siemp
             text = { Text("Las apps no se borran; solo se quitan de este grupo.") },
             confirmButton = {
                 TextButton(onClick = {
-                    Almacen.cambiar { cfg -> cfg.copy(grupos = cfg.grupos.filter { it.id != grupo.id }) }
+                    Almacen.ajustar { cfg -> cfg.copy(grupos = cfg.grupos.filter { it.id != grupo.id }) }
                     borrar = false
                     cerrar()
                 }) { Text("Borrar") }

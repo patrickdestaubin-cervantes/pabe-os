@@ -14,6 +14,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,7 +29,8 @@ import com.pabe.os.bloqueo.Motor
 @Composable
 fun PantallaAjustes(c: Config, modifier: Modifier) {
     val ctx = LocalContext.current
-    val cerrado = Motor.configCerrada(c)
+    val ahora by rememberAhora()
+    val cerrado = Motor.configCerrada(c, ahora)
     val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -37,13 +39,13 @@ fun PantallaAjustes(c: Config, modifier: Modifier) {
 
         Contador(
             "Espera antes de una pausa", "${c.esperaMin} min", !cerrado,
-            menos = { Almacen.cambiar { it.copy(esperaMin = (it.esperaMin - 1).coerceAtLeast(0)) } },
-            mas = { Almacen.cambiar { it.copy(esperaMin = (it.esperaMin + 1).coerceAtMost(30)) } },
+            menos = { Almacen.ajustar { it.copy(esperaMin = (it.esperaMin - 1).coerceAtLeast(0)) } },
+            mas = { Almacen.ajustar { it.copy(esperaMin = (it.esperaMin + 1).coerceAtMost(30)) } },
         )
         Contador(
             "Duración de la pausa", "${c.pausaMin} min", !cerrado,
-            menos = { Almacen.cambiar { it.copy(pausaMin = (it.pausaMin - 5).coerceAtLeast(5)) } },
-            mas = { Almacen.cambiar { it.copy(pausaMin = (it.pausaMin + 5).coerceAtMost(120)) } },
+            menos = { Almacen.ajustar { it.copy(pausaMin = (it.pausaMin - 5).coerceAtLeast(5)) } },
+            mas = { Almacen.ajustar { it.copy(pausaMin = (it.pausaMin + 5).coerceAtMost(120)) } },
         )
 
         Card(Modifier.padding(16.dp).fillMaxWidth()) {

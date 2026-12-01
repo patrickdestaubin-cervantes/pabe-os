@@ -3,6 +3,7 @@ package com.pabe.os.bloqueo
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodManager
 import java.time.Instant
@@ -61,7 +62,7 @@ object Motor {
     fun bloqueando(c: Config): Boolean = bloqueoHasta(c) != null && !enPausa(c)
 
     /** ¿Hay bloqueo (aunque esté en pausa)? Mientras, no se puede aflojar la configuración. */
-    fun configCerrada(c: Config): Boolean = bloqueoHasta(c) != null
+    fun configCerrada(c: Config, ahora: LocalDateTime = ahora()): Boolean = bloqueoHasta(c, ahora) != null
 
     /** Próximo inicio de bloqueo (para mostrar "hoy se bloquea a las…"). */
     fun proximoInicio(c: Config, ahora: LocalDateTime = ahora()): LocalDateTime? {
@@ -133,6 +134,9 @@ object Motor {
         runCatching {
             val imm = ctx.getSystemService(InputMethodManager::class.java)
             imm?.enabledInputMethodList?.forEach { s.add(it.packageName) }
+        }
+        runCatching {
+            Telephony.Sms.getDefaultSmsPackage(ctx)?.let { s.add(it) }
         }
         runCatching {
             val tm = ctx.getSystemService(TelecomManager::class.java)
