@@ -605,8 +605,18 @@ function outlineD(p) {
   let sx = p[3] - p[0], sy = p[4] - p[1]; const sl = Math.hypot(sx, sy) || 1; sx /= sl; sy /= sl; const hs = p[2] / 2, Rr = Rt.slice().reverse();
   return `M${f(Lf[0][0])} ${f(Lf[0][1])}` + sm(Lf) + `Q${f(ex + dx * he * 1.3)} ${f(ey + dy * he * 1.3)} ${f(Rr[0][0])} ${f(Rr[0][1])}` + sm(Rr) + `Q${f(p[0] - sx * hs * 1.3)} ${f(p[1] - sy * hs * 1.3)} ${f(Lf[0][0])} ${f(Lf[0][1])}Z`;
 }
-// Pincel: contorno de ancho variable con puntas redondas (y cola fina si el trazo termina rápido)
+// Pincel: en las esquinas cerradas (picos de la M, la N, la V…) el trazo se parte en trozos con punta redonda,
+// que se solapan: así el pico queda lleno y no «cortado» (antes el contorno se estrechaba justo en el pico).
 function brushD(p) {
+  const n = p.length / 3; if (n < 5) return brushPart(p);
+  const near = (i, dir) => { const x = p[i * 3], y = p[i * 3 + 1], h = Math.max(1.5, p[i * 3 + 2] * .6); for (let j = i + dir; j >= 0 && j < n; j += dir) if (Math.hypot(p[j * 3] - x, p[j * 3 + 1] - y) >= h) return j; return -1; };
+  const turn = []; for (let i = 1; i < n - 1; i++) { const a = near(i, -1), b = near(i, 1); if (a < 0 || b < 0) { turn.push(0); continue; } const ux = p[i * 3] - p[a * 3], uy = p[i * 3 + 1] - p[a * 3 + 1], vx = p[b * 3] - p[i * 3], vy = p[b * 3 + 1] - p[i * 3 + 1]; turn.push(Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1))))); }
+  const cuts = []; for (let k = 0; k < turn.length; k++) { if (turn[k] < 1.2) continue; let m = k; while (k + 1 < turn.length && turn[k + 1] >= 1.2) { k++; if (turn[k] > turn[m]) m = k; } cuts.push(m + 1); }
+  if (!cuts.length) return brushPart(p);
+  let d = '', from = 0; for (const c of [...cuts, n - 1]) { if (c > from) d += brushPart(p.slice(from * 3, (c + 1) * 3)); from = c; }
+  return d;
+}
+function brushPart(p) {
   const n = p.length / 3, f = rd;
   if (n < 2) { const r = Math.max(.4, p[2] / 2); return `M${f(p[0] - r)} ${p[1]}a${r} ${r} 0 1 0 ${f(2 * r)} 0a${r} ${r} 0 1 0 ${f(-2 * r)} 0`; }
   const Lf = [], Rt = [];
@@ -619,19 +629,19 @@ const strokeD = s => s.v === 2 ? (s.k === 'brush' || s.k === 'pencil' ? brushD(s
 const penColor = c => c === 'ink' ? 'currentColor' : c;
 // Lápiz de mina: grafito (o el color elegido) más oscuro cuanto más se aprieta (s.o: 0 suave … 1 fuerte)
 function mixHex(h, f) { const n = parseInt(h.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, m = x => Math.round(255 - (255 - x) * f); return `rgb(${m(r)},${m(g)},${m(b)})`; }
-const pencilColor = s => mixHex(s.c === 'ink' ? '#262626' : s.c, .42 + .58 * (s.o ?? .7));
+const pencilColor = s => mixHex(s.c === 'ink' ? '#1c1c1e' : s.c, .7 + .3 * (s.o ?? .7)); // más oscuro que antes (se veía muy tenue)
 // textura granulada del grafito (un solo filtro para todos los trazos de lápiz)
 function ensureGraphite() {
-  if (document.getElementById('ntGraphite')) return;
+  if (document.getElementById('ntGraphite2')) return;
   const d = document.createElement('div'); d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
-  d.innerHTML = '<svg width="0" height="0" aria-hidden="true"><filter id="ntGraphite" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="1.35" numOctaves="2" seed="3" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.75" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter></svg>';
+  d.innerHTML = '<svg width="0" height="0" aria-hidden="true"><filter id="ntGraphite2" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="1.35" numOctaves="2" seed="3" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.3 1.75" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter></svg>';
   document.body.appendChild(d);
 }
 function mkPath(s) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'path'), c = penColor(s.c); el.dataset.id = s.id;
   const a = s.v === 2 ? { fill: c, stroke: 'none' } : { fill: 'none', stroke: s.k === 'mark' && s.c === 'ink' ? '#FFC53D' : c, 'stroke-width': s.w, 'stroke-opacity': s.k === 'mark' ? .4 : 1 };
   if (s.k === 'mark') el.classList.add('mk');
-  if (s.k === 'pencil') { ensureGraphite(); a.fill = pencilColor(s); a.filter = 'url(#ntGraphite)'; }
+  if (s.k === 'pencil') { ensureGraphite(); a.fill = pencilColor(s); a.filter = 'url(#ntGraphite2)'; }
   for (const k in a) el.setAttribute(k, a[k]); el.setAttribute('d', strokeD(s)); return el;
 }
 const size = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
@@ -1204,7 +1214,7 @@ function bw(e, v) { const W = baseW(); if (e.pointerType === 'pen' && e.pressure
 function fw(e, v) { const pr = e.pointerType === 'pen' && e.pressure > 0 ? Math.min(1.3, Math.pow(e.pressure, .75) * 1.3) : Math.max(.3, Math.min(1.1, 1.15 - v * .45)); return baseW() * (.28 + 1.05 * pr); }
 // Lápiz: fino y parejo; si inclinas el Pencil, la mina se apoya de lado y el trazo engorda (para sombrear)
 // presión media del trazo → oscuridad del grafito (apretar = más oscuro)
-const pressDark = a => { const m = a.reduce((x, y) => x + y, 0) / (a.length || 1); return rd2(Math.max(.15, Math.min(1, (m - .1) / .7))); };
+const pressDark = a => { const m = a.reduce((x, y) => x + y, 0) / (a.length || 1); return rd2(Math.max(.4, Math.min(1, (m - .1) / .6))); };
 function tiltOf(e) {
   if (e.pointerType !== 'pen') return 0;
   let alt = e.altitudeAngle; if (alt == null) { const tx = Math.tan((e.tiltX || 0) * Math.PI / 180), ty = Math.tan((e.tiltY || 0) * Math.PI / 180); alt = Math.atan(1 / (Math.hypot(tx, ty) || 1e-6)); }
