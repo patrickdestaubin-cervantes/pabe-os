@@ -518,5 +518,6 @@ export function createTable(el, cfg) {
   });
 
   render();
-  return { render, prefs: P };
+  // open(id): abre la ficha de un elemento desde fuera (p. ej. el «+» del módulo)
+  return { render, prefs: P, open: id => { const r = rowById(id); if (r) { formId = String(r.id); render(); } } };
 }
