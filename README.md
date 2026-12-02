@@ -12,3 +12,4 @@ Sistema operativo personal de Patrick, organizado por módulos. Web estática (G
 
 Reglas completas: documento «PABE_OS_reglas_y_arquitectura» del proyecto PABE OS en Claude.
 - **Compartir a PABE** desde cualquier app → nota nueva (área «Compartido»). Android/Windows: `share_target` del manifest + `sw.js`. iPad/iPhone/Mac: atajo que guarda en Drive «06 PABE OS/Notas/Compartir con PABE/». Guía: `COMPARTIR.md`.
+- **Constructor de Pedro** (`constructor/`): app aparte para Pedro con instrucciones de construcción con ladrillos tipo Lego. Web instalable (manifest y `sw.js` propios, sin conexión); no usa nada de PABE.
