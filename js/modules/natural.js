@@ -286,14 +286,15 @@ async function leer(g, { auto = false } = {}) {
     for (const c of cols) {
       const gs = grupos.filter(x => x.k === tk && x.c === c).sort((a, b) => (b.x2 - b.x1) * (b.y2 - b.y1) - (a.x2 - a.x1) * (a.y2 - a.y1));
       const v = yTemp(gs[0].cy); if (v < MN.TMIN - .05 || v > MN.TMAX + .05) continue;
-      D(c).t = v; const ot = gs.slice(1).map(x => yTemp(x.cy)).filter(x => x !== v); if (ot.length) D(c).ot = [...new Set(ot)]; else delete D(c).ot; res.t++;
+      gs.forEach(x => x.os.forEach(o => quitar.add(o.s.id))); D(c).t = v; const ot = gs.slice(1).map(x => yTemp(x.cy)).filter(x => x !== v); if (ot.length) D(c).ot = [...new Set(ot)]; else delete D(c).ot; res.t++;
     }
     // línea básica dibujada a mano: una raya larga horizontal en la cuadrícula
     const raya = O.filter(o => o.z === 'grid' && o.w >= MN.CW * 3 && o.h < MN.RH * .8).sort((a, b) => b.w - a.w)[0];
-    const basal = raya ? yTemp(raya.cy) : null;
+    const basal = raya ? yTemp(raya.cy) : null; if (raya) quitar.add(raya.s.id);
     // 2) franja de regla / secos (por el color) y días remarcados
-    for (const o of O.filter(o => o.z === 'banda' && enCol(o))) { const k = codigoColor(o.s.c); if (k) { D(o.c).b = k; res.b++; } }
+    for (const o of O.filter(o => o.z === 'banda' && enCol(o))) { const k = codigoColor(o.s.c); if (k) { D(o.c).b = k; res.b++; quitar.add(o.s.id); } }
     for (const c of new Set(O.filter(o => o.z === 'rel' && enCol(o)).map(o => o.c))) { D(c).r = 1; res.r++; }
+    O.filter(o => o.z === 'rel' && enCol(o)).forEach(o => quitar.add(o.s.id)); // ya queda la marca limpia: lo pintado a mano se quita (↶ lo recupera)
     // 3) horas, moco, cérvix, otros y anotaciones: tecleado se toma tal cual; a mano lo lee Claude
     const MAP = { hora: 'h', moco: 'm', cerv: 'c', otros: 'o' }, pend = [];
     for (const x of txt) { const z = zonaDe(x.y + 12), c = colOf(x.x + 12); if (MAP[z] && c >= 1 && c <= MN.NC) { D(c)[MAP[z]] = String(x.s).trim(); quitar.add(x.id); res[z === 'hora' ? 'h' : 'm']++; } else if (z === 'notas') { g.notas = [g.notas, String(x.s).trim()].filter(Boolean).join('\n'); quitar.add(x.id); } }
