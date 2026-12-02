@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Constructor de Pedro</title>
+<meta name="theme-color" content="#ffcc1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a child's toy, bright and friendly
+   IDEA a box of building bricks and its picture instruction booklet
+   PICTURE the model itself drawn large in isometric bricks with studs, new pieces of each step popping out
+   COLOUR sunny yellow header, white ground, toy red and blue buttons, ink outlines
+   TYPE Fredoka for everything
+   LAYOUT phone: title, big picture, piece strip, big prev/next bar; tablet: picture left, pieces right */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121826);--ink:light-dark(#1b1f2a,#f3f5fa);--soft:light-dark(#f1f4fa,#1d2536);--card:light-dark(#ffffff,#1a2233);--line:light-dark(#1b1f2a,#5b6680);--sun:#ffcc1f;--red:#e63946;--blue:#1f6feb;--green:#22a559;--muted:light-dark(#596173,#a9b2c5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.45 Fredoka,system-ui,sans-serif;overflow-x:clip}
+.wrap{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1240px;margin:0 auto}
+header{background:var(--sun);color:#1b1f2a;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:14px;border-bottom:4px solid #1b1f2a}
+.hrow{display:flex;align-items:center;gap:12px}
+.logo{width:46px;height:46px;flex:none}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.01em}
+.home{margin-left:auto;background:#fff;border:3px solid #1b1f2a;border-radius:14px;font:600 16px Fredoka,sans-serif;padding:8px 14px;cursor:pointer;color:#1b1f2a}
+h2{font-size:clamp(24px,4.4vw,34px);line-height:1.1;margin:18px 0 6px;font-weight:700}
+.sub{color:var(--muted);margin:0 0 14px}
+.ask{display:flex;gap:10px;margin:18px 0 6px;flex-wrap:wrap}
+.ask input{flex:1 1 220px;font:500 19px Fredoka,sans-serif;padding:14px 16px;border:3px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink)}
+.btn{font:600 18px Fredoka,sans-serif;border:3px solid #1b1f2a;border-radius:16px;padding:12px 18px;cursor:pointer;background:var(--blue);color:#fff;box-shadow:0 4px 0 #1b1f2a;min-height:52px;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #1b1f2a}
+.btn.red{background:var(--red)}.btn.green{background:var(--green)}.btn.white{background:#fff;color:#1b1f2a}
+.btn:disabled{opacity:.45;cursor:default}
+.mic{width:56px;padding:0}.mic.on{background:var(--red);animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:14px 0 28px}
+.tile{background:var(--card);border:3px solid var(--line);border-radius:20px;padding:10px;cursor:pointer;text-align:center;font:600 20px Fredoka,sans-serif;color:var(--ink);box-shadow:0 5px 0 var(--line)}
+.tile:active{transform:translateY(3px);box-shadow:0 2px 0 var(--line)}
+.tile svg{width:100%;height:120px;display:block}
+.tile small{display:block;font-weight:500;font-size:14px;color:var(--muted)}
+.stars{color:#f5a400;font-size:15px;letter-spacing:1px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin:14px 0 28px}
+.grid3 .tile svg{height:190px}
+.detail{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:820px){.detail{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
+.stage{background:var(--soft);border:3px solid var(--line);border-radius:24px;position:relative;height:min(58svh,560px);min-height:280px;overflow:hidden}
+@media(max-width:600px){.stage{height:46svh}}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.rot{position:absolute;right:10px;top:10px;z-index:2;width:52px;padding:0}
+.stepno{position:absolute;left:12px;top:10px;z-index:2;background:var(--sun);color:#1b1f2a;border:3px solid #1b1f2a;border-radius:14px;padding:4px 12px;font-weight:700;font-size:20px}
+.panel{background:var(--card);border:3px solid var(--line);border-radius:20px;padding:14px}
+.panel h3{margin:0 0 8px;font-size:20px}
+.parts{display:flex;flex-wrap:wrap;gap:10px}
+.part{display:flex;align-items:center;gap:6px;background:var(--soft);border-radius:14px;padding:4px 10px 4px 4px;font-weight:600}
+.part svg{width:64px;height:52px}
+.part b{font-size:22px}
+.part span{font-size:14px;font-weight:500;color:var(--muted);display:block;line-height:1.1}
+.bar{position:sticky;bottom:0;background:var(--bg);padding-block:12px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;align-items:center;z-index:5}
+.bar .btn{flex:1;font-size:22px;min-height:64px}
+.dots{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin:10px 0 0}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--soft);border:2px solid var(--line)}
+.dots i.done{background:var(--green)}.dots i.now{background:var(--sun)}
+.msg{background:var(--soft);border-radius:16px;padding:14px;margin:10px 0}
+.think{display:flex;align-items:center;gap:12px;font-size:19px}
+.think svg{width:70px;height:60px;animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-8px)}}
+.party{text-align:center;font-size:clamp(28px,6vw,44px);font-weight:700;margin:8px 0}
+.note{font-size:14px;color:var(--muted);margin:24px 0 30px}
+.hidden{display:none!important}
+.size{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 4px;font-weight:600}
+.size button{font:600 16px Fredoka,sans-serif;border:3px solid var(--line);border-radius:999px;padding:6px 14px;background:var(--card);color:var(--ink);cursor:pointer}
+.size button.on{background:var(--sun);color:#1b1f2a;border-color:#1b1f2a}
+.cut{display:flex;align-items:center;gap:12px;margin:10px 4px 0;font-weight:600}
+.cut input{flex:1;accent-color:var(--red);height:32px}
+.prog{height:14px;border:2px solid var(--line);border-radius:99px;margin:12px 0 0;overflow:hidden;background:var(--soft)}
+.prog i{display:block;height:100%;background:var(--green)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+[hidden]{display:none!important}
+html{-webkit-tap-highlight-color:transparent}
+body{user-select:none;-webkit-user-select:none;overscroll-behavior-y:contain}
+input{user-select:text}
+</style>
+</head>
+<body>
+
+<header><div class="wrap hrow">
+  <svg class="logo" id="logo" viewBox="0 0 46 46"></svg>
+  <h1>Constructor de Pedro</h1>
+  <button class="home" id="homeBtn" hidden>Inicio</button>
+</div></header>
+<main class="wrap" id="app"></main>
+
+<script>
+{
+const COL={rojo:'#d7263d',azul:'#1e5bd8',amarillo:'#f6c90e',verde:'#2a9d4b',blanco:'#f4f4f0',negro:'#33363d',gris:'#9aa0a6',naranja:'#f77f00',marron:'#8a5a2b',celeste:'#8fd3ff',rosa:'#ff7eb6',morado:'#7b4bd1',verdeclaro:'#8bd450'};
+const COLNAME={rojo:'rojo',azul:'azul',amarillo:'amarillo',verde:'verde',blanco:'blanco',negro:'negro',gris:'gris',naranja:'naranja',marron:'marrón',celeste:'transparente',rosa:'rosa',morado:'morado',verdeclaro:'verde claro'};
+const ST=['#f5a400'];
+
+/* ---------- helpers to describe models ---------- */
+const S=n=>{const o=[];while(n>0){const t=n===5?3:Math.min(4,n);o.push(t);n-=t}return o};
+const F=(x,y,W,D,c,o)=>{const b=[];if(!o){for(let j=0;j<D;j+=2){const d=Math.min(2,D-j);let i=0;for(const l of S(W)){b.push([x+i,y+j,l,d,c]);i+=l}}}else{for(let i=0;i<W;i+=2){const w=Math.min(2,W-i);let j=0;for(const l of S(D)){b.push([x+i,y+j,w,l,c]);j+=l}}}return b};
+const R=(x,y,w,d,c)=>[[x,y,w,d,c]];
+const Wl=(x,y,W,D,c,alt)=>alt?[...F(x,y,1,D,c,1),...F(x+W-1,y,1,D,c,1),...F(x+1,y,W-2,1,c),...F(x+1,y+D-1,W-2,1,c)]:[...F(x,y,W,1,c),...F(x,y+D-1,W,1,c),...F(x,y+1,1,D-2,c,1),...F(x+W-1,y+1,1,D-2,c,1)];
+const L=(...p)=>p.flat(1);
+
+const CATS=[
+ {id:'grandes',name:'Grandes con interior',k:['grande','muñeco','muñecos','interior','camas','sillas']},
+ {id:'barcos',name:'Barcos',k:['barco','barca','velero','pirata','mar','bote','lancha','submarino']},
+ {id:'coches',name:'Coches',k:['coche','auto','carro','camion','camión','bombero','carreras','moto','tractor']},
+ {id:'aviones',name:'Aviones',k:['avion','avión','avioneta','helicoptero','helicóptero','volar']},
+ {id:'casas',name:'Casas y torres',k:['casa','castillo','torre','faro','edificio','granja']},
+ {id:'espacio',name:'Espacio y robots',k:['cohete','nave','robot','espacio','astronauta','marte']}
+];
+
+const MODELS=[
+ {id:'barca',cat:'barcos',name:'Barca de pesca',desc:'Pequeña barca con cabina y tejado rojo.',layers:[
+  F(1,1,6,2,'azul'),
+  F(0,0,8,4,'azul',1),
+  L(Wl(0,0,8,4,'blanco'),R(4,1,2,2,'blanco')),
+  R(4,1,2,2,'celeste'),
+  F(3,0,4,4,'rojo'),
+  R(5,2,1,1,'negro')]},
+ {id:'velero',cat:'barcos',name:'Velero',desc:'Un barco con vela blanca y bandera.',layers:[
+  F(2,1,6,2,'blanco'),
+  F(1,0,8,4,'blanco',1),
+  L(R(1,0,8,1,'azul'),R(1,3,8,1,'azul'),R(0,1,2,2,'azul'),R(8,1,2,2,'azul'),R(2,1,4,1,'blanco'),R(6,1,1,1,'marron'),R(7,1,1,1,'blanco')),
+  L(R(3,1,3,1,'blanco'),R(6,1,1,1,'marron'),R(7,1,1,1,'blanco')),
+  L(R(4,1,2,1,'blanco'),R(6,1,1,1,'marron')),
+  L(R(5,1,1,1,'blanco'),R(6,1,1,1,'marron')),
+  R(6,1,1,1,'marron'),
+  R(6,1,2,1,'rojo')]},
+ {id:'pirata',cat:'barcos',name:'Barco pirata',desc:'Grande, con dos velas y castillo de popa.',layers:[
+  F(2,1,8,4,'marron'),
+  F(1,0,10,6,'marron',1),
+  L(Wl(1,0,10,6,'marron'),R(5,1,1,4,'marron'),R(8,1,1,4,'marron')),
+  L(Wl(1,0,10,6,'amarillo',1),R(5,1,1,4,'blanco'),R(8,1,1,4,'blanco')),
+  L(F(1,0,2,6,'marron',1),R(5,1,1,2,'blanco'),R(5,3,1,2,'blanco'),R(8,1,1,2,'blanco'),R(8,3,1,2,'blanco')),
+  L(R(5,1,1,4,'blanco'),R(8,1,1,4,'blanco'),R(1,0,1,6,'negro')),
+  L(R(5,1,1,2,'blanco'),R(5,3,1,2,'blanco'),R(8,1,1,2,'blanco'),R(8,3,1,2,'blanco')),
+  L(R(5,2,1,1,'marron'),R(8,2,1,1,'marron')),
+  L(R(5,2,1,2,'negro'),R(8,2,1,2,'rojo'))]},
+ {id:'coche',cat:'coches',name:'Coche rojo',desc:'Un coche con ventanas, asientos y faros.',layers:[
+  L(R(1,0,2,1,'negro'),R(1,3,2,1,'negro'),R(6,0,2,1,'negro'),R(6,3,2,1,'negro'),R(1,1,2,2,'gris'),R(6,1,2,2,'gris')),
+  F(0,0,9,4,'rojo'),
+  L(F(0,0,2,4,'rojo',1),R(2,0,4,1,'celeste'),R(2,3,4,1,'celeste'),R(2,1,1,2,'rojo'),R(3,1,2,2,'negro'),R(5,1,1,2,'celeste'),F(6,0,2,4,'rojo',1),R(8,0,1,1,'amarillo'),R(8,1,1,2,'gris'),R(8,3,1,1,'amarillo')),
+  F(2,0,4,4,'rojo')]},
+ {id:'carreras',cat:'coches',name:'Coche de carreras',desc:'Bajito y rápido, con alerón.',layers:[
+  L(R(1,0,2,1,'negro'),R(1,3,2,1,'negro'),R(7,0,2,1,'negro'),R(7,3,2,1,'negro'),R(1,1,2,2,'gris'),R(7,1,2,2,'gris')),
+  F(0,0,10,4,'azul'),
+  L(R(0,0,1,1,'negro'),R(0,3,1,1,'negro'),R(2,1,2,2,'azul'),R(4,1,2,2,'negro'),R(6,1,1,2,'celeste'),R(7,1,3,2,'blanco'),R(9,0,1,1,'amarillo'),R(9,3,1,1,'amarillo')),
+  L(R(0,0,1,4,'rojo'),R(4,1,1,1,'amarillo'))]},
+ {id:'bomberos',cat:'coches',name:'Camión de bomberos',desc:'Con cabina, sirena y escalera larga.',layers:[
+  L(R(1,0,2,1,'negro'),R(1,3,2,1,'negro'),R(5,0,2,1,'negro'),R(5,3,2,1,'negro'),R(9,0,2,1,'negro'),R(9,3,2,1,'negro'),R(1,1,2,2,'gris'),R(5,1,2,2,'gris'),R(9,1,2,2,'gris')),
+  F(0,0,12,4,'rojo',1),
+  L(F(0,0,8,4,'rojo'),R(8,0,3,1,'rojo'),R(8,3,3,1,'rojo'),R(8,1,1,2,'rojo'),R(9,1,2,2,'negro'),R(11,0,1,1,'amarillo'),R(11,1,1,2,'gris'),R(11,3,1,1,'amarillo')),
+  L(F(0,0,8,4,'blanco',1),R(8,0,3,1,'celeste'),R(8,3,3,1,'celeste'),R(10,1,1,2,'celeste')),
+  L(F(0,0,8,4,'rojo'),F(8,0,3,4,'rojo')),
+  L(R(2,1,2,2,'gris'),R(9,1,1,2,'azul')),
+  L(R(0,1,6,1,'blanco'),R(0,2,6,1,'blanco'))]},
+ {id:'avioneta',cat:'aviones',name:'Avioneta',desc:'Avión pequeño con hélice y cola roja.',layers:[
+  L(R(2,3,1,2,'negro'),R(6,3,1,2,'negro')),
+  F(1,3,8,2,'amarillo'),
+  L(R(3,0,2,4,'amarillo'),R(3,4,2,4,'amarillo'),R(1,3,2,2,'amarillo'),R(5,3,3,2,'amarillo'),R(8,2,1,4,'negro')),
+  L(R(1,1,1,6,'rojo'),R(5,3,2,2,'celeste')),
+  L(R(1,3,1,2,'rojo'),R(5,3,2,2,'amarillo')),
+  R(1,3,1,1,'rojo')]},
+ {id:'helicoptero',cat:'aviones',name:'Helicóptero',desc:'Con patines, cabina de cristal y hélices.',layers:[
+  L(R(3,1,8,1,'negro'),R(3,4,8,1,'negro')),
+  L(R(5,1,1,1,'gris'),R(5,4,1,1,'gris'),R(8,1,1,1,'gris'),R(8,4,1,1,'gris')),
+  L(R(4,1,4,2,'naranja'),R(8,1,2,2,'naranja'),R(4,3,4,2,'naranja'),R(8,3,2,2,'naranja')),
+  L(R(4,1,4,1,'naranja'),R(4,4,4,1,'naranja'),R(4,2,1,2,'naranja'),R(8,1,2,4,'celeste')),
+  L(R(0,2,6,2,'naranja'),R(4,1,6,1,'naranja'),R(4,4,6,1,'naranja'),R(6,2,4,2,'naranja')),
+  L(R(0,2,1,2,'naranja'),R(6,2,2,2,'gris')),
+  L(R(3,2,8,1,'negro'),R(0,2,1,2,'gris')),
+  R(6,-1,1,8,'negro')]},
+ {id:'pasajeros',cat:'aviones',name:'Avión de pasajeros',desc:'Largo, con ventanas y alas grises.',layers:[
+  L(R(2,3,1,2,'negro'),R(6,3,1,2,'negro'),R(10,3,1,2,'negro')),
+  F(1,3,12,2,'blanco'),
+  L(R(5,0,2,4,'gris'),R(5,4,2,4,'gris'),R(1,3,4,1,'blanco'),R(1,4,4,1,'celeste'),R(7,3,4,1,'blanco'),R(7,4,4,1,'celeste'),R(11,3,2,2,'celeste')),
+  L(R(2,3,4,2,'blanco'),R(6,3,4,2,'blanco'),R(10,3,2,2,'azul'),R(1,1,1,6,'azul')),
+  R(1,3,1,2,'azul'),
+  R(1,3,1,2,'azul'),
+  R(1,3,1,1,'rojo')]},
+ {id:'casita',cat:'casas',name:'Casita',desc:'Casa con puerta, ventana y tejado.',layers:[
+  F(-1,-1,8,8,'verde'),
+  L(R(0,0,6,1,'blanco'),R(0,1,1,4,'blanco'),R(5,1,1,4,'blanco'),R(0,5,2,1,'blanco'),R(2,5,2,1,'marron'),R(4,5,2,1,'blanco'),R(6,6,1,1,'rosa')),
+  L(R(0,0,4,1,'blanco'),R(4,0,2,1,'blanco'),R(0,1,1,4,'blanco'),R(5,1,1,1,'blanco'),R(5,2,1,2,'celeste'),R(5,4,1,1,'blanco'),R(0,5,2,1,'blanco'),R(2,5,2,1,'marron'),R(4,5,2,1,'blanco')),
+  L(R(0,0,6,1,'blanco'),R(0,1,1,4,'blanco'),R(5,1,1,4,'blanco'),R(0,5,6,1,'blanco')),
+  F(0,0,6,6,'rojo',1),
+  F(1,0,4,6,'rojo',1),
+  F(2,0,2,6,'rojo',1)]},
+ {id:'torre',cat:'casas',name:'Torre del castillo',desc:'Torre de piedra con almenas y bandera.',layers:[
+  F(0,0,6,6,'gris'),
+  L(R(0,0,6,1,'gris'),R(0,1,1,4,'gris'),R(5,1,1,4,'gris'),R(0,5,2,1,'gris'),R(2,5,2,1,'marron'),R(4,5,2,1,'gris')),
+  L(R(0,0,1,6,'gris'),R(5,0,1,6,'gris'),R(1,0,4,1,'gris'),R(1,5,1,1,'gris'),R(2,5,2,1,'marron'),R(4,5,1,1,'gris')),
+  Wl(0,0,6,6,'gris',0),
+  L(R(0,0,1,6,'gris'),R(5,0,1,6,'gris'),R(1,0,4,1,'gris'),R(1,5,1,1,'gris'),R(2,5,2,1,'negro'),R(4,5,1,1,'gris')),
+  Wl(0,0,6,6,'gris',0),
+  Wl(0,0,6,6,'gris',1),
+  L(R(0,0,1,1,'gris'),R(2,0,2,1,'gris'),R(5,0,1,1,'gris'),R(0,5,1,1,'gris'),R(2,5,2,1,'gris'),R(5,5,1,1,'gris'),R(0,2,1,2,'gris'),R(5,2,1,2,'gris')),
+  R(0,0,1,1,'marron'),
+  R(0,0,1,1,'marron'),
+  R(0,0,2,1,'rojo')]},
+ {id:'faro',cat:'casas',name:'Faro',desc:'Faro de rayas rojas y blancas con luz.',layers:[
+  F(-1,-1,6,6,'gris'),
+  Wl(0,0,4,4,'rojo',0),Wl(0,0,4,4,'rojo',1),
+  Wl(0,0,4,4,'blanco',0),Wl(0,0,4,4,'blanco',1),
+  Wl(0,0,4,4,'rojo',0),Wl(0,0,4,4,'rojo',1),
+  Wl(0,0,4,4,'blanco',0),
+  F(0,0,4,4,'blanco',1),
+  R(1,1,2,2,'amarillo'),
+  R(1,1,2,2,'celeste'),
+  R(1,1,2,2,'rojo')]},
+ {id:'cohete',cat:'espacio',name:'Cohete',desc:'Cohete blanco con aletas rojas y ventana.',layers:[
+  R(2,2,2,2,'negro'),
+  F(1,1,4,4,'blanco'),
+  L(R(0,2,6,2,'rojo'),R(1,1,4,1,'blanco'),R(1,4,4,1,'blanco')),
+  L(R(2,0,2,6,'rojo'),R(1,1,1,4,'blanco'),R(4,1,1,4,'blanco')),
+  F(1,1,4,4,'blanco'),
+  L(F(1,1,3,4,'blanco',1),R(4,1,1,1,'blanco'),R(4,2,1,2,'celeste'),R(4,4,1,1,'blanco')),
+  F(1,1,4,4,'azul'),
+  F(1,1,4,4,'blanco',1),
+  F(1,1,4,4,'rojo'),
+  R(2,2,2,2,'rojo'),
+  R(2,2,1,1,'gris')]},
+ {id:'robot',cat:'espacio',name:'Robot',desc:'Robot con brazos arriba y ojos azules.',layers:[
+  L(R(0,0,2,3,'gris'),R(3,0,2,3,'gris')),
+  L(R(0,1,2,2,'azul'),R(3,1,2,2,'azul')),
+  L(R(0,1,2,2,'azul'),R(3,1,2,2,'azul')),
+  F(0,1,5,2,'gris'),
+  L(R(0,1,2,2,'rojo'),R(2,1,3,2,'rojo')),
+  L(R(0,1,3,2,'rojo'),R(3,1,2,2,'amarillo')),
+  L(R(-1,1,4,2,'gris'),R(3,1,3,2,'gris')),
+  L(R(-1,1,1,2,'azul'),R(5,1,1,2,'azul'),R(1,1,3,2,'gris')),
+  L(R(-1,1,1,2,'amarillo'),R(5,1,1,2,'amarillo'),F(0,0,5,3,'blanco')),
+  L(R(0,0,3,2,'blanco'),R(3,0,2,2,'blanco'),R(0,2,1,1,'blanco'),R(1,2,1,1,'celeste'),R(2,2,1,1,'blanco'),R(3,2,1,1,'celeste'),R(4,2,1,1,'blanco')),
+  F(0,0,5,3,'blanco',1),
+  R(2,1,1,1,'rojo')]},
+ {id:'nave',cat:'espacio',name:'Nave espacial',desc:'Nave con alas azules y cabina de cristal.',layers:[
+  F(1,2,8,2,'gris'),
+  F(0,1,10,4,'blanco'),
+  L(R(3,-2,2,8,'azul'),R(0,2,1,2,'naranja'),R(1,1,2,4,'blanco'),R(5,1,2,4,'blanco'),R(7,2,2,2,'celeste'),R(9,2,1,2,'rojo')),
+  L(R(5,2,4,2,'blanco'),R(3,-2,1,1,'rojo'),R(3,5,1,1,'rojo'),R(1,2,2,2,'azul')),
+  R(1,2,1,2,'azul')]}
+];
+
+/* ---------- motor para modelos grandes: operaciones -> ladrillos ---------- */
+let UID=0;const U=n=>n+'|'+(UID++);
+const rect=(z0,z1,x,y,W,D,c,g)=>['rect',z0,z1,x,y,W,D,c,g];
+const ring=(z0,z1,x,y,W,D,c,g)=>['ring',z0,z1,x,y,W,D,c,g];
+const erase=(z0,z1,x,y,W,D)=>['erase',z0,z1,x,y,W,D];
+const silla=(x,y,z,back,c)=>{const g=U('Silla');const b={xm:[x,y,1,2],xp:[x+1,y,1,2],ym:[x,y,2,1],yp:[x,y+1,2,1]}[back];return[rect(z,z,x,y,2,2,c,g),rect(z+1,z+2,b[0],b[1],b[2],b[3],c,g)]};
+const sofa=(x,y,z,back,c)=>{const g=U('Sofá');const along=back[0]==='x';const W=along?2:4,D=along?4:2;const o=[rect(z,z,x,y,W,D,c,g)];
+ if(back==='xm')o.push(rect(z+1,z+1,x,y,1,4,c,g),rect(z+1,z+1,x+1,y,1,1,c,g),rect(z+1,z+1,x+1,y+3,1,1,c,g));
+ if(back==='xp')o.push(rect(z+1,z+1,x+1,y,1,4,c,g),rect(z+1,z+1,x,y,1,1,c,g),rect(z+1,z+1,x,y+3,1,1,c,g));
+ if(back==='ym')o.push(rect(z+1,z+1,x,y,4,1,c,g),rect(z+1,z+1,x,y+1,1,1,c,g),rect(z+1,z+1,x+3,y+1,1,1,c,g));
+ if(back==='yp')o.push(rect(z+1,z+1,x,y+1,4,1,c,g),rect(z+1,z+1,x,y,1,1,c,g),rect(z+1,z+1,x+3,y,1,1,c,g));return o};
+const mesa=(x,y,z,W,D,c)=>{const g=U('Mesa');return[rect(z,z,x,y,1,1,c,g),rect(z,z,x+W-1,y+D-1,1,1,c,g),rect(z+1,z+1,x,y,W,D,c,g)]};
+function buildOps(ops){
+ const Ls=[];
+ for(const op of ops){const [t,z0,z1,x,y,W,D,c,g]=op;
+  for(let z=Math.max(0,z0);z<=Math.min(z1,30);z++){const m=Ls[z]||(Ls[z]=new Map());
+   for(let i=0;i<W;i++)for(let j=0;j<D;j++){if(t==='ring'&&i>0&&j>0&&i<W-1&&j<D-1)continue;const k=(x+i)+','+(y+j);
+    if(t==='erase')m.delete(k);else m.set(k,{c,g:g||'Piezas'})}}}
+ const layers=[];for(let z=0;z<Ls.length;z++)layers.push(Ls[z]?tileLayer(Ls[z],z):[]);
+ return supportFilter(layers);
+}
+function tileLayer(cells,z){
+ const odd=z%2===1,d=odd?-1:1;
+ const keys=[...cells.keys()].map(k=>k.split(',').map(Number)).sort((a,b)=>(a[1]-b[1])||(a[0]-b[0]));if(odd)keys.reverse();
+ const used=new Set(),out=[];
+ const same=(x,y,v)=>{const k=x+','+y,o=cells.get(k);return!!o&&!used.has(k)&&o.c===v.c&&o.g===v.g};
+ const C=odd?[[2,4],[4,2],[2,3],[3,2],[2,2],[1,4],[4,1],[1,3],[3,1],[1,2],[2,1],[1,1]]:[[4,2],[2,4],[3,2],[2,3],[2,2],[4,1],[1,4],[3,1],[1,3],[2,1],[1,2],[1,1]];
+ const BIG=[[8,16],[16,8],[8,12],[12,8],[8,8],[6,8],[8,6],[6,6],[4,8],[8,4],[4,6],[6,4],[4,4]];
+ for(const [x,y] of keys){if(used.has(x+','+y))continue;const v=cells.get(x+','+y);
+  for(const [w,h] of (/^(Tejado|Techo|Suelo|Cubierta|Base)/.test(v.g)?[...BIG,...C]:C)){
+   if(odd&&h===1&&w>2&&!same(x-d,y,v)&&!used.has((x-d)+','+y)&&same(x+d*2,y,v))continue;
+   if(odd&&w===1&&h>2&&!same(x,y-d,v)&&!used.has(x+','+(y-d))&&same(x,y+d*2,v))continue;
+   let ok=true;for(let i=0;i<w&&ok;i++)for(let j=0;j<h&&ok;j++)if(!same(x+d*i,y+d*j,v))ok=false;
+   if(!ok)continue;
+   for(let i=0;i<w;i++)for(let j=0;j<h;j++)used.add((x+d*i)+','+(y+d*j));
+   out.push([d>0?x:x-w+1,d>0?y:y-h+1,w,h,v.c,v.g]);break}}
+ return out;
+}
+function supportFilter(layers){
+ let below=null;const res=[];
+ for(let z=0;z<layers.length;z++){const keep=[];const occ=new Set();
+  for(const b of layers[z]){let ok=z===0;if(!ok)for(let i=0;i<b[2]&&!ok;i++)for(let j=0;j<b[3]&&!ok;j++)if(below.has((b[0]+i)+','+(b[1]+j)))ok=true;
+   if(ok){keep.push(b);for(let i=0;i<b[2];i++)for(let j=0;j<b[3];j++)occ.add((b[0]+i)+','+(b[1]+j))}}
+  res.push(keep);below=occ}
+ while(res.length&&!res[res.length-1].length)res.pop();return res;
+}
+
+/* Casa grande: 16x12, paredes de 6 ladrillos, puertas de 2 de ancho y 5 de alto */
+const casaOps=[
+ rect(0,0,-2,-2,20,16,'verde','Suelo'),rect(0,0,0,0,16,12,'marron','Suelo'),rect(0,0,3,12,2,2,'gris','Suelo'),
+ ring(1,6,0,0,16,12,'blanco','Paredes'),rect(1,6,9,1,1,10,'blanco','Paredes'),
+ rect(3,4,11,11,3,1,'celeste','Ventanas'),rect(3,4,6,11,2,1,'celeste','Ventanas'),rect(3,4,15,3,1,4,'celeste','Ventanas'),rect(3,4,2,0,4,1,'celeste','Ventanas'),rect(3,4,0,4,1,4,'celeste','Ventanas'),rect(3,4,11,0,3,1,'celeste','Ventanas'),
+ erase(1,5,3,11,2,1),erase(1,5,9,4,1,2),
+ rect(1,2,1,1,4,2,'blanco','Cocina'),rect(3,3,1,1,2,2,'negro','Cocina'),rect(3,3,3,1,2,2,'gris','Cocina'),
+ ...mesa(4,5,1,4,2,'marron'),...silla(4,3,1,'ym','rojo'),...silla(6,3,1,'ym','rojo'),...silla(4,7,1,'yp','rojo'),...silla(6,7,1,'yp','rojo'),
+ ...sofa(1,6,1,'xm','azul'),
+ rect(1,1,13,1,2,6,'marron','Cama'),rect(2,3,13,1,2,1,'marron','Cama'),rect(2,2,13,2,2,1,'blanco','Cama'),rect(2,2,13,3,2,4,'azul','Cama'),
+ rect(1,2,11,1,2,1,'marron','Mesilla'),rect(3,3,12,1,1,1,'amarillo','Mesilla'),
+ rect(1,5,13,8,2,3,'marron','Armario'),
+ rect(7,7,-1,-1,18,14,'rojo','Tejado'),rect(8,8,0,0,16,12,'rojo','Tejado'),rect(9,9,1,1,14,10,'rojo','Tejado'),rect(10,11,11,3,2,2,'gris','Chimenea')
+];
+/* Autocaravana: 20x8 */
+const campOps=[
+ rect(0,0,1,1,18,6,'negro','Chasis'),rect(0,0,3,0,2,1,'negro','Ruedas'),rect(0,0,3,7,2,1,'negro','Ruedas'),rect(0,0,15,0,2,1,'negro','Ruedas'),rect(0,0,15,7,2,1,'negro','Ruedas'),
+ rect(1,1,0,0,20,8,'gris','Suelo'),
+ ring(2,7,0,0,20,8,'blanco','Paredes'),ring(3,3,0,0,20,8,'naranja','Paredes'),
+ rect(5,6,2,7,4,1,'celeste','Ventanas'),rect(5,6,12,7,4,1,'celeste','Ventanas'),rect(5,6,2,0,4,1,'celeste','Ventanas'),rect(5,6,12,0,4,1,'celeste','Ventanas'),rect(5,6,19,1,1,6,'celeste','Ventanas'),
+ rect(2,2,19,1,1,1,'amarillo','Faros'),rect(2,2,19,6,1,1,'amarillo','Faros'),
+ erase(2,6,8,7,2,1),
+ rect(2,2,1,1,4,6,'marron','Cama'),rect(3,3,1,1,1,6,'blanco','Cama'),rect(3,3,2,1,3,6,'azul','Cama'),
+ ...sofa(5,1,2,'xm','rojo'),...mesa(7,1,2,2,4,'blanco'),...sofa(9,1,2,'xp','rojo'),
+ rect(2,3,11,5,4,2,'blanco','Cocina'),rect(4,4,11,5,2,2,'negro','Cocina'),rect(4,4,13,5,2,2,'gris','Cocina'),
+ ...silla(16,1,2,'xm','negro'),...silla(16,5,2,'xm','negro'),
+ rect(2,3,18,1,1,6,'negro','Volante'),rect(4,4,18,2,1,1,'gris','Volante'),
+ rect(8,8,0,0,20,8,'blanco','Techo')
+];
+/* Yate: 24x10 con camarote */
+const yateOps=[
+ rect(0,0,2,2,20,6,'azul','Casco'),rect(1,1,1,1,22,8,'azul','Casco'),
+ rect(2,2,0,0,22,10,'blanco','Cubierta'),rect(2,2,22,2,2,6,'blanco','Cubierta'),
+ ring(3,3,0,0,22,10,'blanco','Barandilla'),
+ ring(3,8,4,2,12,6,'blanco','Cabina'),
+ rect(5,6,5,7,2,1,'celeste','Ventanas'),rect(5,6,11,7,3,1,'celeste','Ventanas'),rect(5,6,15,3,1,4,'celeste','Ventanas'),rect(5,6,6,2,6,1,'celeste','Ventanas'),
+ erase(3,7,8,7,2,1),
+ rect(3,5,5,3,1,2,'marron','Litera'),rect(3,5,10,3,1,2,'marron','Litera'),rect(3,3,6,3,4,2,'marron','Litera'),rect(4,4,6,3,4,2,'azul','Litera'),rect(6,6,5,3,6,2,'marron','Litera'),rect(7,7,6,3,4,2,'rojo','Litera'),
+ ...silla(12,4,3,'xm','negro'),rect(3,4,14,3,1,4,'negro','Timón'),rect(5,5,14,4,1,1,'gris','Timón'),
+ ...silla(1,1,3,'xm','naranja'),...silla(1,7,3,'xm','naranja'),
+ rect(3,3,17,3,4,4,'naranja','Tumbona'),
+ rect(9,9,4,2,12,6,'blanco','Techo'),ring(10,10,4,2,12,6,'blanco','Barandilla'),...silla(10,4,10,'xm','azul'),
+ rect(10,13,13,4,1,1,'gris','Mástil'),rect(14,14,13,4,2,1,'rojo','Mástil')
+];
+MODELS.push(
+ {id:'casagrande',cat:'casas',big:true,name:'Casa grande con muebles',desc:'Cocina, mesa con 4 sillas, sofá y dormitorio con cama y armario. Puertas para muñecos.',ops:casaOps},
+ {id:'caravana',cat:'coches',big:true,name:'Autocaravana',desc:'Con cama, mesa con bancos, cocina y asientos del conductor. Puerta para muñecos.',ops:campOps},
+ {id:'yate',cat:'barcos',big:true,name:'Yate con camarote',desc:'Litera de dos camas, timón con asiento, tumbona y puente arriba.',ops:yateOps}
+);
+MODELS.forEach(m=>{if(m.ops)m.layers=buildOps(m.ops)});
+
+
+/* ---------- geometry ---------- */
+function bricksOf(m){const out=[];let id=0;m.layers.forEach((ly,z)=>ly.forEach(b=>out.push({id:id++,x:b[0],y:b[1],w:b[2],d:b[3],z,c:b[4],g:b[5]||''})));return out}
+const lab=g=>(g||'').split('|')[0];
+function stepsOf(m){const br=bricksOf(m);const steps=[],labels=[];const maxZ=Math.max(...br.map(b=>b.z));
+ for(let z=0;z<=maxZ;z++){const ly=br.filter(b=>b.z===z);if(!ly.length)continue;
+  const groups=new Map();for(const b of ly){const k=m.big||m.ops?b.g:'';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b)}
+  const merged=[];for(const [k,arr] of groups){const last=merged[merged.length-1];if(last&&last.a.length+arr.length<=9){last.a.push(...arr);const L=lab(k);if(!last.n.includes(L))last.n.push(L)}else merged.push({n:[lab(k)],a:arr})}
+  merged.forEach(o=>{const n=o.n.filter(Boolean).map((x,i)=>i?x.toLowerCase():x);o.k=n.length>1?n.slice(0,-1).join(', ')+' y '+n[n.length-1].toLowerCase():(n[0]||'')});
+  for(const {k,a} of merged){const lim=m.big?9:7;if(a.length<=lim){steps.push(a.map(b=>b.id));labels.push(lab(k))}else{const n=Math.ceil(a.length/(lim-1)),sz=Math.ceil(a.length/n);for(let i=0;i<a.length;i+=sz){steps.push(a.slice(i,i+sz).map(b=>b.id));labels.push(lab(k))}}}}
+ return{br,steps,labels}}
+function validate(m){const br=bricksOf(m),occ=new Map(),errs=[];for(const b of br)for(let i=0;i<b.w;i++)for(let j=0;j<b.d;j++){const k=(b.x+i)+','+(b.y+j)+','+b.z;if(occ.has(k))errs.push('solape '+k);occ.set(k,b.id)}for(const b of br){if(b.z===0)continue;let ok=false;for(let i=0;i<b.w;i++)for(let j=0;j<b.d;j++)if(occ.has((b.x+i)+','+(b.y+j)+','+(b.z-1)))ok=true;if(!ok)errs.push('suelta '+JSON.stringify([b.x,b.y,b.w,b.d,b.c])+' z'+b.z)}return errs}
+window.__validate=()=>MODELS.map(m=>[m.id,validate(m)]);
+
+const shade=(hex,f)=>{const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;const t=f<0?0:255,p=Math.abs(f);r=Math.round(r+(t-r)*p);g=Math.round(g+(t-g)*p);b=Math.round(b+(t-b)*p);return'rgb('+r+','+g+','+b+')'};
+
+const mix=(a,b,t)=>{const p=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];const A=p(a),B=p(b);return'#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+/* render bricks to svg markup. opts: hi (Set of ids new), ghost (bool fade non-hi), rot (0..3) */
+function render(bricks,opts={}){
+ const hi=opts.hi||null,rot=opts.rot||0;
+ const cubes=[];const map=new Map();
+ for(const b of bricks)for(let i=0;i<b.w;i++)for(let j=0;j<b.d;j++){let x=b.x+i,y=b.y+j;for(let r=0;r<rot;r++){const t=x;x=-y;y=t}cubes.push({x,y,z:b.z,b});}
+ for(const c of cubes)map.set(c.x+','+c.y+','+c.z,c);
+ const at=(x,y,z)=>map.get(x+','+y+','+z);
+ const A=0.866,B=0.5,H=1.15;
+ const P=(x,y,z)=>[(x-y)*A,(x+y)*B-z*H];
+ cubes.sort((p,q)=>(p.x+p.y+p.z)-(q.x+q.y+q.z)||q.z-p.z);
+ let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+ const pts=a=>a.map(p=>{const [u,v]=P(...p);if(u<minX)minX=u;if(u>maxX)maxX=u;if(v<minY)minY=v;if(v>maxY)maxY=v;return u.toFixed(3)+','+v.toFixed(3)}).join(' ');
+ const line=(a,b)=>{const [u1,v1]=P(...a),[u2,v2]=P(...b);return'M'+u1.toFixed(3)+' '+v1.toFixed(3)+'L'+u2.toFixed(3)+' '+v2.toFixed(3)};
+ let s='';
+ for(const c of cubes){
+  const {x,y,z,b}=c;const isNew=hi&&hi.has(b.id);const faded=hi&&!isNew&&opts.ghost;
+  let base=COL[b.c]||'#999';
+  const fb=faded?mix(base,'#dfe4ec',.6):base;const col=f=>shade(fb,faded?f*.6:f);
+  const edge=faded?'#98a1b0':shade(base,-0.55);
+  const sw=isNew?0.07:0.035;
+  const glass=b.c==='celeste'?' fill-opacity=".85"':'';
+  const same=n=>n&&n.b===b;
+  let d='';
+  if(!at(x,y,z+1)){s+='<polygon points="'+pts([[x,y,z+1],[x+1,y,z+1],[x+1,y+1,z+1],[x,y+1,z+1]])+'" fill="'+col(faded?0:0)+'"'+glass+' stroke="'+col(0)+'" stroke-width=".02"/>';
+   if(!same(at(x-1,y,z)))d+=line([x,y,z+1],[x,y+1,z+1]);if(!same(at(x+1,y,z)))d+=line([x+1,y,z+1],[x+1,y+1,z+1]);if(!same(at(x,y-1,z)))d+=line([x,y,z+1],[x+1,y,z+1]);if(!same(at(x,y+1,z)))d+=line([x,y+1,z+1],[x+1,y+1,z+1]);}
+  if(!at(x+1,y,z)){s+='<polygon points="'+pts([[x+1,y,z],[x+1,y+1,z],[x+1,y+1,z+1],[x+1,y,z+1]])+'" fill="'+col(-0.3)+'"'+glass+' stroke="'+col(-0.3)+'" stroke-width=".02"/>';
+   if(!same(at(x,y-1,z)))d+=line([x+1,y,z],[x+1,y,z+1]);if(!same(at(x,y+1,z)))d+=line([x+1,y+1,z],[x+1,y+1,z+1]);d+=line([x+1,y,z],[x+1,y+1,z]);if(at(x,y,z+1)&&!same(at(x,y,z+1)))d+=line([x+1,y,z+1],[x+1,y+1,z+1]);}
+  if(!at(x,y+1,z)){s+='<polygon points="'+pts([[x,y+1,z],[x+1,y+1,z],[x+1,y+1,z+1],[x,y+1,z+1]])+'" fill="'+col(-0.15)+'"'+glass+' stroke="'+col(-0.15)+'" stroke-width=".02"/>';
+   if(!same(at(x-1,y,z)))d+=line([x,y+1,z],[x,y+1,z+1]);if(!same(at(x+1,y,z)))d+=line([x+1,y+1,z],[x+1,y+1,z+1]);d+=line([x,y+1,z],[x+1,y+1,z]);if(at(x,y,z+1)&&!same(at(x,y,z+1)))d+=line([x,y+1,z+1],[x+1,y+1,z+1]);}
+  if(d)s+='<path d="'+d+'" stroke="'+edge+'" stroke-width="'+sw+'" stroke-linecap="round" fill="none"/>';
+  if(!at(x,y,z+1)){const [cx,cy]=P(x+.5,y+.5,z+1);const rx=.3*A*1.15,ry=.3*B*1.15,hh=.22;
+   s+='<path d="M'+(cx-rx).toFixed(3)+' '+cy.toFixed(3)+'v'+(-hh)+'a'+rx.toFixed(3)+' '+ry.toFixed(3)+' 0 0 1 '+(2*rx).toFixed(3)+' 0v'+hh+'a'+rx.toFixed(3)+' '+ry.toFixed(3)+' 0 0 1 '+(-2*rx).toFixed(3)+' 0z" fill="'+col(-0.2)+'"'+glass+' stroke="'+edge+'" stroke-width="'+(sw*.7)+'"/>';
+   s+='<ellipse cx="'+cx.toFixed(3)+'" cy="'+(cy-hh).toFixed(3)+'" rx="'+rx.toFixed(3)+'" ry="'+ry.toFixed(3)+'" fill="'+col(0.12)+'"'+glass+' stroke="'+edge+'" stroke-width="'+(sw*.7)+'"/>';
+   if(cy-hh-ry<minY)minY=cy-hh-ry;}
+ }
+ const pad=opts.pad??0.6;
+ return{svg:s,vb:[minX-pad,minY-pad,maxX-minX+2*pad,maxY-minY+2*pad]};
+}
+const svgOf=(bricks,opts={})=>{const r=render(bricks,opts);return'<svg viewBox="'+(opts.vb||r.vb).map(v=>v.toFixed(2)).join(' ')+'" preserveAspectRatio="xMidYMid meet" stroke-linejoin="round">'+r.svg+'</svg>'};
+const partKey=b=>Math.min(b.w,b.d)+'x'+Math.max(b.w,b.d)+'|'+b.c;
+function partsList(bricks){const m=new Map();for(const b of bricks){const k=partKey(b);m.set(k,(m.get(k)||0)+1)}return[...m.entries()].sort((a,b)=>b[1]-a[1])}
+function partsHTML(bricks){return partsList(bricks).map(([k,n])=>{const [sz,c]=k.split('|');const [a,bb]=sz.split('x').map(Number);const ic=svgOf([{id:0,x:0,y:0,w:bb,d:a,z:0,c}],{pad:.3});return'<div class="part">'+ic+'<div><b>'+n+'×</b><span>'+(a>2?'placa ':'')+a+'×'+bb+' '+COLNAME[c]+'</span></div></div>'}).join('')}
+const diff=m=>{const n=bricksOf(m).length;return n<22?1:n<40?2:3};
+const badge=m=>m.big?' · <b style="color:var(--red)">Grande</b>':'';
+const stars=n=>'★'.repeat(n)+'☆'.repeat(3-n);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- state & views ---------- */
+const app=document.getElementById('app');const homeBtn=document.getElementById('homeBtn');
+document.getElementById('logo').outerHTML=svgOf([{id:0,x:0,y:0,w:2,d:2,z:0,c:'rojo'},{id:1,x:0,y:0,w:1,d:2,z:1,c:'azul'}],{pad:.2}).replace('<svg','<svg class="logo"');
+let saved=[];try{saved=JSON.parse(localStorage.getItem('pedro-modelos')||'[]')}catch(e){}
+const allModels=()=>[...MODELS,...saved];
+let bigMode=false;try{bigMode=localStorage.getItem('pedro-grande')==='1'}catch(e){}
+let view={v:'home'};let sample=null,dict=null;
+homeBtn.onclick=()=>go({v:'home'});
+function go(v){view=v;draw();window.scrollTo(0,0)}
+
+const inCat=(m,c)=>c==='grandes'?m.big:m.cat===c;
+function catThumb(cat){const m=MODELS.find(x=>inCat(x,cat));return svgOf(bricksOf(m))}
+function tileModel(m){return'<button class="tile" data-m="'+esc(m.id)+'">'+svgOf(bricksOf(m))+esc(m.name)+'<small><span class="stars">'+stars(diff(m))+'</span> · '+bricksOf(m).length+' piezas'+badge(m)+'</small></button>'}
+
+function draw(){
+ homeBtn.hidden=view.v==='home';
+ if(view.v==='home')return homeV();
+ if(view.v==='list')return listV();
+ if(view.v==='model')return modelV();
+ if(view.v==='build')return buildV();
+}
+function homeV(){
+ app.innerHTML='<h2>¿Qué quieres construir?</h2><p class="sub">Escribe o di lo que quieras: un barco, un coche, un dinosaurio…</p>'+
+ '<form class="ask" id="askF"><input id="q" placeholder="Ej.: un barco pirata" autocomplete="off" enterkeyhint="go"><button type="button" class="btn red mic hidden" id="mic" aria-label="Hablar">'+micIcon+'</button><button class="btn">Buscar</button></form>'+
+ (sample?'<div class="size"><span>Inventos:</span><button type="button" data-size="0" class="'+(!bigMode?'on':'')+'">Normales</button><button type="button" data-size="1" class="'+(bigMode?'on':'')+'">Grandes con interior</button></div>':'')+
+ '<div class="cats">'+CATS.map(c=>'<button class="tile" data-cat="'+c.id+'">'+catThumb(c.id)+c.name+'</button>').join('')+(saved.length?'<button class="tile" data-cat="mios">'+svgOf(bricksOf(saved[saved.length-1]))+'Mis inventos<small>'+saved.length+' guardados</small></button>':'')+'</div>'+
+ '<p class="note">Modelos originales hechos con ladrillos de construcción genéricos (tipo Lego). Los grandes están a escala de muñeco: puertas de 2 tetones de ancho y 5 ladrillos de alto.</p>';
+ app.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>go({v:'list',cat:b.dataset.cat}));
+ app.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{bigMode=b.dataset.size==='1';try{localStorage.setItem('pedro-grande',bigMode?'1':'0')}catch(e){}homeV()});
+ document.getElementById('askF').onsubmit=e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q)search(q)};
+ setupMic();
+}
+function search(q){const t=q.toLowerCase();if(/grande|muñec|interior/.test(t))bigMode=true;const cat=CATS.find(c=>c.k.some(k=>t.includes(k))||t.includes(c.name.toLowerCase()));go({v:'list',cat:cat?cat.id:null,q})}
+function listV(){
+ const c=CATS.find(x=>x.id===view.cat);const list=view.cat==='mios'?saved:c?MODELS.filter(m=>inCat(m,c.id)).sort((a,b)=>(b.big?1:0)-(a.big?1:0)):[];
+ const title=view.cat==='mios'?'Mis inventos':view.q?'“'+esc(view.q)+'”':c.name;
+ let h='<h2>'+title+'</h2>';
+ if(list.length)h+='<p class="sub">Elige el que más te guste.</p><div class="grid3">'+list.map(tileModel).join('')+'</div>';
+ else if(!view.gen&&sample)h+='<p class="sub">No tengo ese modelo guardado, ¡pero podemos inventarlo!</p>';
+ h+='<div id="gen"></div>';
+ app.innerHTML=h;
+ app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>go({v:'model',id:b.dataset.m}));
+ const g=document.getElementById('gen');
+ if(view.gen){g.innerHTML='<h2>Inventos nuevos</h2><div class="grid3">'+view.gen.map(tileModel).join('')+'</div>';g.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>go({v:'model',id:b.dataset.m}));}
+ if(view.cat!=='mios'){
+  const what=view.q||(c?c.name.toLowerCase():'');
+  if(sample){const b=document.createElement('button');b.className='btn green';b.textContent=(view.gen?'Inventar otros '+what:'Inventar '+(list.length?'más ':'')+what+' nuevos')+(bigMode||view.cat==='grandes'?' (grandes)':'');b.onclick=()=>generate(what,g,b);g.appendChild(b)}
+  else if(!list.length)g.innerHTML+='<div class="msg">Todavía no tengo ese modelo. Prueba con algo grande con interior, barcos, coches, aviones, casas o cohetes.</div>';
+ }
+}
+const thinkHTML=t=>'<div class="msg think">'+svgOf([{id:0,x:0,y:0,w:2,d:2,z:0,c:'amarillo'},{id:1,x:0,y:0,w:2,d:1,z:1,c:'rojo'},{id:2,x:0,y:1,w:2,d:1,z:1,c:'azul'}],{pad:.2})+'<span>'+t+'</span></div>';
+async function generate(what,box,btn){
+ btn.disabled=true;const st=document.createElement('div');st.innerHTML=thinkHTML('Pensando en '+esc(what)+'… '+((bigMode||view.cat==='grandes')?'los grandes pueden tardar 2 o 3 minutos.':'puede tardar un minuto.'));box.prepend(st);
+ const big=bigMode||view.cat==='grandes';
+ const prompt='Eres un diseñador de construcciones con ladrillos de juguete (tipo Lego) para un niño. Diseña 3 alternativas ORIGINALES y distintas de: "'+what+'". No copies sets oficiales de ninguna marca.\n'+
+ (big?'TAMAÑO GRANDE A ESCALA DE MUÑECO (minifigura de unos 4 ladrillos de alto, 2 tetones de ancho): base de 14 a 28 tetones de largo, paredes de 6 ladrillos de alto, puertas de 2 tetones de ancho y 5 ladrillos de alto (borra el hueco con erase), ventanas con color celeste. Por DENTRO pon mucho detalle: camas (2x6 con almohada blanca y manta), sillas (asiento 2x2 a altura 1 con respaldo de 2 ladrillos), mesas, sofás, cocina, armarios, volante, literas, etc., según lo que sea. Deja pasillos de 2 tetones para que quepan los muñecos. Entre 10 y 14 capas de alto en total.\n':'Tamaño mediano: entre 15 y 60 ladrillos, entre 3 y 10 capas, x e y entre 0 y 14.\n')+
+ 'Formato: describes el modelo con operaciones sobre una rejilla de celdas de 1 tetón; z es la capa (0 = suelo, cada capa = 1 ladrillo de alto). Operaciones (se aplican en orden, la última manda):\n["rect",z0,z1,x,y,ancho,fondo,"color","Nombre"] rellena un bloque macizo en las capas z0..z1; ["ring",z0,z1,x,y,ancho,fondo,"color","Nombre"] solo el borde (paredes); ["erase",z0,z1,x,y,ancho,fondo] vacía (puertas). "Nombre" es la parte (Suelo, Paredes, Cama, Silla, Mesa, Tejado…): el niño verá un paso por cada parte. Para muebles iguales usa nombres distintos con barra: "Silla|1", "Silla|2".\n'+
+ 'Todo debe apoyarse en algo de la capa de abajo (lo que flote se elimina). Las partes llamadas Suelo, Tejado, Techo o Cubierta se hacen con placas grandes, así pueden cubrir habitaciones apoyándose solo en las paredes. Las caras visibles en la vista son las de x máxima e y máxima: pon la puerta principal ahí. Colores: '+Object.keys(COL).join(', ')+' (celeste = cristal).\n'+
+ 'Responde SOLO JSON: {"modelos":[{"nombre":"…","descripcion":"una frase corta para niños","ops":[…]}]}';
+ try{
+  const r=await sample.json(prompt,{modelTier:big?'complex':'default'});
+  const mods=(r&&r.modelos||[]).map(clean).filter(Boolean);
+  if(!mods.length)throw{code:'empty'};
+  mods.forEach(m=>{m.id='ia-'+Date.now()+'-'+Math.random().toString(36).slice(2,6);m.cat='mios';if(big)m.big=true});
+  saved=[...saved,...mods].slice(-24);try{localStorage.setItem('pedro-modelos',JSON.stringify(saved))}catch(e){}
+  view.gen=mods;listV();
+ }catch(e){st.innerHTML='<div class="msg">'+(e&&e.code==='not_granted'?'Hace falta permitir que la página use Claude.':e&&e.code==='rate_limited'?'Demasiadas peticiones, espera un poco y vuelve a probar.':'No me ha salido bien. Prueba otra vez o con otras palabras.')+'</div>';btn.disabled=false}
+}
+function clean(m){
+ if(m&&Array.isArray(m.ops)){const ops=[];for(const o of m.ops.slice(0,400)){if(!Array.isArray(o))continue;const t=o[0];if(!['rect','ring','erase'].includes(t))continue;const n=o.slice(1,7).map(v=>Math.round(+v));if(n.some(v=>!isFinite(v)))continue;let [z0,z1,x,y,W,D]=n;z0=Math.max(0,Math.min(20,z0));z1=Math.max(z0,Math.min(20,z1));if(x<-6||y<-6||x>40||y>40||W<1||D<1||W>40||D>40)continue;
+   const c=COL[o[7]]?o[7]:'gris';const g=String(o[8]||'Piezas').slice(0,30);ops.push([t,z0,z1,x,y,W,D,c,g])}
+  const layers=buildOps(ops);if(layers.flat().length<6)return null;
+  return{name:String(m.nombre||'Invento').slice(0,40),desc:String(m.descripcion||'').slice(0,160),layers,big:layers.flat().length>80}}
+ if(!m||!Array.isArray(m.capas))return null;const occ=new Set();const layers=[];
+ m.capas.slice(0,16).forEach((ly,z)=>{const out=[];(Array.isArray(ly)?ly:[]).forEach(b=>{if(!Array.isArray(b))return;let [x,y,w,d,c]=b;x=Math.round(+x);y=Math.round(+y);w=Math.max(1,Math.min(8,Math.round(+w)||1));d=Math.max(1,Math.min(8,Math.round(+d)||1));if(!isFinite(x)||!isFinite(y)||x<-4||y<-4||x>20||y>20)return;if(!COL[c])c='gris';if(w>2&&d>2)d=2;
+  let free=true,sup=z===0;for(let i=0;i<w;i++)for(let j=0;j<d;j++){if(occ.has((x+i)+','+(y+j)+','+z))free=false;if(occ.has((x+i)+','+(y+j)+','+(z-1)))sup=true}
+  if(!free||!sup)return;for(let i=0;i<w;i++)for(let j=0;j<d;j++)occ.add((x+i)+','+(y+j)+','+z);out.push([x,y,w,d,c])});if(out.length)layers.push(out);else layers.push(null)});
+ const cut=layers.indexOf(null);const ls=cut<0?layers:layers.slice(0,cut);
+ if(ls.flat().length<4)return null;
+ return{name:String(m.nombre||'Invento').slice(0,40),desc:String(m.descripcion||'').slice(0,120),layers:ls};
+}
+function findModel(id){return allModels().find(m=>m.id===id)}
+function modelV(){
+ const m=findModel(view.id);if(!m)return go({v:'home'});const br=bricksOf(m);const {steps}=stepsOf(m);const maxZ=Math.max(...br.map(b=>b.z));
+ app.innerHTML='<h2>'+esc(m.name)+'</h2><p class="sub">'+esc(m.desc)+' <span class="stars">'+stars(diff(m))+'</span></p>'+
+ '<div class="detail"><div><div class="stage" id="stage"><button class="btn white rot" id="rot" aria-label="Girar">'+rotIcon+'</button><div id="pic">'+svgOf(br,{rot:view.rot||0})+'</div></div>'+
+ '<label class="cut"><span>Mirar por dentro</span><input type="range" id="cut" min="1" max="'+(maxZ+1)+'" value="'+(view.cut||maxZ+1)+'"></label></div>'+
+ '<div><div class="panel"><h3>Necesitas '+br.length+' piezas</h3><div class="parts">'+partsHTML(br)+'</div></div>'+
+ '<div class="bar"><button class="btn red" id="start">¡A construir! · '+steps.length+' pasos</button></div></div></div>';
+ const pic=document.getElementById('pic'),cut=document.getElementById('cut');
+ const redraw=()=>{const h=+cut.value;view.cut=h;pic.innerHTML=svgOf(br.filter(b=>b.z<h),{rot:view.rot||0,vb:render(br,{rot:view.rot||0}).vb})};
+ cut.oninput=redraw;if(view.cut&&view.cut<=maxZ)redraw();
+ document.getElementById('rot').onclick=()=>{view.rot=((view.rot||0)+1)%4;modelV()};
+ document.getElementById('start').onclick=()=>go({v:'build',id:m.id,step:0,rot:view.rot||0});
+}
+function buildV(){
+ const m=findModel(view.id);const {br,steps,labels}=stepsOf(m);const n=steps.length;const k=view.step;
+ if(k>=n){app.innerHTML='<div class="party">¡Terminado! ¡Muy bien, Pedro!</div><div class="stage">'+svgOf(br,{rot:view.rot})+'</div><div class="bar"><button class="btn white" id="again">Ver pasos</button><button class="btn green" id="more">Construir otra cosa</button></div>';
+  document.getElementById('again').onclick=()=>go({...view,step:0});document.getElementById('more').onclick=()=>go({v:'home'});return}
+ const upto=new Set(steps.slice(0,k+1).flat());const hi=new Set(steps[k]);
+ const shown=br.filter(b=>upto.has(b.id));const nw=br.filter(b=>hi.has(b.id));
+ app.innerHTML='<h2>'+esc(m.name)+'</h2>'+
+ '<div class="detail"><div class="stage"><span class="stepno">Paso '+(k+1)+' de '+n+'</span><button class="btn white rot" id="rot" aria-label="Girar">'+rotIcon+'</button>'+svgOf(shown,{hi,ghost:true,rot:view.rot,vb:render(br,{rot:view.rot}).vb})+'</div>'+
+ '<div><div class="panel"><h3>'+(labels[k]?esc(labels[k])+': pon estas piezas':'Pon estas piezas')+'</h3><div class="parts">'+partsHTML(nw)+'</div><p class="sub" style="margin:10px 0 0">Las piezas nuevas son las de color fuerte.</p></div>'+
+ (n<=24?'<div class="dots">'+steps.map((_,i)=>'<i class="'+(i<k?'done':i===k?'now':'')+'"></i>').join('')+'</div>':'<div class="prog"><i style="width:'+Math.round((k+1)/n*100)+'%"></i></div>')+'</div></div>'+
+ '<div class="bar"><button class="btn white" id="prev"'+(k===0?' disabled':'')+'>◀ Atrás</button><button class="btn green" id="next">'+(k===n-1?'¡Listo!':'Siguiente ▶')+'</button></div>';
+ document.getElementById('prev').onclick=()=>{view.step=Math.max(0,k-1);buildV()};
+ document.getElementById('next').onclick=()=>{view.step=k+1;buildV()};
+ document.getElementById('rot').onclick=()=>{view.rot=(view.rot+1)%4;buildV()};
+}
+document.addEventListener('keydown',e=>{if(view.v!=='build'||e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')document.getElementById('next')?.click();if(e.key==='ArrowLeft')document.getElementById('prev')?.click()});
+const micIcon='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const rotIcon='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1f2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>';
+let micBound=false,on=false;
+function setupMic(){
+ const mic=document.getElementById('mic');if(!mic||!dict)return;mic.classList.remove('hidden');const q=document.getElementById('q');let base='';
+ mic.onclick=()=>{if(on){dict.stop().catch(()=>{});return}base=q.value?q.value+' ':'';dict.start().catch(e=>{if(e&&e.code==='not_granted')mic.classList.add('hidden')})};
+ window.__mic={q,mic,set b(v){base=v},get b(){return base}};
+ if(micBound)return;micBound=true;
+ dict.onPartial(({text})=>{const m=window.__mic;if(document.body.contains(m.q))m.q.value=m.b+text});dict.onFinal(({text})=>{const m=window.__mic;m.b=m.b+text+' ';if(document.body.contains(m.q))m.q.value=m.b.trim()});
+ dict.onState(({state})=>{on=state==='listening';const m=window.__mic;if(m)m.mic.classList.toggle('on',on)});
+}
+draw();
+(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+ const h={p:[],f:[],s:[]};let rec=null;
+ dict={start(){return new Promise((ok,ko)=>{try{rec=new SR();rec.lang='es-ES';rec.interimResults=true;rec.continuous=false;
+  rec.onstart=()=>{h.s.forEach(f=>f({state:'listening'}));ok()};
+  rec.onresult=e=>{let fin='',par='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t;else par+=t}if(par)h.p.forEach(f=>f({text:par}));if(fin)h.f.forEach(f=>f({text:fin}))};
+  rec.onerror=e=>{h.s.forEach(f=>f({state:'idle',reason:e.error}));if(e.error==='not-allowed')ko({code:'not_granted'})};
+  rec.onend=()=>{h.s.forEach(f=>f({state:'idle',reason:'stopped'}));const q=document.getElementById('q');if(q&&q.value.trim())search(q.value.trim())};
+  rec.start()}catch(err){ko(err)}})},
+  stop(){try{rec&&rec.stop()}catch(e){}return Promise.resolve()},
+  onPartial(f){h.p.push(f)},onFinal(f){h.f.push(f)},onState(f){h.s.push(f)}};
+ draw()})();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
