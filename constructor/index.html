@@ -553,7 +553,7 @@ function setupMic(){
 draw();
 
 (()=>{const KEY='constructor:key';
- const getKey=()=>{try{const k=localStorage.getItem(KEY);if(k)return k;const p=localStorage.getItem('pabe:ag:key');return p?JSON.parse(p):''}catch(e){return''}};
+ const getKey=()=>{try{const k=localStorage.getItem(KEY);if(k==='off')return'';if(k)return k;const p=localStorage.getItem('pabe:ag:key');return p?JSON.parse(p):''}catch(e){return''}};
  function makeSample(){const f=async(input,o={})=>{const key=getKey();if(!key)throw{code:'not_granted'};
    let r;try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
     body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:o.modelTier==='complex'?32000:12000,stream:true,messages:[{role:'user',content:String(input)}]})})}catch(e){throw{code:'network'}}
@@ -566,7 +566,7 @@ draw();
  const ovl=document.getElementById('ovl'),keyIn=document.getElementById('keyIn'),keyMsg=document.getElementById('keyMsg');
  document.getElementById('gearBtn').onclick=()=>{keyIn.value='';keyMsg.textContent=getKey()?'Ya hay una clave guardada. Pega otra para cambiarla, o deja vacío y pulsa Guardar para quitarla.':'No hay clave guardada.';ovl.hidden=false};
  document.getElementById('keyClose').onclick=()=>{ovl.hidden=true};
- document.getElementById('setF').onsubmit=e=>{e.preventDefault();const v=keyIn.value.trim();try{if(v)localStorage.setItem(KEY,v);else localStorage.removeItem(KEY)}catch(err){}sample=getKey()?makeSample():null;ovl.hidden=true;draw()};
+ document.getElementById('setF').onsubmit=e=>{e.preventDefault();const v=keyIn.value.trim();try{localStorage.setItem(KEY,v||'off')}catch(err){}sample=getKey()?makeSample():null;ovl.hidden=true;draw()};
  if(getKey()){sample=makeSample();draw()}
 })();
 (()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
