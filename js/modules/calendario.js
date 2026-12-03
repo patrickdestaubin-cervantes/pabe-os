@@ -114,6 +114,25 @@ function body(f, isNew) {
   else { b.start = { dateTime: new Date(f.start).toISOString(), timeZone: TZ, date: null }; b.end = { dateTime: new Date(Math.max(f.end, f.start + 15 * 6e4)).toISOString(), timeZone: TZ, date: null }; }
   return b;
 }
+/* ---------- deshacer / rehacer: cada cambio en Google se puede volver atrás (crear, cambiar, mover, borrar) ---------- */
+let undoS = [], redoS = [], replaying = false;
+const strip = e => { const { key, id, ...r } = e; return r; };
+function record(op) { if (replaying) return; undoS.push(op); if (undoS.length > 40) undoS.shift(); redoS = []; paintUndo(); }
+function paintUndo() { const u = root?.querySelector('[data-a="undo"]'), r = root?.querySelector('[data-a="redo"]'); if (u) u.disabled = !undoS.length; if (r) r.disabled = !redoS.length; }
+// aplica un paso: «hacia» = el estado al que hay que llevar el evento (null = que no exista); «ref» = el evento tal como está ahora
+async function aplicar(ref, hacia) {
+  const cur = ref && (events.get(ref.key) || [...events.values()].find(e => e.id === ref.id));
+  if (!hacia) { if (cur) await deleteEvent(cur); return null; }
+  if (cur) return saveEvent({ ...hacia, key: cur.key, id: cur.id, calId: hacia.calId });
+  return saveEvent({ ...strip(hacia), key: null, id: null }); // estaba borrado: se vuelve a crear
+}
+async function stepUndo(dir) {
+  const from = dir < 0 ? undoS : redoS, to = dir < 0 ? redoS : undoS, op = from.pop(); if (!op) return flash(dir < 0 ? 'Nada que deshacer' : 'Nada que rehacer');
+  replaying = true;
+  try { const target = dir < 0 ? op.antes : op.despues, now = dir < 0 ? op.despues : op.antes; const res = await aplicar(now, target); if (dir < 0) op.antes = res; else op.despues = res; to.push(op); /* res = el evento ya cambiado (con su id nuevo si se volvió a crear) */ flash(dir < 0 ? 'Deshecho' : 'Rehecho'); }
+  catch (e) { from.push(op); }
+  finally { replaying = false; paintUndo(); }
+}
 async function saveEvent(f) { // f: evento normalizado (con key si existe)
   const isNew = !f.id || f.key?.startsWith('tmp:');
   const prev = f.key && events.get(f.key);
@@ -130,7 +149,7 @@ async function saveEvent(f) { // f: evento normalizado (con key si existe)
     events.delete(tmpKey); if (prev && prev.key !== n.key) events.delete(prev.key);
     events.set(n.key, n);
     if (tmpKey !== n.key) { const m = col.index.get(metaId(tmpKey)); if (m) { await col.put({ ...m, id: metaId(n.key), key: n.key }); await col.remove(metaId(tmpKey)); } }
-    await persist(); render(); return n;
+    await persist(); render(); record({ antes: isNew ? null : prev || null, despues: n }); return n;
   } catch (e) {
     if (prev) events.set(prev.key, prev); else events.delete(tmpKey);
     render(); flash(e.code === 'auth' ? 'Vuelve a conectar Google Calendar' : e.code === 403 ? 'No tienes permiso para cambiar ese calendario' : 'No se pudo guardar en Google Calendar'); throw e;
@@ -138,7 +157,7 @@ async function saveEvent(f) { // f: evento normalizado (con key si existe)
 }
 async function deleteEvent(ev) {
   events.delete(ev.key); render();
-  try { await gcal.remove(ev.calId, ev.id); await persist(); flash('Evento eliminado'); }
+  try { await gcal.remove(ev.calId, ev.id); await persist(); record({ antes: ev, despues: null }); if (!replaying) flash('Evento eliminado · ↶ para deshacer'); }
   catch (e) { events.set(ev.key, ev); render(); flash('No se pudo eliminar'); }
 }
 function defaultCal() { return cals.find(c => c.primary && c.on) || cals.find(c => writable(c) && c.on) || cals.find(writable); }
@@ -163,7 +182,7 @@ const tagNames = key => (metaFor(key)?.tags || []).map(id => tags.get(SYS, id)?.
 const HTML = `
 <div class="cal">
  <header class="cal-top">
-  <div class="cal-nav"><button class="cal-b" data-a="today">Hoy</button><button class="cal-i" data-a="prev" aria-label="Anterior">‹</button><button class="cal-i" data-a="next" aria-label="Siguiente">›</button><h2 id="calTitle"></h2></div>
+  <div class="cal-nav"><button class="cal-b" data-a="today">Hoy</button><button class="cal-i" data-a="prev" aria-label="Anterior">‹</button><button class="cal-i" data-a="next" aria-label="Siguiente">›</button><button class="cal-i cal-ur" data-a="undo" aria-label="Deshacer" title="Deshacer el último cambio" disabled>↶</button><button class="cal-i cal-ur" data-a="redo" aria-label="Rehacer" title="Rehacer" disabled>↷</button><h2 id="calTitle"></h2></div>
   <div class="cal-tools">
    <div class="cal-seg" role="tablist">${[['dia', 'Día'], ['laboral', '5 días'], ['semana', 'Semana'], ['mes', 'Mes'], ['tabla', 'Tabla']].map(v => `<a data-v="${v[0]}" href="#calendario/${v[0]}" role="tab">${v[1]}</a>`).join('')}</div>
    <button class="cal-b" id="calCals" aria-label="Calendarios">Calendarios ▾</button>
@@ -668,6 +687,8 @@ export async function mount(el) {
   buildTable(); render();
   el.addEventListener('click', e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'undo') return stepUndo(-1);
+    if (a === 'redo') return stepUndo(1);
     if (a === 'today') { cursor = day0(Date.now()); autoScroll = true; render(); refresh(); return; }
     if (a === 'prev') return go(-1);
     if (a === 'next') return go(1);
