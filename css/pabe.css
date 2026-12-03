@@ -638,3 +638,9 @@ html,body{touch-action:pan-x pan-y}
 .nt-sidetools{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;border-radius:12px;background:var(--bg);border:1px solid var(--line);box-shadow:var(--shadow);max-height:calc(100dvh - 330px);overflow-y:auto;scrollbar-width:none}
 .nt-sidetools .tl[hidden]{display:none}
 .cal-ur:disabled{opacity:.3;cursor:default}
+/* la columna de herramientas va a la IZQUIERDA (a la derecha se apoya la mano al escribir) */
+.nt-sidetools{position:absolute;z-index:6;left:max(12px,env(safe-area-inset-left));bottom:calc(134px + env(safe-area-inset-bottom))}
+@media (max-width:600px){.nt-sidetools{left:8px}}
+/* grabar: gris (no confundir con el color rojo del lápiz); rojo solo mientras graba */
+#ntClase.rec{color:#e5484d}#ntClase.rec .recdot{animation:recblink 1.2s ease-in-out infinite}
+@keyframes recblink{50%{opacity:.35}}
