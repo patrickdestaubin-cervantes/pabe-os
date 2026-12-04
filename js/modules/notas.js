@@ -1267,7 +1267,7 @@ function tiltOf(e) {
 function pw(e) { const W = baseW(), pr = e.pointerType === 'pen' && e.pressure > 0 ? Math.min(1, e.pressure) : .5, t = tiltOf(e); return W * (.85 + .3 * pr) * (1 + 5 * Math.pow(Math.max(0, t - .38) / .62, 1.3)); }
 function newStroke(w, e) { const s = { id: gid(), t: 's', k: kind, c: pen, w: rd2(baseW()) }; if (kind === 'brush') { s.v = 2; s.p = [rd(w.x), rd(w.y), rd2(bw(e, 0) * .95)]; }
   else if (kind === 'pencil') { s.v = 2; s.p = [rd(w.x), rd(w.y), rd2(pw(e))]; s.prs = [e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : .6]; s.o = .7; ensureGraphite(); } else s.p = [rd(w.x), rd(w.y)]; return s; }
-function cancelAct() { if (act && act.k === 'draw') { cur.doc.tabs[cur.tab] = items().filter(i => i !== act.s); act.el.remove(); hist.pop(); } act = null; }
+function cancelAct() { if (act?.k === 'erase') { txFlush(act.pend); if (act.hit) dirty(); } if (act && act.k === 'draw') { cur.doc.tabs[cur.tab] = items().filter(i => i !== act.s); act.el.remove(); hist.pop(); } act = null; }
 
 /* ---------- tocar un renglón escrito a mano lo selecciona entero ---------- */
 // trazo bajo el dedo o el lápiz (con un margen cómodo)
@@ -1358,7 +1358,7 @@ function onDown(e) {
   if (e.target.classList.contains('sbz') && sel.size) { hideCaret(); clearTimeout(lpT); const bb = unionBox(selItems().map(bboxOf)); act = { k: 'scalesel', sx: e.clientX, sy: e.clientY, bb, orig: selItems().map(i => [i, JSON.parse(JSON.stringify(i))]), touch: isTouch }; return; }
   // Lazo: rodear para seleccionar (con dedo, ratón o lápiz)
   if (lasso) { hideCaret(); sel = new Set(); markSel(); const el = document.createElementNS('http://www.w3.org/2000/svg', 'path'); el.setAttribute('class', 'nt-lasso'); ink.appendChild(el); act = { k: 'lasso', P: [rd(w.x), rd(w.y)], el, touch: isTouch }; return; }
-  if (eraser || (isPen && (e.buttons & 32))) { hideCaret(); snap(); act = { k: 'erase', hit: false }; eraseAt(w); return; }
+  if (eraser || (isPen && (e.buttons & 32))) { hideCaret(); snap(); act = { k: 'erase', hit: false, pend: new Map() }; eraseAt(w); return; }
   // Mover todo lo seleccionado arrastrando dentro del recuadro
   if (!e.target.classList.contains('rz') && inSelBox(w)) { hideCaret(); act = { k: 'movesel', sx: e.clientX, sy: e.clientY, moved: false, touch: isTouch }; armLongPress(e); return; }
   // sobre las páginas de un PDF se escribe y se dibuja (se mueve solo desde su cabecera)
@@ -1444,7 +1444,7 @@ function onUp(e) {
   if (a.k === 'move') { if (a.moved) { if (a.att?.length) { a.att.forEach(s => shiftItem(s, a.adx, a.ady)); renderItems(); } dirty(); drawSelBox(); } else if (ok && a.it.t === 'x' && sel.size <= 1) editAt(a.el, e); else if (ok) showMenu('sel'); return; }
   if (a.k === 'resize' && a.snapped) { dirty(); if (a.it.t === 'pdf' || a.it.t === 'x') renderItems(); if (a.it.t === 'x') showMenu('sel'); }
   if (a.k === 'scalesel') { if (a.raf) cancelAnimationFrame(a.raf); if (a.snapped) { renderItems(); dirty(); drawSelBox(); showMenu('sel'); } return; }
-  if (a.k === 'erase') { if (a.hit) dirty(); else hist.pop(); }
+  if (a.k === 'erase') { txFlush(a.pend); if (a.hit) dirty(); else hist.pop(); }
 }
 let act0v = 0;
 /* ---------- abrir o cerrar espacio (como en Nebo) ----------
@@ -1482,6 +1482,62 @@ function endGap(ok) {
 }
 // Rayar para borrar (como en Nebo): un garabato de ida y vuelta encima de lo escrito lo borra.
 // Si debajo no hay nada, el garabato se queda como dibujo normal. Ctrl+Z lo recupera.
+/* ---------- borrar palabras de un cuadro de texto con el lápiz (goma o rayando), igual que lo escrito a mano ---------- */
+// caja del mundo de la hoja → caja en px de pantalla
+function wBox(x1, y1, x2, y2) { const r = stage.getBoundingClientRect(); return { x1: r.left + cam.x + x1 * cam.k, y1: r.top + cam.y + y1 * cam.k, x2: r.left + cam.x + x2 * cam.k, y2: r.top + cam.y + y2 * cam.k }; }
+// palabras de el tocadas por la caja b (pantalla). scr = rayado: tiene que cubrir buena parte de la palabra
+function txWordsIn(el, b, scr) {
+  const out = [], rg = document.createRange();
+  for (const g of txWalk(el).segs) for (const m of g.n.data.matchAll(/\S+/g)) {
+    rg.setStart(g.n, m.index); rg.setEnd(g.n, m.index + m[0].length);
+    for (const r of rg.getClientRects()) {
+      const ow = Math.min(r.right, b.x2) - Math.max(r.left, b.x1), oh = Math.min(r.bottom, b.y2) - Math.max(r.top, b.y1);
+      if (ow > 0 && oh > 0 && (!scr || (ow >= Math.min(r.width * .45, 14) && oh >= r.height * .3))) { out.push([g.a + m.index, g.a + m.index + m[0].length]); break; }
+    }
+  }
+  return out;
+}
+// quita esos trozos del texto (con el espacio de al lado), manteniendo colores y enlaces del resto
+function txCut(it, spans) {
+  let s = String(it.s ?? ''), r = it.r || [], lk = it.lk || [];
+  for (let [a, z] of spans.sort((p, q) => q[0] - p[0])) {
+    while (z < s.length && s[z] === ' ') z++; if (z === s.length) while (a > 0 && s[a - 1] === ' ') a--;
+    s = s.slice(0, a) + s.slice(z); r = runsEdit(r, a, z - a, 0, null); lk = runsEdit(lk, a, z - a, 0, null);
+  }
+  it.s = s; if (r.length) it.r = r; else delete it.r; setLk(it, lk);
+}
+// borra las palabras bajo la caja b (pantalla) en todos los cuadros de texto; devuelve si borró algo.
+// Con la goma (pend) las palabras solo se ocultan mientras pasa el lápiz y se quitan al levantarlo:
+// así el texto no se corre bajo la goma y no se come las palabras de al lado.
+const HL = typeof Highlight === 'function' && window.CSS?.highlights;
+function txEraseIn(b, scr, pend) {
+  let any = false;
+  if (pend && HL) {
+    const hl = CSS.highlights.get('txgone') || new Highlight(); CSS.highlights.set('txgone', hl);
+    for (const el of itemsEl.querySelectorAll('.it.tx')) {
+      if (el.classList.contains('editing')) continue;
+      const e = el.getBoundingClientRect(); if (e.right < b.x1 || e.left > b.x2 || e.bottom < b.y1 || e.top > b.y2) continue;
+      const id = el.dataset.id, L = pend.get(id) || []; pend.set(id, L);
+      for (const [a, z] of txWordsIn(el, b, false)) if (!L.some(q => q[0] === a)) { L.push([a, z]); const rg = document.createRange(); rg.setStart(...txPoint(el, a)); rg.setEnd(...txPoint(el, z)); hl.add(rg); any = true; }
+    }
+    return any;
+  }
+  for (const el of itemsEl.querySelectorAll('.it.tx')) {
+    if (el.classList.contains('editing')) continue;
+    const e = el.getBoundingClientRect(); if (e.right < b.x1 || e.left > b.x2 || e.bottom < b.y1 || e.top > b.y2) continue;
+    const it = items().find(i => i.id === el.dataset.id); if (!it) continue;
+    const w = txWordsIn(el, b, scr); if (!w.length) continue;
+    txCut(it, w); any = true;
+    if (!it.s.trim()) { cur.doc.tabs[cur.tab] = items().filter(i => i !== it); el.remove(); } else el.innerHTML = txHtml(it) + TX_RZ;
+  }
+  return any;
+}
+// al levantar la goma: quita de verdad las palabras que tocó
+function txFlush(pend) {
+  if (HL) CSS.highlights.delete('txgone'); if (!pend?.size) return;
+  for (const [id, L] of pend) { const it = items().find(i => i.id === id); if (!it || !L.length) continue; txCut(it, L); if (!it.s.trim()) cur.doc.tabs[cur.tab] = items().filter(i => i !== it); }
+  renderItems();
+}
 function scribbleErase(s) {
   const st = s.v === 2 ? 3 : 2, p = s.p, n = p.length / st; if (n < 10) return false;
   const X = [], Y = []; for (let i = 0; i < n; i++) { X.push(p[i * st]); Y.push(p[i * st + 1]); }
@@ -1498,9 +1554,10 @@ function scribbleErase(s) {
   for (const i of items()) {
     if (i === s) continue;
     if (i.t === 's') { const k = i.v === 2 ? 3 : 2, m = i.p.length / k; let c = 0; for (let j = 0; j < i.p.length; j += k) if (inBox(i.p[j], i.p[j + 1])) c++; if (m && c / m >= .6) gone.add(i.id); }
-    else if (i.t === 'x') { const b = bboxOf(i), ow = Math.min(b.x2, x2 + pad) - Math.max(b.x1, x1 - pad), oh = Math.min(b.y2, y2 + pad) - Math.max(b.y1, y1 - pad); if (ow > 0 && oh > 0 && ow * oh >= .6 * (b.x2 - b.x1) * (b.y2 - b.y1)) gone.add(i.id); }
   }
-  if (!gone.size) return false;
+  /* texto tecleado o pasado a letra: se borran solo las palabras rayadas (si no queda nada, el cuadro entero) */
+  const cut = txEraseIn(wBox(x1 - pad, y1 - pad, x2 + pad, y2 + pad), true);
+  if (!gone.size && !cut) return false;
   cur.doc.tabs[cur.tab] = items().filter(i => i !== s && !gone.has(i.id)); sel = new Set(); renderItems();
   flash('Borrado · Ctrl+Z o ↶ para recuperarlo'); return true;
 }
@@ -1542,6 +1599,8 @@ function eraseAt(w) {
     }
     return true;
   });
+  /* la goma también borra las palabras de los cuadros de texto que toca */
+  if (txEraseIn(wBox(w.x - r, w.y - r, w.x + r, w.y + r), false, act?.k === 'erase' ? act.pend : null)) hit = true;
   if (hit && act) act.hit = true;
 }
 
