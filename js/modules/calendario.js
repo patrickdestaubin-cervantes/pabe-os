@@ -477,6 +477,8 @@ function ghost(col, startMin, durMin, label, cls = '') {
 }
 function setupPointer(el) {
   let p = null; // { id, type, x, y, t, ev?, timer, drag, target }
+  // con el dedo o el lápiz hay que mantener pulsado HOLD ms (quieto) para mover o alargar un evento: así no se mueve sin querer
+  const HOLD = 3000, STILL = 14;
   const fmtSlot = (day, min) => `${hm(day + min * 6e4)}`;
   const cancel = () => { if (p?.timer) clearTimeout(p.timer); if (p?.rs) { p.src?.classList.remove('cal-lift'); root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); } if (p?.drag) { dragActive = false; p.src?.classList.remove('cal-lift'); root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); } p = null; };
   const lift = () => {
@@ -501,17 +503,21 @@ function setupPointer(el) {
     // asa inferior: alargar o acortar el evento arrastrando (ratón, dedo o Pencil), sin esperar
     if (e.target.closest('.cal-rz') && evEl) {
       const ev = events.get(evEl.dataset.ev);
-      if (ev) { p.ev = ev; p.src = evEl; p.resize = true; p.colEl = evEl.closest('[data-col]'); e.preventDefault(); return; }
+      if (ev) { p.ev = ev; p.src = evEl; p.resize = true; p.colEl = evEl.closest('[data-col]');
+        if (e.pointerType === 'mouse') { p.armed = true; e.preventDefault(); }
+        else p.timer = setTimeout(() => { if (p && p.resize) { p.armed = true; p.src.classList.add('cal-lift'); navigator.vibrate?.(15); } }, HOLD);
+        return; }
     }
     if (evEl) {
       const ev = events.get(evEl.dataset.ev);
-      if (ev && writable(calOf(ev.calId)) && !ev.key.startsWith('tmp:')) { p.ev = ev; p.src = evEl; if (e.pointerType !== 'mouse') p.timer = setTimeout(lift, 450); }
+      if (ev && writable(calOf(ev.calId)) && !ev.key.startsWith('tmp:')) { p.ev = ev; p.src = evEl; if (e.pointerType !== 'mouse') p.timer = setTimeout(lift, HOLD); }
     }
   });
   el.addEventListener('pointermove', e => {
     if (!p || e.pointerId !== p.id) return;
     p.x = e.clientX; p.y = e.clientY;
-    const far = Math.hypot(p.x - p.x0, p.y - p.y0) > 8;
+    const far = Math.hypot(p.x - p.x0, p.y - p.y0) > (p.type === 'mouse' ? 8 : STILL);
+    if (p.resize && !p.armed) { if (far) cancel(); return; } // aún no se ha mantenido pulsado: es un desplazamiento
     if (p.resize) {
       e.preventDefault();
       if (!p.rs && Math.abs(p.y - p.y0) < 4) return;
@@ -529,13 +535,13 @@ function setupPointer(el) {
     }
   });
   // mientras se arrastra un evento, que la vista no se desplace
-  el.addEventListener('touchmove', e => { if (p?.drag || p?.resize) e.preventDefault(); }, { passive: false });
+  el.addEventListener('touchmove', e => { if (p?.drag || (p?.resize && p.armed)) e.preventDefault(); }, { passive: false });
   el.addEventListener('pointercancel', e => { if (p && !p.drag) cancel(); });
   el.addEventListener('pointerup', e => {
     if (!p || e.pointerId !== p.id) return;
     const q = p; if (q.timer) clearTimeout(q.timer); p = null;
     if (q.resize) {
-      if (!q.rs) return; // un toque en el asa sin arrastrar: abre el evento como siempre
+      if (!q.rs) { q.src?.classList.remove('cal-lift'); return; } // un toque en el asa sin arrastrar: abre el evento como siempre
       swallowClick = Date.now() + 400; setTimeout(() => { dragActive = false; }, 50);
       q.src.classList.remove('cal-lift');
       const ev = q.ev, ne = q.newEnd;
