@@ -42,6 +42,8 @@ export const supa = {
 
   // Inicia sesión con Google (una sola vez por dispositivo). Pide Drive + Calendar con permiso permanente.
   login() {
+    // Dentro de la app Android: Google no deja entrar desde una app propia → se entra en Chrome y la sesión vuelve a la app
+    if (window.PabeApp?.login) { window.PabeApp.login(); return; }
     const back = location.origin + location.pathname;
     try { sessionStorage.setItem('pabe:afterLogin', location.hash || ''); } catch (e) {}
     const q = new URLSearchParams({ provider: 'google', redirect_to: back, scopes: CONFIG.scope, access_type: 'offline', prompt: 'consent' });

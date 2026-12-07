@@ -86,16 +86,38 @@ async function switchUser() {
 }
 async function hasLocalData() { try { const dbs = await indexedDB.databases?.(); return !dbs || dbs.some(d => d.name === 'pabe-os'); } catch (e) { return true; } }
 
+// Tras entrar con Google para la app Android: la sesión nueva se va a la app y Chrome conserva la suya
+async function toApp() {
+  let a = null; try { a = JSON.parse(localStorage.getItem('pabe:applogin') || 'null'); localStorage.removeItem('pabe:applogin'); } catch (e) {}
+  if (!a || Date.now() - a.t > 15 * 60000) return false;
+  const ses = localStorage.getItem('pabe:sb');
+  try { a.prev ? localStorage.setItem('pabe:sb', a.prev) : localStorage.removeItem('pabe:sb'); } catch (e) {}
+  document.body.innerHTML = '<p style="font:18px system-ui;padding:40px;text-align:center">Volviendo a la app PABE…<br><br><a href="#" id="volverApp">Tocar aquí si no vuelve sola</a></p>';
+  const url = 'intent://sesion#Intent;scheme=pabe;package=com.pabe.os;S.s=' + encodeURIComponent(ses) + ';end';
+  document.getElementById('volverApp').href = url;
+  location.href = url;
+  return true;
+}
+
 async function boot() {
   await resetIfNeeded();
+  // App Android: abre esta página en Chrome con #applogin para entrar con Google y devolver la sesión a la app
+  if (location.hash === '#applogin') {
+    try { localStorage.setItem('pabe:applogin', JSON.stringify({ t: Date.now(), prev: localStorage.getItem('pabe:sb') })); } catch (e) {}
+    history.replaceState(null, '', location.pathname + '#notas');
+    supa.login(); return;
+  }
   // vuelta del inicio de sesión con Google: la sesión llega en la dirección
   const login = await supa.handleRedirect();
+  if (login && !login.error && await toApp()) return;
   if (login?.error) toast('No se pudo iniciar sesión: ' + login.error);
   else if (login?.google) drive.use(login.google, login.expires_in, CONFIG.scope);
   if (await switchUser()) return;
   // el permiso de Google (Drive + Calendar) se pide ya, en segundo plano: así el calendario no espera a nadie
   if (supa.signedIn) drive.load().catch(() => {});
-  $('#rail').addEventListener('click', e => { const b = e.target.closest('.mod'); if (!b || !plainClick(e)) return; e.preventDefault(); go(b.dataset.m); });
+  // Dentro de la app Android: módulo Bloqueo (nativo) en la barra
+  if (window.PabeApp?.abrirBloqueo) $('#rail').insertAdjacentHTML('beforeend', '<a class="mod" data-m="bloqueo" href="#" title="Bloqueo" aria-label="Bloqueo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></a>');
+  $('#rail').addEventListener('click', e => { const b = e.target.closest('.mod'); if (!b || !plainClick(e)) return; e.preventDefault(); if (b.dataset.m === 'bloqueo') return window.PabeApp.abrirBloqueo(); go(b.dataset.m); });
   // «+»: en Calendario crea un evento; en el resto, una nota nueva (clic derecho → abrirlo en otra pestaña)
   $('#plus').onclick = e => { if (!plainClick(e)) return; e.preventDefault(); if (current && MODS[current].mod && !mounted.has(current)) return; if (current === 'calendario') return calendario.newEvent(); if (current === 'dia') return dia.newItem(); if (current === 'natural') return natural.newItem(); if (current === 'viajes') return viajes.newItem(); if (current !== 'notas') go('notas'); else notas.enter(); };
   addEventListener('hashchange', fromHash);
