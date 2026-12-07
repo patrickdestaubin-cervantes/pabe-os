@@ -118,6 +118,16 @@ object Motor {
         "com.android.packageinstaller", "com.google.android.packageinstaller",
         "com.miui.home", "com.mi.android.globallauncher", "com.google.android.permissioncontroller",
         "android",
+        // Piezas internas de Google que usan Chrome y otras apps (inicio de sesión, autorrelleno, visor web)
+        "com.google.android.gms", "com.google.android.gsf", "com.google.android.webview",
+        "com.android.webview", "com.google.android.trichromelibrary", "com.google.android.documentsui",
+        "com.android.documentsui", "com.google.android.providers.media.module",
+    )
+
+    /** Apps de apoyo (Google, Lens, Asistente): se permiten si las abre una app permitida. */
+    val ayudantes = setOf(
+        "com.google.android.googlequicksearchbox", "com.google.ar.lens",
+        "com.google.android.apps.googleassistant", "com.google.android.tts",
     )
 
     /** Apps que nunca se bloquean: PABE, el escritorio, teléfono, mensajes, reloj, teclados y ajustes. */

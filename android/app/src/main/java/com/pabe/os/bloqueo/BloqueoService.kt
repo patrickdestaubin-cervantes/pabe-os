@@ -61,8 +61,30 @@ class BloqueoService : AccessibilityService() {
         if (pkg == "com.android.systemui") return
         recargarPermitidas(false)
         if (esTeclado(pkg)) return
+        // Solo cuentan las pantallas de verdad (actividades). Ventanitas emergentes,
+        // avisos o autorrelleno de otra app no cambian la app que estás usando.
+        if (pkg != packageName && !esActividad(pkg, e.className?.toString())) return
+        val c = Almacen.config.value
+        if (pkg in Motor.ayudantes) {
+            // Google/Lens abiertos desde una app permitida (p. ej. Chrome): se permiten.
+            if (actual != pkg) ayudanteOk = actual != null && libre(actual!!, c)
+        } else {
+            ayudanteOk = false
+        }
         actual = pkg
         revisar()
+    }
+
+    private var ayudanteOk = false
+
+    private fun libre(pkg: String, c: Config) =
+        pkg in permitidas || !Motor.appBloqueada(c, pkg) || (pkg in Motor.ayudantes && ayudanteOk)
+
+    private fun esActividad(pkg: String, cls: String?): Boolean {
+        if (cls.isNullOrEmpty()) return false
+        return runCatching {
+            packageManager.getActivityInfo(android.content.ComponentName(pkg, cls), 0); true
+        }.getOrDefault(false)
     }
 
     private val teclados = HashSet<String>()
@@ -83,7 +105,7 @@ class BloqueoService : AccessibilityService() {
     private fun revisar() {
         val pkg = actual
         val c = Almacen.config.value
-        if (pkg != null && pkg !in permitidas && Motor.bloqueando(c) && Motor.appBloqueada(c, pkg)) {
+        if (pkg != null && Motor.bloqueando(c) && !libre(pkg, c)) {
             mostrarTapa(pkg, c)
         } else {
             quitarTapa()
