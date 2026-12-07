@@ -626,3 +626,24 @@ html,body{touch-action:pan-x pan-y}
   .nt-menu{flex-wrap:wrap;gap:4px;padding:6px;overflow:visible;width:min(340px,calc(100vw - 64px));max-width:none}
   .nt-menu button{flex:1 1 calc(33.3% - 4px);min-width:0;height:44px;padding:0 6px;font-size:14px;border-radius:8px!important;border-left:0!important;background:color-mix(in srgb,var(--bg) 9%,transparent);white-space:normal;line-height:1.15}
 }
+
+/* Viajes */
+.via-sub{margin:0;color:var(--mut);font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.via-back{display:inline-block;font-size:13px;color:var(--mut);text-decoration:none;margin-bottom:4px;min-height:28px}.via-back:hover{color:var(--ink)}
+.via-edit{height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line);font-size:13px;color:var(--ink);background:var(--bg)}.via-edit:hover{background:var(--soft)}
+.via .fin-title h1{margin-bottom:4px}
+@media (max-width:700px){.via-edit{height:44px;padding:0 14px}.via-back{min-height:44px;line-height:44px;margin:0}}
+/* Notas: herramientas de «no escribir» en columna a la derecha (hojas, tablas, ordenar, formas, adjuntar, grabar, pegar…);
+   abajo solo lo de escribir + deshacer/rehacer, para que en el móvil quepa sin apretar */
+.nt-sidetools{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;border-radius:12px;background:var(--bg);border:1px solid var(--line);box-shadow:var(--shadow);max-height:calc(100dvh - 330px);overflow-y:auto;scrollbar-width:none}
+.nt-sidetools .tl[hidden]{display:none}
+.cal-ur:disabled{opacity:.3;cursor:default}
+/* la columna de herramientas va a la IZQUIERDA (a la derecha se apoya la mano al escribir) */
+.nt-sidetools{position:absolute;z-index:6;left:max(12px,env(safe-area-inset-left));bottom:calc(134px + env(safe-area-inset-bottom))}
+@media (max-width:600px){.nt-sidetools{left:8px}}
+/* grabar: gris (no confundir con el color rojo del lápiz); rojo solo mientras graba */
+#ntClase.rec{color:#e5484d}#ntClase.rec .recdot{animation:recblink 1.2s ease-in-out infinite}
+@keyframes recblink{50%{opacity:.35}}
+
+/* goma sobre texto: la palabra desaparece mientras pasa el lápiz (se quita al levantarlo) */
+::highlight(txgone){color:transparent}

@@ -45,7 +45,7 @@ const HTML = `
  <input id="ntTitle" class="nt-title" placeholder="Sin título" autocomplete="off" aria-label="Nombre de la nota">
  <div id="ntChips" class="nt-chips"></div><button id="ntTagBtn" class="ghost">+ área</button><a id="ntBlink" class="ghost nt-blink" hidden target="_blank" rel="noopener" title="Abrir el libro Odyssée en Blink">📖 Odyssée</a><button id="ntShare" class="ghost nt-share" hidden>Compartir</button><div class="nt-sharepop" id="ntSharePop" hidden></div>
 </div>
-<div class="nt-side"><button id="ntDots" class="nt-zoom nt-dots" title="Fondo con puntos o liso" aria-label="Fondo con puntos o liso"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="8" cy="3" r="1.4"/><circle cx="13" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="8" cy="13" r="1.4"/><circle cx="13" cy="13" r="1.4"/></svg></button><button id="ntZoom" class="nt-zoom" title="Restablecer vista">100%</button></div>
+<div class="nt-sidetools" id="ntSideTools" role="toolbar" aria-label="Más herramientas"><button class="tl" id="ntInsSheet" title="Insertar hoja de cálculo (o adjunta un Excel)" aria-label="Insertar hoja de cálculo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9 3.5v17M14.5 3.5v17"/></svg></button><button class="tl" id="ntInsTable" title="Insertar tabla" aria-label="Insertar tabla"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></svg></button><button class="tl" id="ntTidy" title="Ordenar la letra a mano" aria-label="Ordenar la letra a mano"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h11M4 12h16M4 17h9"/><path d="M19 4v5M17 7l2 2 2-2" /></svg></button><button class="tl" id="ntShapes" aria-label="Reconocer formas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8.5" cy="8.5" r="4.5"/><rect x="12" y="12" width="8" height="8" rx="1"/></svg></button><label class="tl" title="Adjuntar archivo o imagen" aria-label="Adjuntar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7"/></svg><input type="file" id="ntFile" multiple hidden></label><button class="tl" id="ntClase" title="Grabar clase o reunión" aria-label="Grabar clase o reunión"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><circle class="recdot" cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/></svg></button><button class="tl" id="ntPaste" title="Pegar (Ctrl+V)" aria-label="Pegar" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></svg></button><button class="tl" id="ntCopy" title="Copiar (Ctrl+C)" aria-label="Copiar" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><button class="tl" id="ntCut" title="Cortar (Ctrl+X)" aria-label="Cortar" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.2 15.8L19 4M15.8 15.8L5 4"/></svg></button><button class="tl" id="ntTrash" title="Eliminar selección" aria-label="Eliminar" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div><div class="nt-side"><button id="ntDots" class="nt-zoom nt-dots" title="Fondo con puntos o liso" aria-label="Fondo con puntos o liso"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="8" cy="3" r="1.4"/><circle cx="13" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="8" cy="13" r="1.4"/><circle cx="13" cy="13" r="1.4"/></svg></button><button id="ntZoom" class="nt-zoom" title="Restablecer vista">100%</button></div>
 <button id="ntMic" class="nt-mic" title="Dictar: lo que digas se escribe con tu letra (mantén pulsado para enseñarle tu letra)" aria-label="Dictar con tu letra"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><div class="nt-dict" id="ntDict" hidden></div>
 <div class="nt-glyphs" id="ntGlyphs" hidden></div>
 <div class="nt-tabs" id="ntTabs"></div>
@@ -56,20 +56,11 @@ const HTML = `
  <span class="sepr"></span><button class="sw" id="ntColor" title="Color y grosor" aria-label="Color y grosor"><b></b></button>
  <span class="sepr"></span>
  <button class="tl" id="ntText" title="Escribir con el teclado" aria-label="Escribir con el teclado"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
- <button class="tl" id="ntInsSheet" title="Insertar hoja de cálculo (o adjunta un Excel)" aria-label="Insertar hoja de cálculo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9 3.5v17M14.5 3.5v17"/></svg></button>
- <button class="tl" id="ntInsTable" title="Insertar tabla" aria-label="Insertar tabla"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></svg></button>
  <button class="tl" id="ntLasso" title="Seleccionar: rodea texto, dibujos o imágenes para copiar, mover o duplicar" aria-label="Seleccionar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="2.6 2.6"><path d="M12 4c5 0 8.5 2.4 8.5 5.5S17 15 12 15s-8.5-2.4-8.5-5.5S7 4 12 4z"/><path d="M6 13.5c-1.2 1.5-1 4 1.5 5.5" stroke-dasharray="none"/></svg></button>
  <button class="tl" id="ntEraser" title="Borrador (el botón del lápiz también borra)" aria-label="Borrador"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M8 20h12M4.5 14.5l9-9a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3l-8 8H8z"/></svg></button>
- <button class="tl" id="ntTidy" title="Ordenar la letra a mano" aria-label="Ordenar la letra a mano"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h11M4 12h16M4 17h9"/><path d="M19 4v5M17 7l2 2 2-2" /></svg></button>
- <button class="tl" id="ntShapes" aria-label="Reconocer formas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8.5" cy="8.5" r="4.5"/><rect x="12" y="12" width="8" height="8" rx="1"/></svg></button>
  <span class="sepr"></span>
- <label class="tl" title="Adjuntar archivo o imagen" aria-label="Adjuntar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7"/></svg><input type="file" id="ntFile" multiple hidden></label>
- <button class="tl" id="ntClase" title="Grabar clase o reunión" aria-label="Grabar clase o reunión"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6" fill="#e5484d" stroke="none"/></svg></button>
  <button class="tl" id="ntUndo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7H4V2"/><path d="M4 7a8 8 0 1 1-1 7"/></svg></button>
- <button class="tl" id="ntCopy" title="Copiar (Ctrl+C)" aria-label="Copiar" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
- <button class="tl" id="ntCut" title="Cortar (Ctrl+X)" aria-label="Cortar" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.2 15.8L19 4M15.8 15.8L5 4"/></svg></button>
- <button class="tl" id="ntPaste" title="Pegar (Ctrl+V)" aria-label="Pegar" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></svg></button>
- <button class="tl" id="ntTrash" title="Eliminar selección" aria-label="Eliminar" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+ <button class="tl" id="ntRedo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer"><svg style="transform:scaleX(-1)" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7H4V2"/><path d="M4 7a8 8 0 1 1-1 7"/></svg></button>
 </div>
 <div class="nt-lib" id="ntLibPanel" hidden><div class="scrim"></div><aside class="panel"><div class="lh"><h2>Notas</h2><button class="ico" id="ntLibClose" aria-label="Cerrar">×</button></div><div id="ntTable" class="tb-host"></div></aside></div>
 <div class="pop" id="ntTagPop" hidden></div>
@@ -150,11 +141,11 @@ function bands(list, maxH = 700) {
   }
   return out.map(b => b.items);
 }
-async function readHand(list) {
+async function readHand(list, sys = HW_SYS) {
   const parts = bands(list).slice(0, 12), content = [];
   for (const part of parts) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: await blobB64(await renderPng(part, 1500)) } });
   content.push({ type: 'text', text: 'Transcribe el texto manuscrito.' });
-  const t = await agente.once({ system: HW_SYS, content, max_tokens: 3000 });
+  const t = await agente.once({ system: sys, content, max_tokens: 3000 });
   return t.replace(/^["“]|["”]$/g, '').trim();
 }
 function hwError(e) { const m = String(e?.message || e); return m === 'sin-clave' ? 'Para leer tu letra, pon tu clave de Claude en el asistente (✦ → ⚙)' : m === 'api-401' ? 'La clave de Claude no es válida (✦ → ⚙)' : m === 'api-429' ? 'Claude está ocupado o sin saldo; prueba en un momento' : 'No he podido leer la letra (¿sin conexión?)'; }
@@ -245,6 +236,34 @@ let tidying = false;
 // Texto con tu letra: cuadro de texto con la fuente PabeMano, del tamaño de la letra (Hc = altura de mayúscula en px)
 const handFs = Hc => Math.max(12, Math.round(Hc / .76));
 function handBox(s, x, base, fs, c, mw) { const it = { id: gid(), t: 'x', x: rd(x - 4), y: rd(base - fs * 1.12), s, fs }; if (fs === TXT) delete it.fs; if (c && c !== 'ink') it.c = c; if (mw) it.mw = Math.round(mw); return it; }
+// nombre de cada color del lápiz (para decirle a Claude qué color es cada tramo)
+const COL_NAMES = { ink: 'negro', '#8B8D98': 'gris', '#2F6FEB': 'azul', '#0090FF': 'azul claro', '#12A594': 'verde azulado', '#2B9A66': 'verde', '#FFC53D': 'amarillo', '#F76B15': 'naranja', '#E5484D': 'rojo', '#D6409F': 'rosa', '#8E4EC6': 'morado', '#AD7F58': 'marrón' };
+const colName = c => COL_NAMES[c] || COL_NAMES[String(c).toUpperCase()] || c;
+const col0Of = ink => { const n = {}; ink.forEach(i => { const c = i.c || 'ink'; n[c] = (n[c] || 0) + (i.p?.length || 1); }); return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'ink'; };
+// texto con marcas {N} (color) y ~~ (tachado) → renglones { s, r: [[a,b,color]], st: [[a,b,1]] }
+function markedLines(text, cols, def) {
+  let s = '', c = cols ? def : null, sa = -1; const r = [], st = [];
+  for (const tk of String(text).replace(/\{\/\}/g, '').split(/(\{\d+\}|~~)/)) {
+    const m = /^\{(\d+)\}$/.exec(tk);
+    if (m) { if (cols) c = cols[+m[1] - 1] || def; continue; }
+    if (tk === '~~') { if (sa < 0) sa = s.length; else { if (s.length > sa) st.push([sa, s.length, 1]); sa = -1; } continue; }
+    if (tk && c) r.push([s.length, s.length + tk.length, c]); s += tk;
+  }
+  if (sa >= 0 && s.length > sa) st.push([sa, s.length, 1]);
+  const cut = (R, a, b) => R.filter(q => q[1] > a && q[0] < b).map(q => [Math.max(q[0], a) - a, Math.min(q[1], b) - a, q[2]]);
+  const out = []; let a = 0;
+  for (const raw of s.split('\n')) {
+    let x = a, y = a + raw.length; a = y + 1;
+    while (x < y && /\s/.test(s[x])) x++; while (y > x && /\s/.test(s[y - 1])) y--; if (y <= x) continue;
+    let t = s.slice(x, y), R = cut(r, x, y), S = cut(st, x, y);
+    const bm = /^•\s*/.exec(t); if (bm && bm[0] !== '• ') { const d = bm[0].length - 2, f = q => [Math.max(2, q[0] - d), Math.max(2, q[1] - d), q[2]]; t = '• ' + t.slice(bm[0].length); R = R.map(f); S = S.map(f); }
+    out.push({ s: t, r: runsNorm(R), st: runsNorm(S) });
+  }
+  return out;
+}
+// el color con más letras del renglón
+const mainCol = L => { const n = {}; L.r.forEach(q => { n[q[2]] = (n[q[2]] || 0) + q[1] - q[0]; }); return Object.keys(n).sort((a, b) => n[b] - n[a])[0]; };
+function joinLines(ls) { let s = '', r = [], st = []; ls.forEach((L, k) => { if (k) s += '\n'; const o = s.length; r.push(...L.r.map(q => [q[0] + o, q[1] + o, q[2]])); st.push(...L.st.map(q => [q[0] + o, q[1] + o, 1])); s += L.s; }); return { s, r: runsNorm(r), st: runsNorm(st) }; }
 async function tidyAll(only) {
   if (tidying) return; tidying = true;
   try {
@@ -256,12 +275,18 @@ async function tidyAll(only) {
       return;
     }
     flash('Pasando a tu letra…');
+    // se pide el texto con su formato: el color de cada tramo y lo tachado (para que no se pierda al pasarlo a tu letra)
+    const cols = [...new Set(ink.map(i => i.c || 'ink'))], multi = cols.length > 1;
+    const sys = HW_SYS + ' FORMATO: ' + (multi ? `La letra está escrita en varios colores: ${cols.map((c, k) => `${k + 1} = ${colName(c)}`).join(', ')}. Pon delante de cada tramo de texto la marca de su color, {N}, y cambia de marca cada vez que cambie el color (por ejemplo: {1}Lunes: {2}llamar a Juan). ` : '') + 'Las palabras tachadas (con una raya o un garabato encima) NO son garabatos: escríbelas entre ~~ y ~~ (por ejemplo: ~~comprar pan~~). Ignora puntos y trazos sueltos que no sean letras.';
     let text;
-    try { text = await readHand(ink); } catch (e) { return flash('Renglones ordenados · ' + hwError(e)); }
-    const tl = text.split('\n').map(x => x.replace(/^\s*•\s*/, '• ').trim()).filter(Boolean);
+    try { text = await readHand(ink, sys); } catch (e) { return flash('Renglones ordenados · ' + hwError(e)); }
+    const tl = markedLines(text, multi ? cols : null, col0Of(ink));
     if (!tl.length) return flash('Renglones ordenados · no he encontrado texto que pasar a tu letra');
-    // quitar la letra original (solo la que se ha leído)
-    const gone = new Set(ink.map(i => i.id)), keep = items().filter(i => !gone.has(i.id));
+    // quitar la letra original (solo la que se ha leído) y los puntos o trazos sueltos que queden por esa zona
+    const ib = unionBox(ink.map(bboxOf)), mx = Math.max(6, r.T * .5), pad = r.T;
+    const gone = new Set(ink.map(i => i.id));
+    for (const i of (only && only.length ? only : items())) if (i.t === 's' && i.k !== 'mark' && !i.sh && !gone.has(i.id)) { const b = bboxOf(i); if (Math.max(b.x2 - b.x1, b.y2 - b.y1) < mx && b.x1 > ib.x1 - pad && b.x2 < ib.x2 + pad && b.y1 > ib.y1 - pad && b.y2 < ib.y2 + pad) gone.add(i.id); }
+    const keep = items().filter(i => !gone.has(i.id));
     items().length = 0; items().push(...keep);
     const Hc = Math.max(12, r.T * 1.05); // mismo tamaño que la letra escrita (antes se limitaba a 48 y salía más pequeña)
     const cnt = {}; ink.forEach(i => { cnt[i.c] = (cnt[i.c] || 0) + 1; }); const col0 = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
@@ -272,9 +297,10 @@ async function tidyAll(only) {
     const lineCol = r.lines.map(L0 => { const c = {}; L0.ids.forEach(id => { const i = byId.get(id); if (i) c[i.c] = (c[i.c] || 0) + (i.p?.length || 1); }); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || col0; });
     // Queda como TEXTO con tu letra (fuente PabeMano): se puede tocar, poner el cursor y corregir con el teclado
     const newIds = [], fs = handFs(Hc), maxX = Math.max(...ink.map(i => bboxOf(i).x2));
-    const put = (t, x, base, c, lh) => { const it = handBox(t, x, base, fs, c, Math.max(300, maxX - x + 40)); if (lh) it.lh = lh; items().push(it); newIds.push(it.id); };
-    if (tl.length === r.lines.length) tl.forEach((t, k) => put(t, r.lines[k].x1, r.lines[k].base, lineCol[k])); // cada renglón en su sitio
-    else { const x0 = Math.min(...r.lines.map(L0 => L0.x1)); put(tl.join('\n'), x0, r.lines[0].base, col0, opt.step); } // si no cuadran, todo junto desde el primero
+    // cada renglón conserva sus colores (tramo a tramo) y lo tachado
+    const put = (L, x, base, c, lh) => { const m = L.r.length ? mainCol(L) : c, it = handBox(L.s, x, base, fs, m, Math.max(300, maxX - x + 40)); if (lh) it.lh = lh; const rr = runsNorm(L.r.filter(q => q[2] !== m)); if (rr.length) it.r = rr; setSt(it, L.st); items().push(it); newIds.push(it.id); };
+    if (tl.length === r.lines.length) tl.forEach((L, k) => put(L, r.lines[k].x1, r.lines[k].base, lineCol[k])); // cada renglón en su sitio
+    else { const x0 = Math.min(...r.lines.map(L0 => L0.x1)); put(joinLines(tl), x0, r.lines[0].base, col0, opt.step); } // si no cuadran, todo junto desde el primero
     if (only && only.length) { sel = new Set(newIds); markSel(); }
     renderItems(); dirty(); flash('Ordenada y con tu letra · ↶ para deshacer');
   } finally { tidying = false; }
@@ -835,7 +861,7 @@ function nameLink(it) {
   p.onsubmit = e => {
     e.preventDefault(); const w = inp.value.trim().replace(/\s+/g, ' '), txt = w || url;
     snap(); it.s = it.s.slice(0, a) + txt + it.s.slice(b);
-    const r = runsEdit(it.r, a, b - a, txt.length, undefined); if (r.length) it.r = r; else delete it.r;
+    const r = runsEdit(it.r, a, b - a, txt.length, undefined); if (r.length) it.r = r; else delete it.r; setSt(it, runsEdit(it.st, a, b - a, txt.length, null));
     const lk = runsEdit((it.lk || []).filter(x => !(x[0] === a && x[1] === b)), a, b - a, txt.length, null);
     setLk(it, w ? runsNorm([...lk, [a, a + txt.length, url]]) : lk);
     close(); renderItems(); dirty(); flash(w ? `Enlace guardado como «${w}»: tócalo para abrirlo` : 'El enlace vuelve a verse completo');
@@ -1140,14 +1166,15 @@ let txSnap = null, txPen = null; // última selección dentro del cuadro que se 
 const URL_RE = /https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]»]/g;
 function autoUrls(s, lk = []) { const out = []; for (const m of String(s || '').matchAll(URL_RE)) { const a = m.index, b = a + m[0].length; if (!lk.some(([x, y]) => x < b && y > a)) out.push([a, b, m[0]]); } return out; }
 function txHtml(i) {
-  const s = String(i.s ?? '') + (String(i.s ?? '').endsWith('\n') ? '\n' : ''), r = i.r || [], lk = (i.lk || []).filter(x => x[1] <= s.length), au = autoUrls(s, lk);
-  if (!r.length && !lk.length && !au.length) return esc(s);
-  const cuts = new Set([0, s.length]); for (const [x, y] of [...r, ...lk, ...au]) { cuts.add(Math.max(0, Math.min(s.length, x))); cuts.add(Math.max(0, Math.min(s.length, y))); }
+  const s = String(i.s ?? '') + (String(i.s ?? '').endsWith('\n') ? '\n' : ''), r = i.r || [], st = i.st || [], lk = (i.lk || []).filter(x => x[1] <= s.length), au = autoUrls(s, lk);
+  if (!r.length && !st.length && !lk.length && !au.length) return esc(s);
+  const cuts = new Set([0, s.length]); for (const [x, y] of [...r, ...st, ...lk, ...au]) { cuts.add(Math.max(0, Math.min(s.length, x))); cuts.add(Math.max(0, Math.min(s.length, y))); }
   const pts = [...cuts].sort((x, y) => x - y); let out = '';
   for (let k = 0; k < pts.length - 1; k++) {
     const x = pts[k], y = pts[k + 1]; if (y <= x) continue;
     let h = esc(s.slice(x, y)); const c = r.find(q => q[0] <= x && q[1] >= y)?.[2];
     if (c) h = `<span data-c="${esc(c)}" style="color:${penCss(c)}">${h}</span>`;
+    if (st.some(q => q[0] <= x && q[1] >= y)) h = `<s>${h}</s>`; /* tachado */
     const l = lk.find(q => q[0] <= x && q[1] >= y), u = !l && au.find(q => q[0] <= x && q[1] >= y);
     if (l || u) h = `<a class="lnk" data-href="${esc((l || u)[2])}"${u ? ' data-auto="1"' : ''} title="${esc((l || u)[2])}">${h}</a>`;
     out += h;
@@ -1172,15 +1199,17 @@ function txWalk(el) {
   walk(el); return { s, segs };
 }
 function txRead(el) {
-  const { s: raw, segs } = txWalk(el), s = raw.replace(/\n$/, ''), r = [], lk = [];
+  const { s: raw, segs } = txWalk(el), s = raw.replace(/\n$/, ''), r = [], lk = [], st = [];
   for (const g of segs) {
     const b = Math.min(g.a + g.n.data.length, s.length); if (b <= g.a) continue;
     if (g.c) { const l = r[r.length - 1]; if (l && l[2] === g.c && l[1] === g.a) l[1] = b; else r.push([g.a, b, g.c]); }
+    const sk = g.n.parentElement?.closest('s'); if (sk && el.contains(sk)) { const l = st[st.length - 1]; if (l && l[1] === g.a) l[1] = b; else st.push([g.a, b, 1]); }
     const an = g.n.parentElement?.closest('a.lnk'); if (an && el.contains(an) && !an.dataset.auto) { const u = an.dataset.href, l = lk[lk.length - 1]; if (l && l[2] === u && l[1] === g.a) l[1] = b; else lk.push([g.a, b, u]); }
   }
-  return { s, r, lk };
+  return { s, r, lk, st };
 }
 const setLk = (it, lk) => { if (lk?.length) it.lk = lk; else delete it.lk; };
+const setSt = (it, st) => { if (st?.length) it.st = st; else delete it.st; };
 function txOffset(el, node, off) {
   if (node.nodeType === 3) { const g = txWalk(el).segs.find(g => g.n === node); return g ? g.a + Math.min(off, node.data.length) : 0; }
   const r = document.createRange(); r.setStart(el, 0); r.setEnd(node, off); const d = document.createElement('div'); d.appendChild(r.cloneContents()); return txWalk(d).s.length;
@@ -1209,7 +1238,7 @@ function txColor(c) {
   const it = items().find(i => i.id === el.dataset.id); if (!it) return false;
   const k = c === (it.c || 'ink') ? null : c, { a, b } = txSnap;
   if (a === b) { txPen = { id: it.id, c: k }; txSelect(el, a); return true; }
-  snap(); const v = txRead(el); it.s = v.s; setLk(it, v.lk); it.r = runsSet(v.r, a, b, k); if (!it.r.length) delete it.r; txWrite(el, it, a, b); return true;
+  snap(); const v = txRead(el); it.s = v.s; setLk(it, v.lk); setSt(it, v.st); it.r = runsSet(v.r, a, b, k); if (!it.r.length) delete it.r; txWrite(el, it, a, b); return true;
 }
 // Texto dentro de un cuadro: saltos de línea reales; los colores de cada trozo se mantienen
 function splitAtCaret(el) { const v = txRead(el), o = txSelOffsets(el), a = o ? o.a : v.s.length, b = o ? o.b : a; return { before: v.s.slice(0, a), after: v.s.slice(b) }; }
@@ -1219,7 +1248,7 @@ function setPlain(el, text, caret, c) {
   while (p < n && v.s[p] === text[p]) p++;
   while (q < n - p && v.s[v.s.length - 1 - q] === text[text.length - 1 - q]) q++;
   const r = runsEdit(v.r, p, v.s.length - p - q, text.length - p - q, c);
-  it.s = text; if (r.length) it.r = r; else delete it.r; setLk(it, runsEdit(v.lk, p, v.s.length - p - q, text.length - p - q, null));
+  it.s = text; if (r.length) it.r = r; else delete it.r; setLk(it, runsEdit(v.lk, p, v.s.length - p - q, text.length - p - q, null)); setSt(it, runsEdit(v.st, p, v.s.length - p - q, text.length - p - q, null));
   txWrite(el, it, caret);
 }
 function editAt(el, e) {
@@ -1276,7 +1305,7 @@ function tiltOf(e) {
 function pw(e) { const W = baseW(), pr = e.pointerType === 'pen' && e.pressure > 0 ? Math.min(1, e.pressure) : .5, t = tiltOf(e); return W * (.85 + .3 * pr) * (1 + 5 * Math.pow(Math.max(0, t - .38) / .62, 1.3)); }
 function newStroke(w, e) { const s = { id: gid(), t: 's', k: kind, c: pen, w: rd2(baseW()) }; if (kind === 'brush') { s.v = 2; s.p = [rd(w.x), rd(w.y), rd2(bw(e, 0) * .95)]; }
   else if (kind === 'pencil') { s.v = 2; s.p = [rd(w.x), rd(w.y), rd2(pw(e))]; s.prs = [e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : .6]; s.o = .7; ensureGraphite(); } else s.p = [rd(w.x), rd(w.y)]; return s; }
-function cancelAct() { if (act && act.k === 'draw') { cur.doc.tabs[cur.tab] = items().filter(i => i !== act.s); act.el.remove(); hist.pop(); } act = null; }
+function cancelAct() { if (act?.k === 'erase') { txFlush(act.pend); if (act.hit) dirty(); } if (act && act.k === 'draw') { cur.doc.tabs[cur.tab] = items().filter(i => i !== act.s); act.el.remove(); hist.pop(); } act = null; }
 
 /* ---------- tocar un renglón escrito a mano lo selecciona entero ---------- */
 // trazo bajo el dedo o el lápiz (con un margen cómodo)
@@ -1367,7 +1396,7 @@ function onDown(e) {
   if (e.target.classList.contains('sbz') && sel.size) { hideCaret(); clearTimeout(lpT); const bb = unionBox(selItems().map(bboxOf)); act = { k: 'scalesel', sx: e.clientX, sy: e.clientY, bb, orig: selItems().map(i => [i, JSON.parse(JSON.stringify(i))]), touch: isTouch }; return; }
   // Lazo: rodear para seleccionar (con dedo, ratón o lápiz)
   if (lasso) { hideCaret(); sel = new Set(); markSel(); const el = document.createElementNS('http://www.w3.org/2000/svg', 'path'); el.setAttribute('class', 'nt-lasso'); ink.appendChild(el); act = { k: 'lasso', P: [rd(w.x), rd(w.y)], el, touch: isTouch }; return; }
-  if (eraser || (isPen && (e.buttons & 32))) { hideCaret(); snap(); act = { k: 'erase', hit: false }; eraseAt(w); return; }
+  if (eraser || (isPen && (e.buttons & 32))) { hideCaret(); snap(); act = { k: 'erase', hit: false, pend: new Map() }; eraseAt(w); return; }
   // Mover todo lo seleccionado arrastrando dentro del recuadro
   if (!e.target.classList.contains('rz') && inSelBox(w)) { hideCaret(); act = { k: 'movesel', sx: e.clientX, sy: e.clientY, moved: false, touch: isTouch }; armLongPress(e); return; }
   // sobre las páginas de un PDF se escribe y se dibuja (se mueve solo desde su cabecera)
@@ -1453,7 +1482,7 @@ function onUp(e) {
   if (a.k === 'move') { if (a.moved) { if (a.att?.length) { a.att.forEach(s => shiftItem(s, a.adx, a.ady)); renderItems(); } dirty(); drawSelBox(); } else if (ok && a.it.t === 'x' && sel.size <= 1) editAt(a.el, e); else if (ok) showMenu('sel'); return; }
   if (a.k === 'resize' && a.snapped) { dirty(); if (a.it.t === 'pdf' || a.it.t === 'x') renderItems(); if (a.it.t === 'x') showMenu('sel'); }
   if (a.k === 'scalesel') { if (a.raf) cancelAnimationFrame(a.raf); if (a.snapped) { renderItems(); dirty(); drawSelBox(); showMenu('sel'); } return; }
-  if (a.k === 'erase') { if (a.hit) dirty(); else hist.pop(); }
+  if (a.k === 'erase') { txFlush(a.pend); if (a.hit) dirty(); else hist.pop(); }
 }
 let act0v = 0;
 /* ---------- abrir o cerrar espacio (como en Nebo) ----------
@@ -1491,6 +1520,62 @@ function endGap(ok) {
 }
 // Rayar para borrar (como en Nebo): un garabato de ida y vuelta encima de lo escrito lo borra.
 // Si debajo no hay nada, el garabato se queda como dibujo normal. Ctrl+Z lo recupera.
+/* ---------- borrar palabras de un cuadro de texto con el lápiz (goma o rayando), igual que lo escrito a mano ---------- */
+// caja del mundo de la hoja → caja en px de pantalla
+function wBox(x1, y1, x2, y2) { const r = stage.getBoundingClientRect(); return { x1: r.left + cam.x + x1 * cam.k, y1: r.top + cam.y + y1 * cam.k, x2: r.left + cam.x + x2 * cam.k, y2: r.top + cam.y + y2 * cam.k }; }
+// palabras de el tocadas por la caja b (pantalla). scr = rayado: tiene que cubrir buena parte de la palabra
+function txWordsIn(el, b, scr) {
+  const out = [], rg = document.createRange();
+  for (const g of txWalk(el).segs) for (const m of g.n.data.matchAll(/\S+/g)) {
+    rg.setStart(g.n, m.index); rg.setEnd(g.n, m.index + m[0].length);
+    for (const r of rg.getClientRects()) {
+      const ow = Math.min(r.right, b.x2) - Math.max(r.left, b.x1), oh = Math.min(r.bottom, b.y2) - Math.max(r.top, b.y1);
+      if (ow > 0 && oh > 0 && (!scr || (ow >= Math.min(r.width * .45, 14) && oh >= r.height * .3))) { out.push([g.a + m.index, g.a + m.index + m[0].length]); break; }
+    }
+  }
+  return out;
+}
+// quita esos trozos del texto (con el espacio de al lado), manteniendo colores y enlaces del resto
+function txCut(it, spans) {
+  let s = String(it.s ?? ''), r = it.r || [], lk = it.lk || [], st = it.st || [];
+  for (let [a, z] of spans.sort((p, q) => q[0] - p[0])) {
+    while (z < s.length && s[z] === ' ') z++; if (z === s.length) while (a > 0 && s[a - 1] === ' ') a--;
+    s = s.slice(0, a) + s.slice(z); r = runsEdit(r, a, z - a, 0, null); lk = runsEdit(lk, a, z - a, 0, null); st = runsEdit(st, a, z - a, 0, null);
+  }
+  it.s = s; if (r.length) it.r = r; else delete it.r; setLk(it, lk); setSt(it, st);
+}
+// borra las palabras bajo la caja b (pantalla) en todos los cuadros de texto; devuelve si borró algo.
+// Con la goma (pend) las palabras solo se ocultan mientras pasa el lápiz y se quitan al levantarlo:
+// así el texto no se corre bajo la goma y no se come las palabras de al lado.
+const HL = typeof Highlight === 'function' && window.CSS?.highlights;
+function txEraseIn(b, scr, pend) {
+  let any = false;
+  if (pend && HL) {
+    const hl = CSS.highlights.get('txgone') || new Highlight(); CSS.highlights.set('txgone', hl);
+    for (const el of itemsEl.querySelectorAll('.it.tx')) {
+      if (el.classList.contains('editing')) continue;
+      const e = el.getBoundingClientRect(); if (e.right < b.x1 || e.left > b.x2 || e.bottom < b.y1 || e.top > b.y2) continue;
+      const id = el.dataset.id, L = pend.get(id) || []; pend.set(id, L);
+      for (const [a, z] of txWordsIn(el, b, false)) if (!L.some(q => q[0] === a)) { L.push([a, z]); const rg = document.createRange(); rg.setStart(...txPoint(el, a)); rg.setEnd(...txPoint(el, z)); hl.add(rg); any = true; }
+    }
+    return any;
+  }
+  for (const el of itemsEl.querySelectorAll('.it.tx')) {
+    if (el.classList.contains('editing')) continue;
+    const e = el.getBoundingClientRect(); if (e.right < b.x1 || e.left > b.x2 || e.bottom < b.y1 || e.top > b.y2) continue;
+    const it = items().find(i => i.id === el.dataset.id); if (!it) continue;
+    const w = txWordsIn(el, b, scr); if (!w.length) continue;
+    txCut(it, w); any = true;
+    if (!it.s.trim()) { cur.doc.tabs[cur.tab] = items().filter(i => i !== it); el.remove(); } else el.innerHTML = txHtml(it) + TX_RZ;
+  }
+  return any;
+}
+// al levantar la goma: quita de verdad las palabras que tocó
+function txFlush(pend) {
+  if (HL) CSS.highlights.delete('txgone'); if (!pend?.size) return;
+  for (const [id, L] of pend) { const it = items().find(i => i.id === id); if (!it || !L.length) continue; txCut(it, L); if (!it.s.trim()) cur.doc.tabs[cur.tab] = items().filter(i => i !== it); }
+  renderItems();
+}
 function scribbleErase(s) {
   const st = s.v === 2 ? 3 : 2, p = s.p, n = p.length / st; if (n < 10) return false;
   const X = [], Y = []; for (let i = 0; i < n; i++) { X.push(p[i * st]); Y.push(p[i * st + 1]); }
@@ -1507,9 +1592,10 @@ function scribbleErase(s) {
   for (const i of items()) {
     if (i === s) continue;
     if (i.t === 's') { const k = i.v === 2 ? 3 : 2, m = i.p.length / k; let c = 0; for (let j = 0; j < i.p.length; j += k) if (inBox(i.p[j], i.p[j + 1])) c++; if (m && c / m >= .6) gone.add(i.id); }
-    else if (i.t === 'x') { const b = bboxOf(i), ow = Math.min(b.x2, x2 + pad) - Math.max(b.x1, x1 - pad), oh = Math.min(b.y2, y2 + pad) - Math.max(b.y1, y1 - pad); if (ow > 0 && oh > 0 && ow * oh >= .6 * (b.x2 - b.x1) * (b.y2 - b.y1)) gone.add(i.id); }
   }
-  if (!gone.size) return false;
+  /* texto tecleado o pasado a letra: se borran solo las palabras rayadas (si no queda nada, el cuadro entero) */
+  const cut = txEraseIn(wBox(x1 - pad, y1 - pad, x2 + pad, y2 + pad), true);
+  if (!gone.size && !cut) return false;
   cur.doc.tabs[cur.tab] = items().filter(i => i !== s && !gone.has(i.id)); sel = new Set(); renderItems();
   flash('Borrado · Ctrl+Z o ↶ para recuperarlo'); return true;
 }
@@ -1551,6 +1637,8 @@ function eraseAt(w) {
     }
     return true;
   });
+  /* la goma también borra las palabras de los cuadros de texto que toca */
+  if (txEraseIn(wBox(w.x - r, w.y - r, w.x + r, w.y + r), false, act?.k === 'erase' ? act.pend : null)) hit = true;
   if (hit && act) act.hit = true;
 }
 
@@ -1754,7 +1842,7 @@ export async function mount(el, opts = {}) {
   $('#ntPager').addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (!b || !pager) return; if (b.dataset.pg === 'x') pagerOff(); else pagerGo(pager.k + +b.dataset.pg); });
   stage.addEventListener('click', e => { const o = e.target.closest('[data-fopen]'), d = e.target.closest('[data-fdrive]'), x = e.target.closest('[data-fembed]'); if (o || d || x) { const it = items().find(i => i.id === e.target.closest('.it').dataset.id); if (it) x ? embedFileItem(it) : openFile(it.f, !!d); } });
 
-  itemsEl.addEventListener('input', e => { const el = e.target.closest('.tx'); if (!el) return; const it = items().find(i => i.id === el.dataset.id); if (it) { if (el.querySelector('span,a')) { const v = txRead(el); it.s = v.s; if (v.r.length) it.r = v.r; else delete it.r; setLk(it, v.lk); } else { it.s = el.innerText.replace(/\n$/, ''); delete it.r; delete it.lk; } markLast(it.id); autoTitle(); dirty(); keepCaret(); } });
+  itemsEl.addEventListener('input', e => { const el = e.target.closest('.tx'); if (!el) return; const it = items().find(i => i.id === el.dataset.id); if (it) { if (el.querySelector('span,a,s')) { const v = txRead(el); it.s = v.s; if (v.r.length) it.r = v.r; else delete it.r; setLk(it, v.lk); setSt(it, v.st); } else { it.s = el.innerText.replace(/\n$/, ''); delete it.r; delete it.lk; delete it.st; } markLast(it.id); autoTitle(); dirty(); keepCaret(); } });
   window.visualViewport?.addEventListener('resize', () => { if (editing()) keepCaret(); }); // al abrirse el teclado
   itemsEl.addEventListener('focusout', e => { const el = e.target.closest('.tx'); if (!el) return; txSnap = txPen = null; el.contentEditable = 'false'; el.classList.remove('editing'); const it = items().find(i => i.id === el.dataset.id); if (it && !it.s.trim()) { cur.doc.tabs[cur.tab] = items().filter(i => i !== it); hist.pop(); renderItems(); dirty(); } else if (it) { el.innerHTML = txHtml(it) + TX_RZ; fitTpl(); } }); // al terminar de escribir, los enlaces se ven como enlaces
   // color elegido sin seleccionar nada: lo próximo que teclees sale en ese color
@@ -1770,7 +1858,7 @@ export async function mount(el, opts = {}) {
   itemsEl.addEventListener('compositionend', () => {
     const k = txComp; txComp = null; if (!k) return;
     setTimeout(() => { const el = k.el, it = items().find(i => i.id === el.dataset.id); if (!it || !el.isConnected) return; const v = txRead(el), b = k.a + v.s.length - k.n, o = txSelOffsets(el); if (b <= k.a) return;
-      txPen = null; it.s = v.s; setLk(it, v.lk); it.r = runsSet(v.r, k.a, b, k.c); if (!it.r.length) delete it.r; txWrite(el, it, o ? o.a : b, o ? o.b : b); }, 0);
+      txPen = null; it.s = v.s; setLk(it, v.lk); setSt(it, v.st); it.r = runsSet(v.r, k.a, b, k.c); if (!it.r.length) delete it.r; txWrite(el, it, o ? o.a : b, o ? o.b : b); }, 0);
   });
   document.addEventListener('selectionchange', () => { const el = document.activeElement; if (!el?.classList?.contains('tx') || !el.classList.contains('editing')) return; const o = txSelOffsets(el); if (o) { if (txPen && !txComp && txSnap && (o.a !== txSnap.a || o.b !== txSnap.b)) txPen = null; txSnap = { id: el.dataset.id, ...o }; } });
   // tocar el círculo de color o la paleta no quita el cursor ni la selección del cuadro de texto
@@ -1793,7 +1881,7 @@ export async function mount(el, opts = {}) {
     eraser = false; syncTools();
   });
   document.addEventListener('pointerdown', e => { const p = $('#ntPenPop'); if (p && !p.hidden && !e.target.closest('#ntPenPop,#ntColor,[data-k]')) p.hidden = true; }, true);
-  $('#ntTools').addEventListener('click', e => {
+  const onTool = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.k) { kind = b.dataset.k; eraser = false; lasso = false; L.set('kind', kind); syncTools(); toggleSizePop(b); return; }
     if (b.id === 'ntColor') { togglePenPop(); return; }
@@ -1808,9 +1896,11 @@ export async function mount(el, opts = {}) {
     if (b.id === 'ntCut') { copySel(true); return; }
     if (b.id === 'ntPaste') { pasteSystem(caretW || lastW || centerW()); return; }
     if (b.id === 'ntUndo') undo();
+    if (b.id === 'ntRedo') redoF();
     if (b.id === 'ntTrash') delSel();
     syncTools();
-  });
+  };
+  $('#ntTools').addEventListener('click', onTool); $('#ntSideTools').addEventListener('click', onTool);
   $('#ntFile').onchange = e => { attach([...e.target.files]); e.target.value = ''; };
   mountClase();
   $('#ntZoom').onclick = resetCam;
@@ -2065,13 +2155,14 @@ async function startRec(job) {
     else if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') flash('No se pudo empezar a grabar: ' + (e.message || e));
     return;
   }
+  $('#ntClase')?.classList.add('rec'); // rojo solo mientras graba
   clRec.job = job; clRange = { from: clRec.started, to: clRec.started };
   window.addEventListener('beforeunload', recGuard);
   recPill();
 }
 const recGuard = e => { e.preventDefault(); e.returnValue = ''; };
 async function stopRec() {
-  const r = clRec; if (!r || r.stopping) return; r.stopping = true;
+  const r = clRec; if (!r || r.stopping) return; r.stopping = true; $('#ntClase')?.classList.remove('rec');
   clearInterval(tickT); stepPill('Cerrando la grabación…');
   const blob = await r.stop(); clRec = null; window.removeEventListener('beforeunload', recGuard);
   const job = { ...r.job, from: r.started, to: Date.now() };

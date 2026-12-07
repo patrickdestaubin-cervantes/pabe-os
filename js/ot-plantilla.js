@@ -45,6 +45,12 @@ export function plantilla(tipo, titulo = '', v = 1) {
     bar(y, 'Objetivos del mes'); y = cols(y + 46, 'mes', 3);
     bar(y, 'Objetivos semanales'); y += 46;
     for (let s = 0; s < 4; s++) { text(M, y + 24, 'Semana ' + (s + 1), { size: 16, op: .7 }); y = cols(y + 30, `sem.${s}`, 3); }
+    /* Growth / Maintenance / Backburner: 3 renglones cada uno, siempre al final del 4-1-1 (en todas las hojas, nuevas y antiguas) */
+    for (const [k, t, d, c] of [['grow', 'Growth', 'el 20 % que más importa (Pareto)', '#12A594'], ['maint', 'Maintenance', 'lo que hay que seguir haciendo sí o sí', PER], ['back', 'Backburner', 'lo que dejo de hacer al 100 %', NEG]]) {
+      g.push(`<rect x="${M}" y="${y}" width="${W - 2 * M}" height="34" rx="8" fill="${c}" fill-opacity=".09"/>`);
+      text(M + 14, y + 23, t.toUpperCase(), { size: 14, color: c, op: .9, ls: 1.2 }); text(W - M - 14, y + 23, d, { size: 13, op: .5, anchor: 'end' });
+      y = lines(M, W - M, y + 34, 3, k, c) + 24;
+    }
   } else if (tipo === 'gps' && v >= 2) {
     head('The ONE Thing · GPS', titulo || 'GPS');
     const fx = M + 4, fw = W - 2 * M - 8, rules = (x1, r1, n, x2 = W - M) => { for (let k = 0; k < n; k++) line(x1, r1 + k * R, x2, k ? .14 : .24); };

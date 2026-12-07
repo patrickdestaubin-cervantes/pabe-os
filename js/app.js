@@ -8,6 +8,7 @@ import * as finanzas from './modules/finanzas.js';
 import * as calendario from './modules/calendario.js';
 import * as dia from './modules/dia.js';
 import * as natural from './modules/natural.js';
+import * as viajes from './modules/viajes.js';
 import { agente, mountAgent, pullSettings } from './agente.js';
 import { plainClick } from './ui.js';
 import { OWNER_EMAIL, space } from './space.js';
@@ -21,7 +22,7 @@ const MODULOS = [
   { id: 'calendario', nombre: 'Calendario', descripcion: 'Tu Google Calendar: Personal e I&S Homes', mod: calendario },
   { id: 'finanzas', nombre: 'Finanzas', descripcion: 'Movimientos, cuentas y patrimonio', mod: finanzas },
   { id: 'natural', nombre: 'Método Natural', descripcion: 'Gráficas sintotérmicas de Berna y Patrick', mod: natural },
-  { id: 'viajes', nombre: 'Viajes', descripcion: 'En construcción. Pulsa + para abrir una nota.' },
+  { id: 'viajes', nombre: 'Viajes', descripcion: 'Vuelos, alojamiento, coche, documentos y cosas que hacer de cada viaje', mod: viajes },
 ];
 const MODS = Object.fromEntries(MODULOS.map(m => [m.id, m]));
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,7 +34,7 @@ let current = null;
 
 // Rutas con dirección propia (#módulo/subruta): así cualquier botón se puede abrir en otra pestaña
 // (clic derecho → «Abrir en pestaña nueva», Ctrl/⌘+clic o clic con la rueda). Ej.: #notas/nueva, #notas/<id>, #calendario/semana, #finanzas/ctas
-const PLUS = { calendario: ['#calendario/nuevo', 'Evento nuevo'], dia: ['#dia/nuevo', 'Compromiso nuevo'], natural: ['#natural/nuevo', 'Gráfica nueva'] };
+const PLUS = { calendario: ['#calendario/nuevo', 'Evento nuevo'], dia: ['#dia/nuevo', 'Compromiso nuevo'], natural: ['#natural/nuevo', 'Gráfica nueva'], viajes: ['#viajes/nuevo', 'Nuevo en Viajes'] };
 // Módulos ya montados. Si se pulsa uno antes de que termine de montarse, se muestra en cuanto esté (sin esperar al resto).
 const mounted = new Set(); let pending = null;
 function go(m, keep, sub) {
@@ -96,7 +97,7 @@ async function boot() {
   if (supa.signedIn) drive.load().catch(() => {});
   $('#rail').addEventListener('click', e => { const b = e.target.closest('.mod'); if (!b || !plainClick(e)) return; e.preventDefault(); go(b.dataset.m); });
   // «+»: en Calendario crea un evento; en el resto, una nota nueva (clic derecho → abrirlo en otra pestaña)
-  $('#plus').onclick = e => { if (!plainClick(e)) return; e.preventDefault(); if (current && MODS[current].mod && !mounted.has(current)) return; if (current === 'calendario') return calendario.newEvent(); if (current === 'dia') return dia.newItem(); if (current === 'natural') return natural.newItem(); if (current !== 'notas') go('notas'); else notas.enter(); };
+  $('#plus').onclick = e => { if (!plainClick(e)) return; e.preventDefault(); if (current && MODS[current].mod && !mounted.has(current)) return; if (current === 'calendario') return calendario.newEvent(); if (current === 'dia') return dia.newItem(); if (current === 'natural') return natural.newItem(); if (current === 'viajes') return viajes.newItem(); if (current !== 'notas') go('notas'); else notas.enter(); };
   addEventListener('hashchange', fromHash);
   // ⟳ bajo el «+»: guarda lo que haya pendiente, busca la última versión de PABE y recarga esta pestaña (se queda en el mismo sitio)
   $('#reload').onclick = async () => {
@@ -114,9 +115,9 @@ async function boot() {
   }
   notas.setActiveCheck(() => current === 'notas');
   fromHash(); // se muestra ya el módulo pedido; se monta primero ese, luego el Calendario y el resto
-  const MOUNT = { calendario, notas, dia, finanzas, natural };
+  const MOUNT = { calendario, notas, dia, finanzas, natural, viajes };
   const first = Object.keys(MOUNT).includes(current) ? current : null;
-  for (const id of [first, 'natural', 'calendario', 'notas', 'dia', 'finanzas'].filter((x, i, a) => x && a.indexOf(x) === i)) {
+  for (const id of [first, 'natural', 'calendario', 'notas', 'dia', 'finanzas', 'viajes'].filter((x, i, a) => x && a.indexOf(x) === i)) {
     try { await MOUNT[id].mount(document.querySelector(`[data-view=${id}]`)); } catch (e) { console.error(e); }
     markMounted(id);
   }
@@ -124,6 +125,7 @@ async function boot() {
   agente.register('calendario', calendario.agentDef);
   agente.register('dia', dia.agentDef);
   agente.register('natural', natural.agentDef);
+  agente.register('viajes', viajes.agentDef);
   agente.register('notas', notas.agentDef); agente.setCurrent(() => current || 'notas'); mountAgent();
 
   on('sync', paintSync); supa.onAuth(paintSync);
