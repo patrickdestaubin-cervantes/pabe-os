@@ -23,6 +23,10 @@ android {
             storePassword = "pabe-android"
             keyAlias = "pabe"
             keyPassword = "pabe-android"
+            // firmas v1+v2+v3: algunos Samsung no abren el APK solo con v2 («no se ha podido analizar el paquete»)
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
@@ -42,6 +46,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    // librerías comprimidas y extraídas al instalar (más compatible con instaladores de algunos móviles)
+    packaging { jniLibs { useLegacyPackaging = true } }
 }
 
 dependencies {
