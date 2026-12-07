@@ -18,6 +18,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.pabe.os.BloqueoActivity
 import com.pabe.os.MainActivity
 import java.time.format.DateTimeFormatter
 
@@ -56,7 +57,8 @@ class BloqueoService : AccessibilityService() {
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) {
             // Ventanas propias: solo cuenta la app PABE, no el aviso de bloqueo.
-            if (e.className?.toString() != MainActivity::class.java.name) return
+            val cls = e.className?.toString()
+            if (cls != MainActivity::class.java.name && cls != BloqueoActivity::class.java.name) return
         }
         if (pkg == "com.android.systemui") return
         recargarPermitidas(false)
@@ -178,9 +180,9 @@ class BloqueoService : AccessibilityService() {
         }
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)).apply { bottomMargin = dp(12) }
         col.addView(boton("Ir al inicio", "#12A594") { irAlInicio() }, lp)
-        col.addView(boton("Abrir PABE (pausa)", "#2A313B") {
+        col.addView(boton("Abrir Bloqueo (pausa)", "#2A313B") {
             quitarTapa()
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(Intent(this, BloqueoActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }, LinearLayout.LayoutParams(lp))
 
         raiz.addView(col, FrameLayout.LayoutParams(
