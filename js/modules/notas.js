@@ -1,5 +1,5 @@
 // Módulo 1 — Notas: lienzo infinito (lápiz tipo Nebo, texto, archivos) + biblioteca con la Tabla PABE
-import { collection, tags, files, on, syncNow, kv } from '../store.js';
+import { collection, tags, files, on, syncNow, kv, uiPrefs } from '../store.js';
 import { createTable, pickColor, tagChip, PALETTE } from '../tabla.js';
 import { plainClick, fitPop } from '../ui.js';
 import { agente } from '../agente.js';
@@ -618,7 +618,10 @@ const IS_ANDROID = /Android/i.test(navigator.userAgent) || navigator.userAgentDa
 // Google Play abre directamente la app instalada con «market://launch»; si no estuviera instalada, va a su página para instalarla
 const BLINK_URL = IS_ANDROID ? 'intent://launch?id=com.blinklearning#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.blinklearning') + ';end' : 'https://www.blinklearning.com';
 function paintBlink() { const b = $('#ntBlink'); if (!b || !cur) return; const fr = tags.list(SYS).filter(t => /^franc(e|ai)s\s*a1$/.test(nrm(t.nombre))).map(t => t.id); b.hidden = !cur.meta.tags.some(id => fr.includes(id)); b.href = BLINK_URL; if (IS_ANDROID) b.removeAttribute('target'); }
-function renderChips() { paintShare(); paintBlink(); $('#ntChips').innerHTML = (cur.meta.plantilla === 'mn' ? `<a class="chip nt-otback" href="#natural/g/${esc(cur.meta.mnRef || '')}">← Método Natural</a>` : cur.meta.plantilla ? `<a class="chip nt-otback" href="#dia/onething/${cur.meta.plantilla}">← One Thing</a>` : '') + cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join(''); }
+// Áreas fijas: las que eliges (☆ en «+ área») se ven siempre junto a la nota y se marcan con un toque. Iguales en todos los aparatos.
+const favTags = () => (uiPrefs.get('notas-fijas')?.ids || []).filter(id => tags.get(SYS, id));
+const setFav = ids => uiPrefs.set('notas-fijas', { ids });
+function renderChips() { paintShare(); paintBlink(); const fav = favTags().filter(id => !cur.meta.tags.includes(id)); $('#ntChips').innerHTML = (cur.meta.plantilla === 'mn' ? `<a class="chip nt-otback" href="#natural/g/${esc(cur.meta.mnRef || '')}">← Método Natural</a>` : cur.meta.plantilla ? `<a class="chip nt-otback" href="#dia/onething/${cur.meta.plantilla}">← One Thing</a>` : '') + cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join('') + fav.map(id => tags.get(SYS, id)).map(t => `<button class="chip nt-fav" style="--c:${t.color}" data-fav="${t.id}" title="Marcar esta área"><i></i>${esc(t.nombre)}</button>`).join(''); }
 function renderTabs() { $('#ntTabs').innerHTML = cur.meta.tabs.map(t => `<button class="tab${t.id === cur.tab ? ' on' : ''}" data-tab="${t.id}" title="Doble clic para renombrar">${esc(t.name)}</button>`).join('') + `<button class="tab" id="ntAddTab" aria-label="Nueva pestaña">+</button>`; }
 // Fondo de la nota: con puntos (por defecto) o liso. Se guarda en cada nota (doc.liso).
 function toggleDots() { if (!cur) return; if (cur.doc.liso) delete cur.doc.liso; else cur.doc.liso = true; applyCam(); dirty(); flash(cur.doc.liso ? 'Fondo liso' : 'Fondo con puntos'); }
@@ -1734,7 +1737,7 @@ function renderTagPop(msg = '') {
   pop.innerHTML = `<form class="newt top" id="ntNewT"><div class="newt-row"><input type="text" id="ntTName" placeholder="Buscar o crear área" maxlength="32" autocomplete="off" enterkeyhint="done"><button class="btn" id="ntTCreate">Crear</button></div>
   <div class="pal" id="ntTPal">${PALETTE.map(c => `<button type="button" data-c="${c}" style="--c:${c}" ${used.has(c.toLowerCase()) ? 'disabled' : ''} class="${c === pop.dataset.color ? 'on' : ''}" aria-label="Color"></button>`).join('')}</div>
   ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}</form>
-  <h4 id="ntTH">Áreas</h4><div id="ntTList"></div>`;
+  <h4 id="ntTH">Áreas</h4><p class="mut tfav-tip">★ = siempre visible en la nota</p><div id="ntTList"></div>`;
   $('#ntTName').value = q; tagList(); tagPlace?.();
 }
 // Mientras escribes: salen las áreas que ya existen con esas letras (para marcarlas) y «Crear» solo si no existe
@@ -1743,7 +1746,7 @@ function tagList() {
   const pop = $('#ntTagPop'), q = tnorm($('#ntTName')?.value), all = tags.list(SYS);
   const list = q ? all.filter(t => tnorm(t.nombre).includes(q)).sort((a, b) => (tnorm(b.nombre).startsWith(q) - tnorm(a.nombre).startsWith(q)) || a.nombre.localeCompare(b.nombre, 'es')) : all;
   const exact = q && all.some(t => tnorm(t.nombre) === q), raw = ($('#ntTName')?.value || '').trim();
-  $('#ntTList', pop).innerHTML = list.length ? list.map(t => `<button class="trow" data-tg="${t.id}" style="--c:${t.color}"><i></i><span>${esc(t.nombre)}</span><em>${cur.meta.tags.includes(t.id) ? '✓' : ''}</em></button>`).join('')
+  $('#ntTList', pop).innerHTML = list.length ? list.map(t => `<button class="trow" data-tg="${t.id}" style="--c:${t.color}"><i></i><span>${esc(t.nombre)}</span><em>${cur.meta.tags.includes(t.id) ? '✓' : ''}</em><b class="tfav${favTags().includes(t.id) ? ' on' : ''}" data-pin="${t.id}" title="${favTags().includes(t.id) ? 'Quitar de las fijas' : 'Dejar siempre visible'}">${favTags().includes(t.id) ? '★' : '☆'}</b></button>`).join('')
     : `<p class="mut pad">${q ? 'No hay ningún área así.' : 'Aún no hay áreas.'}</p>`;
   $('#ntTH', pop).textContent = q ? (list.length ? 'Coinciden' : 'Áreas') : 'Áreas';
   const cb = $('#ntTCreate', pop); cb.hidden = !!exact; cb.textContent = raw && !exact ? `Crear «${raw.length > 14 ? raw.slice(0, 13) + '…' : raw}»` : 'Crear';
@@ -1928,6 +1931,7 @@ export async function mount(el, opts = {}) {
   $('#ntTagBtn').onclick = e => { e.stopPropagation(); $('#ntTagPop').hidden ? openTagPop() : ($('#ntTagPop').hidden = true); };
   document.addEventListener('pointerdown', e => { const p = $('#ntTagPop'); if (p && !p.hidden && !e.target.closest('#ntTagPop') && !e.target.closest('#ntTagBtn')) p.hidden = true; });
   $('#ntTagPop').addEventListener('click', e => {
+    const pin = e.target.closest('[data-pin]'); if (pin) { e.stopPropagation(); const id = pin.dataset.pin, f = favTags(); setFav(f.includes(id) ? f.filter(x => x !== id) : [...f, id]); renderChips(); tagList(); return; }
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.tg) { cur.autoTag = true; const id = b.dataset.tg, a = cur.meta.tags; cur.meta.tags = a.includes(id) ? a.filter(x => x !== id) : [...a, id]; renderChips(); dirty(); const typed = !!$('#ntTName').value; $('#ntTName').value = ''; renderTagPop(); if (typed) $('#ntTName').focus({ preventScroll: true }); }
     if (b.dataset.c) { $('#ntTagPop').dataset.color = b.dataset.c; renderTagPop(); $('#ntTName')?.focus({ preventScroll: true }); }
@@ -1945,7 +1949,7 @@ export async function mount(el, opts = {}) {
   $('#ntSharePop').addEventListener('change', e => { const c = e.target.closest('[data-sh-email]'); if (!c) return; const set = new Set((cur.meta.shared || []).map(lc)); c.checked ? set.add(c.dataset.shEmail) : set.delete(c.dataset.shEmail); cur.meta.shared = [...set]; cur.meta.hiddenFor = (cur.meta.hiddenFor || []).filter(x => !set.has(x)); dirty(); saveNow(); paintShare(); flash(c.checked ? 'Compartida con ' + c.dataset.shEmail : 'Ya no se comparte con ' + c.dataset.shEmail); });
   $('#ntSharePop').addEventListener('click', e => { if (e.target.closest('[data-sh=leave]')) { removeNote(cur.meta); $('#ntSharePop').hidden = true; cur.saved = false; newNote(); flash('Quitada de tus notas (la otra persona la conserva)'); } });
   document.addEventListener('pointerdown', e => { const p = $('#ntSharePop'); if (p && !p.hidden && !e.target.closest('#ntSharePop,#ntShare')) p.hidden = true; }, true);
-  $('#ntChips').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b) return; cur.meta.tags = cur.meta.tags.filter(x => x !== b.dataset.rm); renderChips(); dirty(); });
+  $('#ntChips').addEventListener('click', e => { const f = e.target.closest('[data-fav]'); if (f) { cur.autoTag = true; if (!cur.meta.tags.includes(f.dataset.fav)) cur.meta.tags.push(f.dataset.fav); renderChips(); dirty(); return; } const b = e.target.closest('[data-rm]'); if (!b) return; cur.meta.tags = cur.meta.tags.filter(x => x !== b.dataset.rm); renderChips(); dirty(); });
 
   document.addEventListener('paste', e => {
     if (!active() || editing() || e.target.closest?.('input,textarea,.xl,[contenteditable="true"]') || !$('#ntLibPanel').hidden) return;
@@ -1976,6 +1980,7 @@ export async function mount(el, opts = {}) {
   on('change', d => { if (d.col !== 'notas') return; if (pendingId && col.index.get(pendingId) && (!cur || !cur.saved)) { const id = pendingId; pendingId = null; openNote(id); } if (!$('#ntLibPanel').hidden) table.render(); });
   on('cfg', d => { if (d.col === 'notas') table.render(); });
   on('tags', () => { if (cur) renderChips(); if (!$('#ntLibPanel').hidden) table.render(); });
+  on('ui', d => { if (d?.key === 'notas-fijas' && cur) renderChips(); });
   on('remote', async d => { if (d.col === 'notas' && cur && cur.meta.id === d.id && !editing() && !document.activeElement?.closest?.('.xl,.tbl') && !xlT.size) { const m = col.index.get(d.id), doc = await col.load(d.id); if (doc) { cur.meta = clone(m); cur.doc = clone(doc); cur.doc.tabs = cur.doc.tabs || {}; m.tabs.forEach(t => { cur.doc.tabs[t.id] = cur.doc.tabs[t.id] || []; }); if (!cur.doc.tabs[cur.tab]) cur.tab = m.tabs[0].id; cur.sig = noteSig(cur); renderNote(); } } });
   on('file', d => { const u = urlCache.get(d.localId); if (u) urlCache.set(d.id, u); });
   if (opts.lib) openLib();

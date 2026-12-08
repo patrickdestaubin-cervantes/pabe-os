@@ -647,3 +647,8 @@ html,body{touch-action:pan-x pan-y}
 
 /* goma sobre texto: la palabra desaparece mientras pasa el lápiz (se quita al levantarlo) */
 ::highlight(txgone){color:transparent}
+
+/* áreas fijas: siempre visibles, sin marcar (un toque las marca) */
+.chip.nt-fav{background:transparent;border:1px dashed color-mix(in srgb,var(--c) 55%,transparent);opacity:.75;cursor:pointer}.chip.nt-fav:hover{opacity:1}
+.trow .tfav{margin-left:8px;font-weight:400;font-size:16px;color:var(--mut);padding:0 4px}.trow .tfav.on{color:#E8A317}
+.tfav-tip{font-size:11px;margin:-4px 0 4px}
