@@ -34,7 +34,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val BASE = "https://patrickdestaubin-cervantes.github.io/pabe-os/"
-        private const val MAX_COMPARTIR = 25 * 1024 * 1024
+        private const val MAX_COMPARTIR = 60L * 1024 * 1024
+        private const val TROZO = 512 * 1024
     }
 
     private lateinit var web: WebView
@@ -114,13 +115,12 @@ class MainActivity : ComponentActivity() {
         })
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else web.loadUrl(BASE + "#notas")
-        recibir(intent)
+        else { web.loadUrl(BASE + "#notas"); recibir(intent) } // al girar la pantalla no se vuelve a compartir lo mismo
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        web.saveState(outState)
+        runCatching { web.saveState(outState) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -163,46 +163,77 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** «Compartir → PABE»: lo deja donde la web lo espera (caché pabe-share) y abre una nota nueva. */
+    /**
+     * «Compartir → PABE»: copia los archivos a la caché de la app en segundo plano (sin cargarlos enteros en memoria)
+     * y la web los va pidiendo a trozos (PabeApp.trozo). Antes se pasaban enteros en base64 dentro del JavaScript:
+     * con fotos o PDF grandes la app se quedaba sin memoria y se cerraba («PABE sigue sin funcionar»).
+     */
     private fun compartir(i: Intent) {
         val uris = mutableListOf<Uri>()
-        if (i.action == Intent.ACTION_SEND) {
-            @Suppress("DEPRECATION")
-            (i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.add(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
-        }
-        val files = JSONArray()
-        var total = 0
-        for (u in uris) {
-            runCatching {
-                val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: return@runCatching
-                total += bytes.size
-                if (total > MAX_COMPARTIR) return@runCatching
-                var nombre = "archivo"
-                contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) nombre = c.getString(0) ?: nombre
-                }
-                files.put(JSONObject().put("name", nombre).put("type", contentResolver.getType(u) ?: "")
-                    .put("b64", Base64.encodeToString(bytes, Base64.NO_WRAP)))
+        runCatching {
+            if (i.action == Intent.ACTION_SEND) {
+                @Suppress("DEPRECATION")
+                (i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.add(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
             }
         }
-        val meta = JSONObject()
-            .put("title", i.getStringExtra(Intent.EXTRA_SUBJECT) ?: i.getStringExtra(Intent.EXTRA_TITLE) ?: "")
-            .put("text", i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: "")
-            .put("files", files)
-        js(
-            """(async()=>{try{const m=$meta,c=await caches.open('pabe-share'),id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-            base=new URL('./__compartido/'+id+'/',location.href).href,out={at:Date.now(),title:m.title,text:m.text,url:'',files:[]};
-            for(let k=0;k<m.files.length;k++){const f=m.files[k],bin=atob(f.b64),a=new Uint8Array(bin.length);for(let j=0;j<bin.length;j++)a[j]=bin.charCodeAt(j);
-            const key=base+k;await c.put(key,new Response(new Blob([a],{type:f.type})));out.files.push({key,name:f.name,type:f.type});}
-            await c.put(base+'meta',new Response(JSON.stringify(out),{headers:{'Content-Type':'application/json'}}));
-            if(location.hash==='#notas/compartido')location.hash='#notas';setTimeout(()=>location.hash='#notas/compartido',50);}catch(e){console.warn(e);}})()"""
-        )
+        val titulo = i.getStringExtra(Intent.EXTRA_SUBJECT) ?: i.getStringExtra(Intent.EXTRA_TITLE) ?: ""
+        val texto = runCatching { i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull() ?: ""
+        val id = System.currentTimeMillis().toString(36)
+        Thread {
+            val files = JSONArray()
+            var total = 0L
+            val dir = java.io.File(cacheDir, "compartir/$id").apply { mkdirs() }
+            uris.forEachIndexed { k, u ->
+                runCatching {
+                    var nombre = "archivo"
+                    runCatching {
+                        contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) nombre = c.getString(0) ?: nombre
+                        }
+                    }
+                    val f = java.io.File(dir, k.toString())
+                    var n = 0L
+                    contentResolver.openInputStream(u)?.use { inp -> f.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) { val r = inp.read(buf); if (r < 0) break; n += r; if (total + n > MAX_COMPARTIR) break; out.write(buf, 0, r) }
+                    } } ?: return@runCatching
+                    if (total + n > MAX_COMPARTIR) { f.delete(); return@runCatching }
+                    total += n
+                    files.put(JSONObject().put("k", k).put("name", nombre).put("type", runCatching { contentResolver.getType(u) }.getOrNull() ?: "").put("size", n))
+                }
+            }
+            val meta = JSONObject().put("id", id).put("title", titulo).put("text", texto).put("files", files)
+            runOnUiThread {
+                js(
+                    """(async()=>{try{const m=$meta,c=await caches.open('pabe-share'),
+                    base=new URL('./__compartido/'+m.id+'/',location.href).href,out={at:Date.now(),title:m.title,text:m.text,url:'',files:[]};
+                    for(const f of m.files){const parts=[];for(let o=0;o<f.size;o+=$TROZO){const b=atob(PabeApp.trozo(m.id,f.k,o,$TROZO)),a=new Uint8Array(b.length);for(let j=0;j<b.length;j++)a[j]=b.charCodeAt(j);parts.push(a);}
+                    const key=base+f.k;await c.put(key,new Response(new Blob(parts,{type:f.type})));out.files.push({key,name:f.name,type:f.type});}
+                    await c.put(base+'meta',new Response(JSON.stringify(out),{headers:{'Content-Type':'application/json'}}));
+                    PabeApp.limpiar(m.id);
+                    if(location.hash==='#notas/compartido')location.hash='#notas';setTimeout(()=>location.hash='#notas/compartido',50);}catch(e){console.warn(e);}})()"""
+                )
+            }
+        }.start()
     }
 
     inner class Puente {
+        /** Un trozo (base64) de un archivo compartido, para que la web lo copie sin llenar la memoria. */
+        @JavascriptInterface fun trozo(id: String, k: Int, desde: Long, cuanto: Int): String = runCatching {
+            if (!id.matches(Regex("[a-z0-9]+"))) return ""
+            java.io.RandomAccessFile(java.io.File(cacheDir, "compartir/$id/$k"), "r").use { f ->
+                f.seek(desde); val b = ByteArray(minOf(cuanto.toLong(), f.length() - desde).coerceAtLeast(0).toInt()); f.readFully(b)
+                Base64.encodeToString(b, Base64.NO_WRAP)
+            }
+        }.getOrDefault("")
+
+        @JavascriptInterface fun limpiar(id: String) {
+            if (id.matches(Regex("[a-z0-9]+"))) runCatching { java.io.File(cacheDir, "compartir/$id").deleteRecursively() }
+        }
+
         /** La web pregunta si está dentro de la app. */
         @JavascriptInterface fun version(): String =
             runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
