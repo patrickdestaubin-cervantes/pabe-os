@@ -38,7 +38,7 @@ class BloqueoService : AccessibilityService() {
 
     private val tic = object : Runnable {
         override fun run() {
-            revisar()
+            runCatching { revisar() }
             handler.postDelayed(this, 15_000)
         }
     }
@@ -52,7 +52,10 @@ class BloqueoService : AccessibilityService() {
         handler.post(tic)
     }
 
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+    // un fallo al mirar una ventana nunca debe cerrar la app entera
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) { runCatching { evento(e) } }
+
+    private fun evento(e: AccessibilityEvent?) {
         if (e == null || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) {

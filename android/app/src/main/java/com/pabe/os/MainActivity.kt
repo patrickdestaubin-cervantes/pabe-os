@@ -55,10 +55,23 @@ class MainActivity : ComponentActivity() {
         permisoWeb = null
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Almacen.init(this)
+        montarWeb()
+        if (savedInstanceState != null) web.restoreState(savedInstanceState)
+        else { web.loadUrl(BASE + "#notas"); recibir(intent) } // al girar la pantalla no se vuelve a compartir lo mismo
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+            }
+        })
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun montarWeb() {
+        listo = false
         web = WebView(this)
         web.setBackgroundColor(Color.WHITE)
         web.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -77,9 +90,21 @@ class MainActivity : ComponentActivity() {
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean = abrirFuera(req.url)
+            /**
+             * Con la app en segundo plano, Android a veces cierra el motor de la web para liberar memoria.
+             * Si no se atiende, se cierra toda la app («PABE sigue sin funcionar»): se monta una web nueva y sigue.
+             */
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                if (view !== web) return true
+                runCatching { (view.parent as? ViewGroup)?.removeView(view); view.destroy() }
+                montarWeb()
+                web.loadUrl(BASE + "#notas")
+                return true
+            }
             override fun onPageFinished(view: WebView, url: String) {
                 if (!url.startsWith(BASE)) return
                 listo = true
+                subirError()
                 val l = pendientes.toList(); pendientes.clear()
                 l.forEach { web.evaluateJavascript(it, null) }
             }
@@ -107,15 +132,15 @@ class MainActivity : ComponentActivity() {
         web.setDownloadListener { url, _, _, _, _ ->
             if (url.startsWith("http")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         }
+    }
 
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
-            }
-        })
-
-        if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else { web.loadUrl(BASE + "#notas"); recibir(intent) } // al girar la pantalla no se vuelve a compartir lo mismo
+    /** Si la última vez la app se cerró por un error, lo sube a la nube (ajustes «ui:app-error») para poder verlo y arreglarlo. */
+    private fun subirError() {
+        val f = java.io.File(filesDir, "ultimo-error.txt")
+        if (!f.exists()) return
+        val t = runCatching { f.readText() }.getOrNull() ?: return
+        f.delete()
+        web.evaluateJavascript("import('./js/store.js').then(m=>m.uiPrefs.set('app-error',{texto:" + JSONObject.quote(t) + "})).catch(()=>{})", null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

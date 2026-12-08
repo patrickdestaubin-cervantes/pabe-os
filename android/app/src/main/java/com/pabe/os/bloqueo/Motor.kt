@@ -34,8 +34,8 @@ object Motor {
     fun franja(c: Config, d: LocalDate): Pair<LocalDateTime, LocalDateTime>? {
         val i = inicioDe(c, d) ?: return null
         val f = c.dias[indiceDia(d)].fin
-        val ini = d.atTime(i / 60, i % 60)
-        val fin = if (f <= i) d.plusDays(1).atTime(f / 60, f % 60) else d.atTime(f / 60, f % 60)
+        val ini = d.atStartOfDay().plusMinutes(i.toLong()) // plusMinutes: 24:00 no rompe
+        val fin = if (f <= i) d.plusDays(1).atStartOfDay().plusMinutes(f.toLong()) else d.atStartOfDay().plusMinutes(f.toLong())
         return ini to fin
     }
 
@@ -77,7 +77,7 @@ object Motor {
     /** Fin "natural" para Bloquear ya: la próxima hora de fin del horario de hoy. */
     fun finParaBloquearYa(c: Config, ahora: LocalDateTime = ahora()): LocalDateTime {
         val f = c.dias[indiceDia(ahora.toLocalDate())].fin
-        var t = ahora.toLocalDate().atTime(f / 60, f % 60)
+        var t = ahora.toLocalDate().atStartOfDay().plusMinutes(f.toLong())
         if (!t.isAfter(ahora)) t = t.plusDays(1)
         return t
     }
