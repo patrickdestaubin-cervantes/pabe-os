@@ -1790,7 +1790,11 @@ function buildTable() {
     cardProps: ['area', 'content', 'created'],
     defaultPins: [{ id: 'created' }, { id: 'area', tagName: 'Plan semanal' }], // filtros fijos arriba (se cambian desde el propio filtro: 📌)
     fit: ['created', 'title', 'area', 'content'], // en tablet y ordenador, estas cuatro siempre a la vista // en el móvil: título, área y contenido primero
-    views: [{ id: 'all', nombre: 'Notas', filter: r => !isGrab(r) }, { id: 'grab', nombre: 'Grabaciones', filter: isGrab }, { id: 'todo', nombre: 'Todo' }, { id: 'recent', nombre: 'Últimos 7 días', filter: r => Date.now() - (r.updated || r.created) < 7 * 864e5 }, { id: 'files', nombre: 'Con archivos', filter: r => (r.files || []).length > 0 }, { id: 'shared', nombre: 'Compartidas', filter: r => !!r.owner || (r.shared || []).length > 0 }],
+    // las archivadas solo se ven en «Archivadas»
+    views: [{ id: 'all', nombre: 'Notas', filter: r => !r.archived && !isGrab(r) }, { id: 'grab', nombre: 'Grabaciones', filter: r => !r.archived && isGrab(r) }, { id: 'todo', nombre: 'Todo', filter: r => !r.archived }, { id: 'recent', nombre: 'Últimos 7 días', filter: r => !r.archived && Date.now() - (r.updated || r.created) < 7 * 864e5 }, { id: 'files', nombre: 'Con archivos', filter: r => !r.archived && (r.files || []).length > 0 }, { id: 'shared', nombre: 'Compartidas', filter: r => !r.archived && (!!r.owner || (r.shared || []).length > 0) }, { id: 'arch', nombre: 'Archivadas', filter: r => !!r.archived }],
+    rowActions: [{ label: r => r.archived ? 'Sacar del archivo' : 'Archivar', run: r => archive([r], !r.archived) }],
+    bulkActions: [{ label: rs => rs.every(r => r.archived) ? 'Sacar del archivo' : 'Archivar', run: rs => archive(rs, !rs.every(r => r.archived)) }],
+    tools: [{ label: '🧹 Limpiar', title: 'Borrar las notas vacías y archivar las que no tienen nada legible', run: () => cleanNotes() }],
     props: () => [
       { id: 'created', nombre: 'Fecha', tipo: 'date', basica: true, readonly: true, get: r => r.created },
       { id: 'title', nombre: 'Nombre', tipo: 'title', basica: true, readonly: true, opens: true, get: r => r.title },
@@ -1810,6 +1814,37 @@ function buildTable() {
     remove: r => { removeNote(r); if (cur?.meta.id === r.id) { cur.saved = false; newNote(); } },
     duplicate: async r => { const d = await col.load(r.id); const m = { ...clone(r), id: gid(), title: (r.title || 'Sin título') + ' (copia)', created: Date.now() }; col.put(m, d ? clone(d) : { tabs: {} }); },
   });
+}
+
+/* ---------- archivar y limpiar ---------- */
+// Archivar: la nota no se borra; desaparece de las vistas y queda en «Archivadas» (se puede sacar)
+function archive(rs, on) {
+  rs.forEach(r => { const m = col.index.get(r.id); if (!m || m.owner) return; const c = { ...m, updated: Date.now() }; if (on) c.archived = true; else delete c.archived; col.put(c); if (cur?.meta.id === r.id) { if (on) cur.meta.archived = true; else delete cur.meta.archived; } });
+  flash(on ? (rs.length === 1 ? 'Nota archivada · está en «Archivadas»' : rs.length + ' notas archivadas · están en «Archivadas»') : 'Sacadas del archivo'); table?.render();
+}
+// Limpiar: vacías (sin texto, sin letra, sin archivos) → se borran · con letra a mano pero sin nada legible → se archivan
+function cleanPlan() {
+  const old = Date.now() - 10 * 60e3, mine = m => !m.owner && !(m.shared || []).length && !m.plantilla && !m.archived && (m.created || 0) < old && m.id !== cur?.meta.id;
+  const txt = m => String(m.text || '').replace(/dibujo a mano/ig, '').trim(), named = m => m.titleManual && String(m.title || '').trim();
+  const ns = col.list().filter(visibleNote).filter(mine).filter(m => !(m.files || []).length && !txt(m));
+  return { borrar: ns.filter(m => !m.ink && !named(m)), archivar: ns.filter(m => m.ink || named(m)) };
+}
+function cleanNotes() {
+  const { borrar, archivar } = cleanPlan();
+  if (!borrar.length && !archivar.length) return flash('Todo limpio: no hay notas vacías');
+  let d = document.getElementById('ntClean'); if (!d) { d = document.createElement('div'); d.id = 'ntClean'; d.className = 'nt-clean'; document.body.appendChild(d); }
+  d.innerHTML = `<div class="nt-clean-c"><h4>Limpiar notas</h4>
+    ${borrar.length ? `<p><b>${borrar.length}</b> ${borrar.length === 1 ? 'nota vacía' : 'notas vacías'} (sin texto, sin letra y sin archivos) → <b>se borran</b>.</p>` : ''}
+    ${archivar.length ? `<p><b>${archivar.length}</b> ${archivar.length === 1 ? 'nota' : 'notas'} con garabatos o solo título, sin nada legible → <b>${archivar.length === 1 ? "se archiva" : "se archivan"}</b> (las tienes en «Archivadas»).</p>` : ''}
+    <p class="mut">No se tocan las del One Thing, las compartidas, las que tienen archivos ni las de los últimos 10 minutos.</p>
+    <div class="newt-row"><button class="ghost" data-cx>Cancelar</button><span style="flex:1"></span><button class="btn" data-ok>Limpiar</button></div></div>`;
+  d.hidden = false;
+  d.onclick = e => {
+    if (e.target === d || e.target.closest('[data-cx]')) { d.hidden = true; return; }
+    if (!e.target.closest('[data-ok]')) return;
+    d.hidden = true; borrar.forEach(m => removeNote(m)); archive(archivar, true);
+    flash(`Limpieza hecha: ${borrar.length} borradas, ${archivar.length} archivadas`); table?.render();
+  };
 }
 
 let flashT; function flash(t) { toast.textContent = t; toast.classList.add('on'); clearTimeout(flashT); flashT = setTimeout(() => toast.classList.remove('on'), 2400); }

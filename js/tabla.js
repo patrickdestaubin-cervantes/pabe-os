@@ -40,7 +40,7 @@ export function tagChip(t, x) { return t ? `<span class="tb-tag" style="--c:${t.
  * cfg.rows()         elementos
  * cfg.save(row)      guardar un elemento tras un cambio
  * cfg.create(nombre) → nuevo elemento        cfg.open(row, extra)
- * cfg.remove(row) cfg.duplicate(row)        cfg.rowActions [{label, run(row)}]
+ * cfg.remove(row) cfg.duplicate(row)        cfg.rowActions [{label, run(row)}]  cfg.bulkActions [{label, run(rows)}]  cfg.tools [{label, run(boton)}]
  * cfg.addFiles(row, prop, FileList)          cfg.openFile(row, ref)
  * cfg.views [{id, nombre, filter(row)}]      cfg.newLabel  cfg.empty
  */
@@ -198,9 +198,10 @@ export function createTable(el, cfg) {
      <div class="tb-bar">${views}<div class="tb-tools">
       <button class="tb-tool" data-addfilter>Filtro</button><button class="tb-tool" data-addsort>Ordenar</button>
       ${searchOpen ? `<input class="tb-q" type="search" placeholder="Buscar" value="${esc(q)}">` : `<button class="tb-tool" data-search aria-label="Buscar">⌕</button>`}
+      ${(cfg.tools || []).map((t, i) => `<button class="tb-tool" data-ctool="${i}" title="${esc(t.title || '')}">${esc(t.label)}</button>`).join('')}
       <button class="tb-tool" data-colsmenu aria-label="Columnas">⋯</button>
       ${cfg.newButton === false ? '' : `<button class="tb-new" data-new>${esc(cfg.newLabel || 'Nuevo')}</button>`}</div></div>
-     ${sel.size ? `<div class="tb-bulk"><b>${sel.size} ${sel.size === 1 ? 'seleccionada' : 'seleccionadas'}</b><button data-bprop>Editar propiedad</button>${cfg.duplicate ? '<button data-bdup>Duplicar</button>' : ''}<button data-bdel class="tb-danger">Eliminar</button><button class="tb-x" data-bclr aria-label="Quitar selección">×</button></div>` : chips || sortChip || pinMgr ? `<div class="tb-chips">${chips}${sortChip}${pinMgr}</div>` : ''}
+     ${sel.size ? `<div class="tb-bulk"><b>${sel.size} ${sel.size === 1 ? 'seleccionada' : 'seleccionadas'}</b><button data-bprop>Editar propiedad</button>${cfg.duplicate ? '<button data-bdup>Duplicar</button>' : ''}${(cfg.bulkActions || []).map((a, i) => `<button data-bact="${i}">${esc(typeof a.label === 'function' ? a.label(selRows()) : a.label)}</button>`).join('')}<button data-bdel class="tb-danger">Eliminar</button><button class="tb-x" data-bclr aria-label="Quitar selección">×</button></div>` : chips || sortChip || pinMgr ? `<div class="tb-chips">${chips}${sortChip}${pinMgr}</div>` : ''}
      <div class="tb-wrap"><table class="tb" style="width:${tw}px"><colgroup><col style="width:56px">${cols}<col></colgroup>
       <thead><tr><th class="tb-h"><label class="tb-sel"><input type="checkbox" class="tb-allchk" ${rs.length && rs.every(r => sel.has(String(r.id))) ? 'checked' : ''} aria-label="Seleccionar todas"></label></th>${head}<th class="tb-plus"><button data-addprop aria-label="Nueva propiedad">+</button></th></tr></thead>
       <tbody>${body}<tr class="tb-newrow"><td class="tb-h"></td><td colspan="${vis.length + 1}"><input class="tb-newin" placeholder="+ ${esc(cfg.newRow || 'Nueva')}" aria-label="Nuevo elemento"></td></tr></tbody>
@@ -449,7 +450,7 @@ export function createTable(el, cfg) {
   }
   function rowMenu(b) {
     const r = rowById(b.closest('tr').dataset.row);
-    openPop(b, `<button class="tb-pi" data-ro>Abrir</button>${(cfg.rowActions || []).map((a, i) => `<button class="tb-pi" data-ra="${i}">${esc(a.label)}</button>`).join('')}${cfg.duplicate ? '<button class="tb-pi" data-rd>Duplicar</button>' : ''}<button class="tb-pi tb-danger" data-rx>Borrar</button>`);
+    openPop(b, `<button class="tb-pi" data-ro>Abrir</button>${(cfg.rowActions || []).map((a, i) => `<button class="tb-pi" data-ra="${i}">${esc(typeof a.label === 'function' ? a.label(r) : a.label)}</button>`).join('')}${cfg.duplicate ? '<button class="tb-pi" data-rd>Duplicar</button>' : ''}<button class="tb-pi tb-danger" data-rx>Borrar</button>`);
     pop.onclick = e => { const x = e.target.closest('button'); if (!x) return; if ('ro' in x.dataset) { closePop(); openRow(r); } if (x.dataset.ra) { closePop(); cfg.rowActions[+x.dataset.ra].run(r); render(); } if ('rd' in x.dataset) { closePop(); cfg.duplicate(r); render(); } if ('rx' in x.dataset) { if (!confirmIn(x, 'Pulsa otra vez para borrar.')) return; closePop(); cfg.remove(r); render(); } };
   }
 
@@ -481,6 +482,8 @@ export function createTable(el, cfg) {
     if (b && 'rmenu' in b.dataset) return rowMenu(b);
     if (b && 'bclr' in b.dataset) { sel.clear(); render(); return; }
     if (b && 'bprop' in b.dataset) return bulkProp(b);
+    if (b?.dataset.bact) { const a = cfg.bulkActions[+b.dataset.bact]; Promise.resolve(a.run(selRows())).then(() => { sel.clear(); render(); }); return; }
+    if (b?.dataset.ctool) { cfg.tools[+b.dataset.ctool].run(b); return; }
     if (b && 'bdup' in b.dataset) { selRows().forEach(r => cfg.duplicate(r)); sel.clear(); render(); return; }
     if (b && 'bdel' in b.dataset) {
       if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = `¿Eliminar ${sel.size}? Pulsa otra vez`; return; }
