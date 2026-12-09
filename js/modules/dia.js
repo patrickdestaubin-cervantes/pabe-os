@@ -513,12 +513,38 @@ function bindDrag(host) {
   host.addEventListener('contextmenu', e => { if (e.target.closest('.dia-it')) e.preventDefault(); });
 }
 
+/* ---------- Plan semanal: la nota «Plan semanal» vigente (la de esta semana o, si no hay, la última), a la vista ---------- */
+const lunes = (d = new Date()) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const semNum = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); };
+function planVigente() {
+  const ids = tags.list('areas').filter(t => nrm(t.nombre).trim() === 'plan semanal').map(t => t.id);
+  const ps = notasCol.list().filter(m => !m.deleted && !m.archived && (m.tags || []).some(id => ids.includes(id))).sort((a, b) => (b.created || 0) - (a.created || 0));
+  const l0 = lunes().getTime(); return { esta: ps.find(m => (m.created || 0) >= l0), ultima: ps[0], ids };
+}
+async function renderPlan() {
+  const el = $('#diaPlan', root); await notasCol.init();
+  const { esta, ultima } = planVigente(), m = esta || ultima, sem = semNum(new Date());
+  const nueva = `<button class="btn" data-plannew>+ Plan de la semana ${sem}</button>`;
+  if (!m) { el.innerHTML = `<section class="ot-sheet plan-sem"><p class="mut">Aún no hay ninguna nota con el área «Plan semanal».</p>${nueva}</section>`; return; }
+  el.innerHTML = `<section class="ot-sheet plan-sem"><header class="plan-h"><div><div class="ot-kick">Plan semanal${esta ? ' · semana ' + sem : ' · el último'}</div><h2>${esc(m.title || 'Sin título')}</h2></div><div class="plan-act">${esta ? '' : nueva}<a class="btn" href="#notas/${esc(m.id)}">✎ Abrir para escribir</a></div></header>
+    <a class="plan-prev" href="#notas/${esc(m.id)}"><svg viewBox="0 0 1200 800" preserveAspectRatio="xMinYMin meet"><g class="plan-g"></g></svg></a></section>`;
+  const g = el.querySelector('.plan-g'); g.innerHTML = await hojaPreview(m.id).catch(() => '');
+  if (!g.isConnected) return; const sv = g.ownerSVGElement;
+  try { const b = g.getBBox(); if (b.width && b.height) sv.setAttribute('viewBox', `${b.x - 20} ${b.y - 20} ${Math.max(b.width, 600) + 40} ${b.height + 40}`); else el.querySelector('.plan-prev').innerHTML = '<p class="mut pad">La nota está en blanco. Ábrela para escribir el plan.</p>'; } catch (_) {}
+}
+async function nuevoPlan() {
+  await notasCol.init(); const sem = semNum(new Date()), l = lunes(), f = d => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }).replace('.', '');
+  const area = tags.list('areas').find(x => nrm(x.nombre).trim() === 'plan semanal') || tags.add('areas', 'Plan semanal', pickColor('areas'));
+  const tab = gid(), m = { id: gid(), title: `Plan semanal · semana ${sem} (${f(l)} – ${f(new Date(l.getTime() + 6 * 864e5))})`, titleManual: true, tags: [area.id], tabs: [{ id: tab, name: 'Hoja 1' }], created: Date.now(), updated: Date.now(), text: '', files: [], valores: {} };
+  await notasCol.put(m, { tabs: { [tab]: [] } }); location.hash = '#notas/' + m.id;
+}
+
 function render() {
   if (!root) return;
   root.querySelectorAll('.fin-tab').forEach(b => b.classList.toggle('on', b.dataset.sec === section));
-  $('#diaHoy', root).hidden = section !== 'hoy'; $('#diaTab', root).hidden = section !== 'lista'; $('#diaOT', root).hidden = section !== 'onething';
+  $('#diaHoy', root).hidden = section !== 'hoy'; $('#diaTab', root).hidden = section !== 'lista'; $('#diaOT', root).hidden = section !== 'onething'; $('#diaPlan', root).hidden = section !== 'plan';
   if (drag) return badge();
-  if (section === 'hoy') renderHoy(); else if (section === 'onething') renderOT(); else tabla?.render();
+  if (section === 'hoy') renderHoy(); else if (section === 'onething') renderOT(); else if (section === 'plan') renderPlan(); else tabla?.render();
   badge();
 }
 // número de pendientes de hoy en el icono del carril
@@ -573,8 +599,8 @@ function buildTabla(el) {
 export async function mount(el) {
   root = el;
   el.innerHTML = `<div class="fin dia">
-   <header class="fin-head"><div class="fin-title"><h1>Orden del día</h1><nav class="fin-tabs"><a class="fin-tab" data-sec="hoy" href="#dia/hoy">Hoy</a><a class="fin-tab" data-sec="lista" href="#dia/lista">Compromisos</a><a class="fin-tab" data-sec="onething" href="#dia/onething">One Thing</a></nav></div></header>
-   <div class="dia-host" id="diaHoy"></div><div class="tb-host" id="diaTab" hidden></div><div class="dia-host" id="diaOT" hidden></div></div>`;
+   <header class="fin-head"><div class="fin-title"><h1>Orden del día</h1><nav class="fin-tabs"><a class="fin-tab" data-sec="plan" href="#dia/plan">Plan semanal</a><a class="fin-tab" data-sec="hoy" href="#dia/hoy">Hoy</a><a class="fin-tab" data-sec="lista" href="#dia/lista">Compromisos</a><a class="fin-tab" data-sec="onething" href="#dia/onething">One Thing</a></nav></div></header>
+   <div class="dia-host" id="diaPlan" hidden></div><div class="dia-host" id="diaHoy"></div><div class="tb-host" id="diaTab" hidden></div><div class="dia-host" id="diaOT" hidden></div></div>`;
   if (!document.getElementById('diaEd')) { const ed = document.createElement('div'); ed.className = 'ed-back'; ed.id = 'diaEd'; ed.hidden = true; document.body.appendChild(ed); }
   await col.init(); await tags.init(); seedTags(); const gl = await loadHand(); if (!document.documentElement.classList.contains('mano-font')) loadHandFont(gl); // tu letra también al teclear
   // lo que viene de serie se crea después de traer lo de la nube (así no se duplica en cada dispositivo)
@@ -583,6 +609,7 @@ export async function mount(el) {
   tabla = buildTabla($('#diaTab', el));
   bindDrag($('#diaHoy', el)); bindInk(el);
   el.addEventListener('click', e => {
+    if (e.target.closest('[data-plannew]')) { nuevoPlan(); return; }
     const s = e.target.closest('[data-sec]'); if (s) { if (!plainClick(e)) return; e.preventDefault(); return route(s.dataset.sec); }
     const o = e.target.closest('[data-ot]'); if (o) { if (!plainClick(e)) return; e.preventDefault(); return route('onething/' + o.dataset.ot); }
     if (e.target.closest('[data-hist]')) { const v = e.target.closest('[data-hist]').dataset.hist; verHist = v === '' ? null : +v; return render(); }
@@ -602,6 +629,7 @@ export async function mount(el) {
   el.addEventListener('keydown', e => { const ed = e.target.closest?.('[data-edit]'); if (ed && !e.target.closest('.ot-ta') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); typeStart(ed); } });
   el.addEventListener('submit', e => { e.preventDefault(); const i = $('#diaNew', el), v = i.value.trim(); if (!v) return; crear(v, addOnce ? { frec: ['solohoy'], fdia: dia } : {}); i.value = ''; render(); $('#diaNew', el)?.focus(); });
   on('change', d => { if (d.col === 'dia' && !typing) render(); }); // mientras tecleas no se repinta (se perdería el cursor)
+  let planT; on('change', d => { if (d.col === 'notas' && section === 'plan' && root?.isConnected) { clearTimeout(planT); planT = setTimeout(renderPlan, 400); } });
   on('remote', d => { if (d.col === 'dia') render(); });
   on('cfg', d => { if (d.col === 'dia') render(); });
   on('tags', () => render());
@@ -617,7 +645,7 @@ export function enter() { dia = dkey(); render(); }
 export function route(sub) {
   if (sub === 'nuevo') { section = 'hoy'; render(); setTimeout(() => $('#diaNew', root)?.focus(), 50); return; }
   const [s, t, y] = String(sub).split('/');
-  if (!['hoy', 'lista', 'onething'].includes(s)) return;
+  if (!['hoy', 'lista', 'onething', 'plan'].includes(s)) return;
   section = s; if (s === 'onething' && OT[t]) { if (otTab !== t) verHist = null; otTab = t; }
   if (s === 'onething' && t === 'gps' && y && gpsDe(+y)) { if (gpsYear !== +y) verHist = null; gpsYear = +y; }
   if (s === 'onething' && t === '411' && y && de411(y)) { if (mes411 !== y) verHist = null; mes411 = y; }

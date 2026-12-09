@@ -160,6 +160,17 @@ async function boot() {
   startSync();
   if (supa.signedIn) drive.load().then(ok => { if (ok) pullSettings(); else if (drive.lastError === 'no_secret') toast('Falta el secreto de Google en el servidor de PABE'); paintSync(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
-  navigator.serviceWorker?.addEventListener('controllerchange', () => { if (!sessionStorage.getItem('pabe:reloaded')) { sessionStorage.setItem('pabe:reloaded', '1'); location.reload(); } });
+  // versión nueva de PABE → recargar (como mucho una vez por minuto, para no entrar en bucle).
+  // Antes era una sola vez por sesión: en la app del móvil la sesión dura días y se quedaba con la versión vieja.
+  navigator.serviceWorker?.addEventListener('controllerchange', () => { const t = +sessionStorage.getItem('pabe:reloaded') || 0; if (Date.now() - t > 60000) { sessionStorage.setItem('pabe:reloaded', String(Date.now())); location.reload(); } });
+  // al volver a PABE tras un rato (la app del móvil casi nunca se cierra): buscar versión nueva
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 60000) navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {});
+  });
+  // red de seguridad: si el reloj de la página estuvo parado (app en segundo plano sin avisar), al volver se sincroniza y se busca versión nueva
+  let tick = Date.now();
+  setInterval(() => { const n = Date.now(); if (n - tick > 90000) { try { syncNow(); } catch (_) {} navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); } tick = n; }, 20000);
 }
 boot();

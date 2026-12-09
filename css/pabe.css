@@ -674,3 +674,7 @@ html,body{touch-action:pan-x pan-y}
 .nt-411b{overflow:auto;flex:1}.nt-411b svg{display:block}
 .nt-411.fold{max-height:none}.nt-411.fold .nt-411b{display:none}.nt-411.fold{width:auto}.nt-411.fold .nt-411h{border-bottom:0}.nt-411.fold .nt-411h button span{display:inline-block;transform:rotate(-90deg)}
 @media (max-width:700px){.nt-411{left:8px;right:58px;width:auto;top:52px;max-height:45%}}
+
+/* Orden del día › Plan semanal */
+.plan-sem{padding:12px}.plan-h{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}.plan-h h2{margin:2px 0 0;font-size:20px}
+.plan-act{display:flex;gap:8px;flex-wrap:wrap}.plan-prev{display:block;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);overflow:hidden}.plan-prev svg{display:block;width:100%;height:auto;max-height:none}
