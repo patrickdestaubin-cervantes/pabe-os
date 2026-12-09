@@ -119,6 +119,7 @@ const QS = [
 
 let me = localStorage.getItem('cauterets-fam') || '';
 let votes = {}; // votes[q][fam] = valor
+const drafts = {}; // textos sin guardar, por pregunta
 const $ = s => document.querySelector(s);
 const el = (tag, attrs={}, text) => { const e = document.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
 const famOf = id => FAMS.find(f => f.id === id);
@@ -138,13 +139,19 @@ async function load(){
 
 async function save(q, valor){
   if(!me) return;
-  (votes[q] ||= {})[me] = valor;
+  const fam = me, prev = (votes[q] ||= {})[fam];
+  votes[q][fam] = valor;
   render();
   try{
     const r = await fetch(SB+'?on_conflict=viaje,familia,pregunta', {method:'POST', headers:{apikey:KEY, Authorization:'Bearer '+KEY, 'Content-Type':'application/json', Prefer:'resolution=merge-duplicates,return=minimal'}, body:JSON.stringify({viaje:VIAJE, familia:me, pregunta:q, valor, updated_at:new Date().toISOString()})});
     if(!r.ok) throw 0;
+    delete drafts[q];
     toast('Guardado ✓');
-  }catch(e){ toast('No se pudo guardar. Prueba otra vez.'); }
+  }catch(e){
+    if(prev === undefined) delete votes[q][fam]; else votes[q][fam] = prev;
+    render();
+    toast('No se pudo guardar. Prueba otra vez.');
+  }
 }
 
 function renderFams(){
@@ -221,7 +228,8 @@ function card(q){
     c.appendChild(opts);
   } else {
     const ta = el('textarea', {'data-q':q.id, placeholder: me ? 'Escribe aquí…' : 'Elige tu familia para escribir'});
-    ta.value = mine || ''; ta.disabled = !me;
+    ta.value = drafts[q.id] != null ? drafts[q.id] : (mine || ''); ta.disabled = !me;
+    ta.oninput = () => { drafts[q.id] = ta.value; };
     const b = el('button', {class:'save', type:'button'}, 'Guardar'); b.disabled=!me;
     b.onclick = () => { ta.blur(); save(q.id, ta.value.trim().slice(0,600)); };
     c.appendChild(ta); c.appendChild(b);
