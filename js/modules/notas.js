@@ -617,11 +617,37 @@ function focusLast() {
 const IS_ANDROID = /Android/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Android' || (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 0);
 // Google Play abre directamente la app instalada con «market://launch»; si no estuviera instalada, va a su página para instalarla
 const BLINK_URL = IS_ANDROID ? 'intent://launch?id=com.blinklearning#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.blinklearning') + ';end' : 'https://www.blinklearning.com';
+/* ---------- Plan semanal: el 4-1-1 vigente siempre a la vista ----------
+   En las notas con el área «Plan semanal» sale un panel con el 4-1-1 del mes (lo que tengas escrito en él),
+   abierto por la semana en curso. Se pliega con un toque; «Abrir» lleva al 4-1-1 para cambiarlo. */
+const PLAN_K = 'pabe:plan411';
+let planSig = '';
+async function paint411() {
+  let pn = root?.querySelector('#nt411'); if (!cur) return;
+  const plan = tags.list(SYS).filter(t => nrm(t.nombre) === 'plan semanal').map(t => t.id), on = cur.meta.tags.some(id => plan.includes(id));
+  if (!on) { if (pn) pn.hidden = true; planSig = ''; return; }
+  const dc = collection('dia'); await dc.init();
+  const mk = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), now = mk(new Date()), per = o => o.periodo || (o.actualizado || '').slice(0, 7);
+  const l = dc.list().filter(o => o.kind === 'ot' && o.tipo === '411' && !o.deleted && o.nota).sort((a, b) => per(a) < per(b) ? -1 : 1);
+  const o = l.find(x => per(x) === now) || l.filter(x => per(x) <= now).pop();
+  if (!pn) { pn = document.createElement('div'); pn.id = 'nt411'; pn.className = 'nt-411'; stage.parentNode.appendChild(pn);
+    pn.addEventListener('pointerdown', e => e.stopPropagation());
+    pn.addEventListener('click', e => { if (e.target.closest('[data-411fold]')) { let f = false; try { f = localStorage.getItem(PLAN_K) === '1'; localStorage.setItem(PLAN_K, f ? '0' : '1'); } catch (_) {} pn.classList.toggle('fold', !f); if (f) pn._go?.(); } }); }
+  let fold = false; try { fold = localStorage.getItem(PLAN_K) === '1'; } catch (_) {} pn.classList.toggle('fold', fold); pn.hidden = false;
+  if (!o) { pn.innerHTML = `<div class="nt-411h"><button data-411fold>4-1-1</button><a href="#dia/onething/411">Crear el 4-1-1 del mes</a></div>`; return; }
+  const m = col.index.get(o.nota); if (!m) { pn.innerHTML = `<div class="nt-411h"><button data-411fold>4-1-1</button><a href="#dia/onething/411">Abrir</a></div>`; return; }
+  const sig = o.nota + ':' + (m.updated || 0); if (sig === planSig && pn.querySelector('svg')) return; planSig = sig;
+  const L = plantilla('411', m.title, m.tplv || 1), body = await hojaPreview(o.nota);
+  const wk = Math.min(4, Math.ceil(new Date().getDate() / 7)), cy = L.campos[`sem.${wk - 1}.per.0`]?.y ?? 0;
+  pn.innerHTML = `<div class="nt-411h"><button data-411fold title="Plegar o desplegar">4-1-1 · ${esc(m.title.replace(/^4-1-1\s*·\s*/, ''))} <span>▾</span></button><a href="#notas/${esc(o.nota)}">Abrir</a></div><div class="nt-411b">${L.svg.replace('</svg>', `<g>${body}</g></svg>`)}</div>`;
+  const b = pn.querySelector('.nt-411b'), sv = b.querySelector('svg'); sv.removeAttribute('width'); sv.removeAttribute('height'); sv.style.width = '100%';
+  pn._go = () => requestAnimationFrame(() => { b.scrollTop = Math.max(0, (cy - 60) * b.clientWidth / L.w); }); pn._go(); /* abierto por la semana en curso */
+}
 function paintBlink() { const b = $('#ntBlink'); if (!b || !cur) return; const fr = tags.list(SYS).filter(t => /^franc(e|ai)s\s*a1$/.test(nrm(t.nombre))).map(t => t.id); b.hidden = !cur.meta.tags.some(id => fr.includes(id)); b.href = BLINK_URL; if (IS_ANDROID) b.removeAttribute('target'); }
 // Áreas fijas: las que eliges (☆ en «+ área») se ven siempre junto a la nota y se marcan con un toque. Iguales en todos los aparatos.
 const favTags = () => (uiPrefs.get('notas-fijas')?.ids || []).filter(id => tags.get(SYS, id));
 const setFav = ids => uiPrefs.set('notas-fijas', { ids });
-function renderChips() { paintShare(); paintBlink(); const fav = favTags().filter(id => !cur.meta.tags.includes(id)); $('#ntChips').innerHTML = (cur.meta.plantilla === 'mn' ? `<a class="chip nt-otback" href="#natural/g/${esc(cur.meta.mnRef || '')}">← Método Natural</a>` : cur.meta.plantilla ? `<a class="chip nt-otback" href="#dia/onething/${cur.meta.plantilla}">← One Thing</a>` : '') + cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join('') + fav.map(id => tags.get(SYS, id)).map(t => `<button class="chip nt-fav" style="--c:${t.color}" data-fav="${t.id}" title="Marcar esta área"><i></i>${esc(t.nombre)}</button>`).join(''); }
+function renderChips() { paintShare(); paintBlink(); paint411().catch(e => console.warn('4-1-1', e)); const fav = favTags().filter(id => !cur.meta.tags.includes(id)); $('#ntChips').innerHTML = (cur.meta.plantilla === 'mn' ? `<a class="chip nt-otback" href="#natural/g/${esc(cur.meta.mnRef || '')}">← Método Natural</a>` : cur.meta.plantilla ? `<a class="chip nt-otback" href="#dia/onething/${cur.meta.plantilla}">← One Thing</a>` : '') + cur.meta.tags.map(id => tags.get(SYS, id)).filter(Boolean).map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}<button class="x" data-rm="${t.id}" aria-label="Quitar">×</button></span>`).join('') + fav.map(id => tags.get(SYS, id)).map(t => `<button class="chip nt-fav" style="--c:${t.color}" data-fav="${t.id}" title="Marcar esta área"><i></i>${esc(t.nombre)}</button>`).join(''); }
 function renderTabs() { $('#ntTabs').innerHTML = cur.meta.tabs.map(t => `<button class="tab${t.id === cur.tab ? ' on' : ''}" data-tab="${t.id}" title="Doble clic para renombrar">${esc(t.name)}</button>`).join('') + `<button class="tab" id="ntAddTab" aria-label="Nueva pestaña">+</button>`; }
 // Fondo de la nota: con puntos (por defecto) o liso. Se guarda en cada nota (doc.liso).
 function toggleDots() { if (!cur) return; if (cur.doc.liso) delete cur.doc.liso; else cur.doc.liso = true; applyCam(); dirty(); flash(cur.doc.liso ? 'Fondo liso' : 'Fondo con puntos'); }
@@ -2037,7 +2063,7 @@ export async function mount(el, opts = {}) {
   addEventListener('pagehide', () => { flushXlsx(); saveNow(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flushXlsx(); saveNow(); } });
 
-  on('change', d => { if (d.col !== 'notas') return; if (pendingId && col.index.get(pendingId) && (!cur || !cur.saved)) { const id = pendingId; pendingId = null; openNote(id); } if (!$('#ntLibPanel').hidden) table.render(); });
+  on('change', d => { if (d.col !== 'notas') return; if (cur && planSig) paint411().catch(() => {}); if (pendingId && col.index.get(pendingId) && (!cur || !cur.saved)) { const id = pendingId; pendingId = null; openNote(id); } if (!$('#ntLibPanel').hidden) table.render(); });
   on('cfg', d => { if (d.col === 'notas') table.render(); });
   on('tags', () => { if (cur) renderChips(); if (!$('#ntLibPanel').hidden) table.render(); });
   on('ui', d => { if (d?.key === 'notas-fijas' && cur) renderChips(); });
