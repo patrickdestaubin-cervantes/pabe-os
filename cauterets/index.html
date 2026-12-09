@@ -66,12 +66,12 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:24px 0 40px}
   <h2>El plan</h2>
   <div class="card">
     <ul class="plan">
-      <li><b>Viernes</b><span>Salida sobre las <strong>16:00</strong>. Paramos en un súper para la compra del finde y <strong>cenamos pizzas en Lourdes</strong>. Luego subimos a Cauterets.</span></li>
+      <li><b>Viernes</b><span>Salida sobre las <strong>16:00</strong>. Paramos en un súper para la compra del finde y <strong>cenamos pizzas en Lourdes</strong>. Luego subimos a Cauterets (la casa está disponible desde las 15:00).</span></li>
       <li><b>Sábado mañana</b><span><strong>Clases de esquí para los niños.</strong> Algunos (Gorka y Patrick, en principio) se quedan con los pequeños.</span></li>
       <li><b>Sábado mediodía</b><span>Comemos en la estación de esquí.</span></li>
       <li><b>Sábado tarde</b><span><strong>Esquí libre</strong> para quien quiera.</span></li>
       <li><b>Sábado noche</b><span><strong>Cena rica</strong> todos juntos en la casa.</span></li>
-      <li><b>Domingo</b><span>Desayuno, recoger y vuelta. Proponemos <strong>comer en Popeyes</strong> de camino.</span></li>
+      <li><b>Domingo</b><span>Desayuno, recoger y <strong>dejar la casa a las 11:00</strong>. Vuelta. Proponemos <strong>comer en Popeyes</strong> de camino.</span></li>
     </ul>
   </div>
   <div class="card" style="font-size:15.5px">
@@ -105,8 +105,8 @@ const all = f => f.adults.concat(f.kids);
 const QS = [
   {id:'salida', t:'¿A qué hora podéis salir el viernes?', type:'one', o:['Sobre las 16:00','Entre 17:00 y 18:00','Más tarde de las 18:00']},
   {id:'pizzas', t:'Cena del viernes: pizzas en Lourdes', type:'one', o:['Nos apuntamos','Llegamos más tarde, cenamos por nuestra cuenta']},
-  {id:'sabanas', t:'Sábanas y toallas', h:'El alojamiento pregunta si las queremos. Precio por confirmar.', type:'one', o:['Las traemos de casa','Las pedimos al alojamiento (pagando)','Me da igual']},
-  {id:'limpieza', t:'Limpieza final', h:'¿Pagamos la limpieza o la hacemos nosotros antes de irnos el domingo?', type:'one', o:['Pagamos la limpieza','La hacemos nosotros','Me da igual']},
+  {id:'sabanas', t:'Sábanas y toallas', h:'La casa no incluye sábanas ni toallas; se pueden alquilar al encargado (precio por preguntar). Camas: 1 de 160, 4 de 140, 2 de 90 y un sofá cama de 140.', type:'one', o:['Las traemos de casa','Las pedimos al alojamiento (pagando)','Me da igual']},
+  {id:'limpieza', t:'Limpieza final', h:'La limpieza de salida cuesta 200 € en total (unos 67 € por familia). Si no, la hacemos nosotros antes de salir el domingo a las 11:00.', type:'one', o:['Pagamos la limpieza','La hacemos nosotros','Me da igual']},
   {id:'clases', t:'Clases de esquí del sábado por la mañana', h:'Marca los niños que queréis apuntar.', type:'many', who:f=>f.kids},
   {id:'cuidan', t:'¿Quién se queda con los pequeños el sábado por la mañana?', h:'Marca a los adultos que podéis quedaros.', type:'many', who:f=>f.adults},
   {id:'tarde', t:'Sábado por la tarde: ¿quién esquía?', type:'many', who:all},
