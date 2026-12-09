@@ -182,6 +182,8 @@ export function createTable(el, cfg) {
       return `<span class="tb-fchip tb-pinoff">${arrow}<button data-pinon="${esc(pin.key)}" title="${esc(p.nombre)}">${tg ? lab(p, tg.nombre || pin.tagName) : esc(p.nombre)}<span class="tb-ti">▾</span></button></span>`;
     }).join('');
     const chips = pinChips + P.filters.map((f, i) => { if (f.pin && P.pins.some(x => x.key === f.pin)) return ''; const p = allProps().find(x => x.id === f.id); return p ? `<span class="tb-fchip"><button data-fedit="${i}" title="${esc(p.nombre)}">${lab(p, filterLabel(p, f))}</button><button class="tb-x" data-fdel="${i}" aria-label="Quitar filtro">×</button></span>` : ''; }).join('');
+    // «📌 Fijas»: elegir qué etiquetas (y filtros) quedan siempre a la vista arriba; todas valen lo mismo
+    const pinMgr = allProps().some(p => p.tipo === 'tags' || p.tipo === 'date') ? `<button class="tb-fchip tb-pinmgr" data-pinmgr title="Elegir los filtros fijos">📌 Fijas</button>` : '';
     const sortChip = P.sort && !P.pins.some(x => x.id === P.sort.id && allProps().find(p => p.id === x.id)?.tipo === 'date') ? (() => { const p = allProps().find(x => x.id === P.sort.id); return p ? `<span class="tb-fchip tb-sortchip"><button data-sortflip>${P.sort.dir > 0 ? '↑' : '↓'} ${esc(p.nombre)}</button><button class="tb-x" data-sortdel aria-label="Quitar orden">×</button></span>` : ''; })() : '';
     const fw = fitWidths(vis);
     const cw = p => P.widths[p.id] || fw[p.id] || (p.tipo === 'title' ? 260 : p.tipo === 'content' ? 320 : p.tipo === 'check' ? 90 : 170);
@@ -198,7 +200,7 @@ export function createTable(el, cfg) {
       ${searchOpen ? `<input class="tb-q" type="search" placeholder="Buscar" value="${esc(q)}">` : `<button class="tb-tool" data-search aria-label="Buscar">⌕</button>`}
       <button class="tb-tool" data-colsmenu aria-label="Columnas">⋯</button>
       ${cfg.newButton === false ? '' : `<button class="tb-new" data-new>${esc(cfg.newLabel || 'Nuevo')}</button>`}</div></div>
-     ${sel.size ? `<div class="tb-bulk"><b>${sel.size} ${sel.size === 1 ? 'seleccionada' : 'seleccionadas'}</b><button data-bprop>Editar propiedad</button>${cfg.duplicate ? '<button data-bdup>Duplicar</button>' : ''}<button data-bdel class="tb-danger">Eliminar</button><button class="tb-x" data-bclr aria-label="Quitar selección">×</button></div>` : chips || sortChip ? `<div class="tb-chips">${chips}${sortChip}</div>` : ''}
+     ${sel.size ? `<div class="tb-bulk"><b>${sel.size} ${sel.size === 1 ? 'seleccionada' : 'seleccionadas'}</b><button data-bprop>Editar propiedad</button>${cfg.duplicate ? '<button data-bdup>Duplicar</button>' : ''}<button data-bdel class="tb-danger">Eliminar</button><button class="tb-x" data-bclr aria-label="Quitar selección">×</button></div>` : chips || sortChip || pinMgr ? `<div class="tb-chips">${chips}${sortChip}${pinMgr}</div>` : ''}
      <div class="tb-wrap"><table class="tb" style="width:${tw}px"><colgroup><col style="width:56px">${cols}<col></colgroup>
       <thead><tr><th class="tb-h"><label class="tb-sel"><input type="checkbox" class="tb-allchk" ${rs.length && rs.every(r => sel.has(String(r.id))) ? 'checked' : ''} aria-label="Seleccionar todas"></label></th>${head}<th class="tb-plus"><button data-addprop aria-label="Nueva propiedad">+</button></th></tr></thead>
       <tbody>${body}<tr class="tb-newrow"><td class="tb-h"></td><td colspan="${vis.length + 1}"><input class="tb-newin" placeholder="+ ${esc(cfg.newRow || 'Nueva')}" aria-label="Nuevo elemento"></td></tr></tbody>
@@ -222,6 +224,25 @@ export function createTable(el, cfg) {
     if (k === 'sum') return `Suma <b>${f.format(sum)}</b>`;
     if (k === 'avg') return `Media <b>${f.format(nums.length ? sum / nums.length : 0)}</b>`;
     return '';
+  }
+
+  /* ---------- filtros fijos: marcar y desmarcar qué se ve siempre arriba ---------- */
+  const pinOf = (p, tg) => P.pins.find(pin => pin.id === p.id && (tg ? (pin.tag === tg.id || (!pin.tag && pin.tagName && norm(pin.tagName) === norm(tg.nombre))) : !pin.tag && !pin.tagName));
+  function pinMgr(anchor) {
+    const ps = allProps().filter(p => p.tipo === 'tags' || p.tipo === 'date').sort((a, b) => (a.tipo === 'tags') - (b.tipo === 'tags'));
+    const row = (key, on, label, color) => `<label class="tb-pi tb-pinrow"><input type="checkbox" data-pintg="${esc(key)}" ${on ? 'checked' : ''}>${color ? `<i class="tb-dot" style="background:${color}"></i>` : ''}<span>${esc(label)}</span></label>`;
+    const html = `<div class="tb-pinsec" style="margin-top:4px">Filtros fijos</div><p class="tb-pinhelp">Lo marcado sale siempre arriba. Quita o pon lo que quieras.</p>` + ps.map(p => p.tipo === 'date'
+      ? row(p.id + '|', !!pinOf(p), p.nombre)
+      : `<div class="tb-pinsec">${esc(p.nombre)}</div>` + tagStore.list(p.sistema).slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(t => row(p.id + '|' + t.id, !!pinOf(p, t), t.nombre, t.color)).join('')).join('');
+    const pp = openPop(anchor, html, true); pp.classList.add('tb-pinpop');
+    pp.addEventListener('change', e => {
+      const c = e.target.closest('[data-pintg]'); if (!c) return;
+      const [pid, tid] = c.dataset.pintg.split('|'), p = allProps().find(x => x.id === pid); if (!p) return;
+      const tg = tid ? tagStore.get(p.sistema, tid) : null, ya = pinOf(p, tg);
+      if (c.checked && !ya) P.pins.push({ key: 'pin' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), id: p.id, ...(tg ? { tag: tg.id } : {}) });
+      if (!c.checked && ya) { P.pins = P.pins.filter(x => x !== ya); P.filters = P.filters.filter(f => f.pin !== ya.key); }
+      saveP(); render();
+    });
   }
 
   /* ---------- popovers ---------- */
@@ -445,6 +466,7 @@ export function createTable(el, cfg) {
     if (b && 'new' in b.dataset) { const r = cfg.create(''); render(); const td = el.querySelector(`tr[data-row="${CSS.escape(String(r.id))}"] td.tb-title`); if (td) startEdit(td); return; }
     if (b && 'addprop' in b.dataset) return addProp(b);
     if (b?.dataset.fedit) { const f = P.filters[+b.dataset.fedit]; return addFilter(b, f.id, +b.dataset.fedit); }
+    if (b && 'pinmgr' in b.dataset) return pinMgr(b);
     if (b?.dataset.pinsort) { const id = b.dataset.pinsort; P.sort = P.sort?.id === id ? { id, dir: -P.sort.dir } : { id, dir: -1 }; saveP(); render(); return; }
     if (b?.dataset.pinon) {
       const pin = P.pins.find(x => x.key === b.dataset.pinon), p = pin && allProps().find(x => x.id === pin.id); if (!p) return;

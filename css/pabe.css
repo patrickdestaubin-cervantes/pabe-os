@@ -652,3 +652,8 @@ html,body{touch-action:pan-x pan-y}
 .chip.nt-fav{background:transparent;border:1px dashed color-mix(in srgb,var(--c) 55%,transparent);opacity:.75;cursor:pointer}.chip.nt-fav:hover{opacity:1}
 .trow .tfav{margin-left:8px;font-weight:400;font-size:16px;color:var(--mut);padding:0 4px}.trow .tfav.on{color:#E8A317}
 .tfav-tip{font-size:11px;margin:-4px 0 4px}
+
+/* gestor de filtros fijos */
+.tb-pinmgr{background:transparent;border:1px dashed var(--line);color:var(--mut);cursor:pointer}
+.tb-pinpop{max-height:70vh;overflow:auto}.tb-pinrow{display:flex;align-items:center;gap:8px;cursor:pointer}.tb-pinrow input{margin:0}.tb-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.tb-pinsec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:8px 10px 2px}.tb-pinhelp{font-size:12px;color:var(--mut);margin:0 10px 6px}
