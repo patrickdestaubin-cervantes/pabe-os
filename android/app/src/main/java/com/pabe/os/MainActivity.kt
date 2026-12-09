@@ -134,24 +134,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Si la última vez la app se cerró por un error, lo sube a la nube (ajustes «ui:app-error») para poder verlo y arreglarlo. */
+    /**
+     * Si la app se cerró sola (error, error nativo, «no responde», falta de memoria…), lo sube a la nube
+     * (ajustes «ui:app-error») para poder verlo y arreglarlo. Usa el registro del propio Android, que ve también
+     * los cierres que la app no puede atrapar.
+     */
     private fun subirError() {
+        val partes = mutableListOf<String>()
         val f = java.io.File(filesDir, "ultimo-error.txt")
-        if (!f.exists()) return
-        val t = runCatching { f.readText() }.getOrNull() ?: return
+        if (f.exists()) runCatching { partes.add(f.readText()) }
+        val prefs = getSharedPreferences("errores", MODE_PRIVATE)
+        var ultimo = prefs.getLong("visto", 0L)
+        if (android.os.Build.VERSION.SDK_INT >= 30) runCatching {
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            val nuevos = am.getHistoricalProcessExitReasons(packageName, 0, 10).filter { it.timestamp > ultimo }
+            if (ultimo == 0L) { // primera vez: solo se miran los de los últimos 3 días
+                val corte = System.currentTimeMillis() - 3 * 86_400_000L
+                nuevos.filter { it.timestamp > corte }
+            } else nuevos
+        }.getOrNull()?.forEach { x ->
+            if (x.timestamp > ultimo) ultimo = x.timestamp
+            if (x.reason in setOf(android.app.ApplicationExitInfo.REASON_EXIT_SELF, android.app.ApplicationExitInfo.REASON_USER_REQUESTED,
+                    android.app.ApplicationExitInfo.REASON_USER_STOPPED, android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED)) return@forEach
+            var t = "cierre ${java.util.Date(x.timestamp)} · motivo ${x.reason} · ${x.description ?: ""} · proceso ${x.processName} · importancia ${x.importance} · memoria ${x.pss / 1024} MB"
+            runCatching { x.traceInputStream?.bufferedReader()?.use { r -> t += "\n" + r.readText().take(5000) } }
+            partes.add(t)
+        }
+        prefs.edit().putLong("visto", ultimo).apply()
+        if (partes.isEmpty()) return
+        val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
+        val texto = "app $v · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}\n" + partes.joinToString("\n---\n").take(30000)
+        web.evaluateJavascript("import('./js/store.js').then(m=>{const a=(m.uiPrefs.get('app-error')||{}).lista||[];a.unshift({at:Date.now(),texto:" + JSONObject.quote(texto) + "});m.uiPrefs.set('app-error',{lista:a.slice(0,8)});m.syncNow&&setTimeout(m.syncNow,3000);}).catch(()=>{})", null)
         f.delete()
-        web.evaluateJavascript("import('./js/store.js').then(m=>m.uiPrefs.set('app-error',{texto:" + JSONObject.quote(t) + "})).catch(()=>{})", null)
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        runCatching { web.saveState(outState) }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        recibir(intent)
     }
 
     private fun js(code: String) {
