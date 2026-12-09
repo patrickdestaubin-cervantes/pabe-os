@@ -657,3 +657,7 @@ html,body{touch-action:pan-x pan-y}
 .tb-pinmgr{background:transparent;border:1px dashed var(--line);color:var(--mut);cursor:pointer}
 .tb-pinpop{max-height:70vh;overflow:auto}.tb-pinrow{display:flex;align-items:center;gap:8px;cursor:pointer}.tb-pinrow input{margin:0}.tb-dot{width:8px;height:8px;border-radius:50%;flex:none}
 .tb-pinsec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:8px 10px 2px}.tb-pinhelp{font-size:12px;color:var(--mut);margin:0 10px 6px}
+
+/* raya recta elegida: asas en las puntas para alargar o girar */
+.nt-lend{position:absolute;border-radius:50%;background:#fff;border:2px solid var(--acc,#2F6FEB);box-sizing:border-box;cursor:grab;touch-action:none;z-index:5;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.nt-selbox.isline{border-style:dotted;opacity:.5}.nt-selbox.isline .sbz{display:none}

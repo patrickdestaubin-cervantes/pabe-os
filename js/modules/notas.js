@@ -834,6 +834,21 @@ function drawSelBox() {
   const bb = unionBox(selItems().map(bboxOf)), pad = 6 / cam.k;
   b.hidden = false; b.style.transform = ''; Object.assign(b.style, { left: bb.x1 - pad + 'px', top: bb.y1 - pad + 'px', width: bb.x2 - bb.x1 + 2 * pad + 'px', height: bb.y2 - bb.y1 + 2 * pad + 'px', borderWidth: 1.5 / cam.k + 'px' });
   const h = b.firstChild; if (h) { const z = 22 / cam.k; Object.assign(h.style, { width: z + 'px', height: z + 'px', right: -z / 2 + 'px', bottom: -z / 2 + 'px', borderWidth: 1.5 / cam.k + 'px' }); }
+  lineEnds();
+}
+/* Raya recta elegida: un asa en cada punta. Arrastrar una punta alarga, acorta o gira la raya (la otra punta se queda quieta). */
+const selLine = () => { if (sel.size !== 1) return null; const i = selItems()[0]; return i?.t === 's' && i.sh === 'line' ? i : null; };
+function lineEnds() {
+  const L = selLine(), box = $('.nt-selbox', root);
+  root.querySelectorAll('.nt-lend').forEach(e => { if (!L) e.remove(); });
+  if (!L || !box || box.hidden) { box?.classList.remove('isline'); return; }
+  box.classList.add('isline');
+  const z = 26 / cam.k;
+  [0, 1].forEach(k => {
+    let e = root.querySelector(`.nt-lend[data-end="${k}"]`);
+    if (!e) { e = document.createElement('span'); e.className = 'nt-lend'; e.dataset.end = k; e.title = 'Arrastra para alargar o girar'; box.parentNode.appendChild(e); }
+    Object.assign(e.style, { left: L.p[k * 2] - z / 2 + 'px', top: L.p[k * 2 + 1] - z / 2 + 'px', width: z + 'px', height: z + 'px', borderWidth: 2 / cam.k + 'px' });
+  });
 }
 function inSelBox(w) { if (!sel.size || !boxOn()) return false; const bb = unionBox(selItems().map(bboxOf)), pad = 14 / cam.k; return w.x >= bb.x1 - pad && w.x <= bb.x2 + pad && w.y >= bb.y1 - pad && w.y <= bb.y2 + pad; }
 function selectAll() { sel = new Set(items().map(i => i.id)); markSel(); if (sel.size) showMenu('sel'); else flash('La hoja está vacía'); }
@@ -1338,7 +1353,7 @@ function lineOf(s0) {
 }
 function selectLineAt(e) {
   const s0 = strokeAt(toW(e)); if (!s0) return false;
-  sel = new Set(lineOf(s0).map(i => i.id)); hideCaret(); markSel(); showMenu('sel'); return true;
+  sel = new Set((s0.sh ? [s0] : lineOf(s0)).map(i => i.id)); /* una raya o figura se elige sola, no con el renglón */ hideCaret(); markSel(); showMenu('sel'); return true;
 }
 // cambiar el color de lo seleccionado (trazos y cuadros de texto) al elegir otro color de lápiz
 function recolorSel(c) {
@@ -1395,6 +1410,7 @@ function onDown(e) {
   const w = toW(e), itEl = e.target.closest('.it');
   if (gapArmed != null) { const r = stage.getBoundingClientRect(); startGap(gapArmed, r.top + cam.y + gapArmed * cam.k, e.clientY); gapArmed = null; return; }
   if (e.button === 1 || space) { act = { k: 'pan', sx: e.clientX, sy: e.clientY, cam: { ...cam } }; stage.classList.add('panning'); return; }
+  if (e.target.classList.contains('nt-lend') && selLine()) { hideCaret(); clearTimeout(lpT); hideMenu(); act = { k: 'lend', it: selLine(), end: +e.target.dataset.end, touch: isTouch }; return; }
   // Asa de la esquina del recuadro: agranda o achica lo seleccionado (letra a mano incluida), sin zoom
   if (e.target.classList.contains('sbz') && sel.size) { hideCaret(); clearTimeout(lpT); const bb = unionBox(selItems().map(bboxOf)); act = { k: 'scalesel', sx: e.clientX, sy: e.clientY, bb, orig: selItems().map(i => [i, JSON.parse(JSON.stringify(i))]), touch: isTouch }; return; }
   // Lazo: rodear para seleccionar (con dedo, ratón o lápiz)
@@ -1458,6 +1474,14 @@ function onMove(e) {
     if (!act.raf) act.raf = requestAnimationFrame(() => { act && (act.raf = 0); renderItems(); drawSelBox(); });
     return;
   }
+  if (act.k === 'lend') {
+    if (!act.snapped) { snap(); act.snapped = true; }
+    const L = act.it, o = 1 - act.end, ox = L.p[o * 2], oy = L.p[o * 2 + 1], w = toW(e);
+    let dx = w.x - ox, dy = w.y - oy; const len = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx), q = Math.PI / 4, sa = Math.round(a / q) * q;
+    if (Math.abs(a - sa) < .06) { dx = Math.cos(sa) * len; dy = Math.sin(sa) * len; } /* casi horizontal, vertical o a 45°: se endereza */
+    L.p[act.end * 2] = rd(ox + dx); L.p[act.end * 2 + 1] = rd(oy + dy);
+    ink.querySelector(`[data-id="${L.id}"]`)?.setAttribute('d', strokeD(L)); drawSelBox(); return;
+  }
   if (act.k === 'erase') { eraseAt(toW(e)); return; }
   if (act.k === 'move') { const dx = (e.clientX - act.sx) / cam.k, dy = (e.clientY - act.sy) / cam.k; if (!act.moved) { if (Math.hypot(dx, dy) * cam.k < 4) return; snap(); act.moved = true; } act.it.x = rd(act.x0 + dx); act.it.y = rd(act.y0 + dy); act.el.style.left = act.it.x + 'px'; act.el.style.top = act.it.y + 'px'; act.adx = act.it.x - act.x0; act.ady = act.it.y - act.y0; act.att.forEach(s => ink.querySelector(`[data-id="${s.id}"]`)?.setAttribute('transform', `translate(${act.adx} ${act.ady})`)); return; }
   if (act.k === 'resize' && act.it.t === 'x') { // cuadro de texto: el asa agranda o achica la letra (y su ancho) de ESTE cuadro
@@ -1484,6 +1508,7 @@ function onUp(e) {
   if (a.k === 'pan' && a.tap && ok) { if (!selectLineAt(e)) tapAt(e); return; }
   if (a.k === 'move') { if (a.moved) { if (a.att?.length) { a.att.forEach(s => shiftItem(s, a.adx, a.ady)); renderItems(); } dirty(); drawSelBox(); } else if (ok && a.it.t === 'x' && sel.size <= 1) editAt(a.el, e); else if (ok) showMenu('sel'); return; }
   if (a.k === 'resize' && a.snapped) { dirty(); if (a.it.t === 'pdf' || a.it.t === 'x') renderItems(); if (a.it.t === 'x') showMenu('sel'); }
+  if (a.k === 'lend') { if (a.snapped) { dirty(); renderItems(); drawSelBox(); } showMenu('sel'); return; }
   if (a.k === 'scalesel') { if (a.raf) cancelAnimationFrame(a.raf); if (a.snapped) { renderItems(); dirty(); drawSelBox(); showMenu('sel'); } return; }
   if (a.k === 'erase') { txFlush(a.pend); if (a.hit) dirty(); else hist.pop(); }
 }
