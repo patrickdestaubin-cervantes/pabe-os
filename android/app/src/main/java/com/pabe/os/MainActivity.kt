@@ -168,6 +168,22 @@ class MainActivity : ComponentActivity() {
         f.delete()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        runCatching { web.saveState(outState) }
+    }
+
+    /** PABE ya abierta y le compartes algo (o vuelve la sesión de Chrome): llega aquí. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recibir(intent)
+    }
+
+    // la web se entera de que PABE pasa a segundo plano y vuelve (así sincroniza y busca versión nueva al volver)
+    override fun onResume() { super.onResume(); if (::web.isInitialized) runCatching { web.onResume() } }
+    override fun onPause() { if (::web.isInitialized) runCatching { web.onPause() }; super.onPause() }
+
     private fun js(code: String) {
         if (listo) web.evaluateJavascript(code, null) else pendientes.add(code)
     }
