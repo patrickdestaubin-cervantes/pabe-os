@@ -187,3 +187,15 @@
  .cal-day{align-items:flex-end;padding:0}.cal-dbox{width:100%;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}
  .cal-dit b{font-size:16px}
 }
+
+/* más compacto: barras y eventos del mes más pequeños */
+.cal-wk{--lh:18px}.cal-adw{grid-template-rows:repeat(var(--L),18px)}
+.cal-wk>.cal-ev,.cal-adw .cal-ev{height:16px;line-height:16px;font-size:11px;padding:0 6px}
+.cal-mst .cal-ev{font-size:11px;line-height:13px}
+.cal-mst .cal-ev i{font-size:10px}
+@media (max-width:600px){
+ .cal-wk{--lh:15px}.cal-adw{grid-template-rows:repeat(var(--L),15px)}
+ .cal-wk>.cal-ev,.cal-adw .cal-ev{height:13px;line-height:13px;font-size:9.5px;padding:0 3px}
+ .cal-mst .cal-ev{font-size:9.5px;line-height:11px}
+ .cal-grid.many .cal-tev{font-size:10px}
+}

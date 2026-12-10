@@ -303,7 +303,7 @@ function gridHTML(days) {
       const hs = (x.s - d) / 36e5, hd = (x.e - x.s) / 36e5, h = Math.max(18, hd * hpx - 2), w = 100 / x.n;
       // asa inferior para alargar/acortar (solo si el evento empieza y acaba este día y se puede cambiar)
       const rz = x.ev.start >= d && x.ev.end <= d1 && writable(calOf(x.ev.calId)) && !x.ev.key.startsWith('tmp:') ? '<i class="cal-rz" aria-hidden="true"></i>' : '';
-      return `<button class="cal-tev${h < 30 ? ' tiny' : ''}" data-ev="${esc(x.ev.key)}" style="--c:${colorOf(x.ev)};top:calc(${hs} * var(--h));height:max(18px, calc(${hd} * var(--h) - 2px));left:calc(${x.col * w}% + 1px);width:calc(${w}% - 3px)"><b>${esc(x.ev.title)}</b><span>${hm(x.ev.start)} – ${hm(x.ev.end)}${x.ev.loc ? ' · ' + esc(x.ev.loc) : ''}</span>${rz}</button>`;
+      return `<button class="cal-tev${h < 30 ? ' tiny' : ''}" data-ev="${esc(x.ev.key)}" style="--c:${colorOf(x.ev)};top:calc(${hs} * var(--h));height:max(18px, calc(${hd} * var(--h) - 2px));left:calc(${x.col * w}% + 1px);width:calc(${w}% - 3px)" title="${esc(x.ev.title)}"><b>${esc(short(x.ev.title))}</b><span>${hm(x.ev.start)} – ${hm(x.ev.end)}${x.ev.loc ? ' · ' + esc(x.ev.loc) : ''}</span>${rz}</button>`;
     }).join('');
     const nowLine = d === today ? `<div class="cal-now" style="top:calc(${now.getHours() + now.getMinutes() / 60} * var(--h))"></div>` : '';
     return `<div class="cal-col${d === today ? ' today' : ''}" data-col="${d}" style="grid-column:${di + 2}">${items}${nowLine}</div>`;
@@ -317,6 +317,16 @@ function gridHTML(days) {
 
 /* ---------- barras de varios días (mes y «todo el día») ---------- */
 const isMulti = e => e.allDay || e.end - e.start >= DAY;
+// título corto para la rejilla (el completo sale al tocarlo): «Cumpleaños de Ana» → «🎂 Ana», «Reunión con…» → «Reu. …»
+function short(t) {
+  let x = String(t || '').trim(), cake = false;
+  const r = [/^(feliz\s+)?(cumplea[ñn]os|cumple|birthday|happy birthday)\s*(de|del|:|-|–|of)?\s*/i, /\s*(['’]s)?\s*[-–:]?\s*\(?(cumplea[ñn]os|cumple|birthday)\)?\s*$/i];
+  for (const re of r) if (re.test(x)) { x = x.replace(re, ''); cake = true; }
+  x = x.replace(/^reuni[oó]n\s+(con\s+)?/i, 'Reu. ').replace(/^aniversario\s+(de\s+)?/i, 'Aniv. ').replace(/\s+y\s+lenguaje\s+musical/i, ' y l. musical').replace(/^gesti[oó]n\s+de\s+/i, '');
+  x = x ? x.charAt(0).toUpperCase() + x.slice(1) : t;
+  if (cake && innerWidth < 600) x = x.split(/\s+/)[0]; /* en el móvil, solo el nombre */
+  return (cake ? '🎂 ' : '') + x;
+}
 const dIdx = (t, a) => Math.round((day0(t) - a) / DAY);
 // eventos de todo el día iguales (mismo calendario, título y color) en días seguidos se ven como un solo bloque (p. ej. «Vacaciones» creado día a día)
 function mergeRuns(list) {
@@ -351,7 +361,7 @@ function lanes(items) { // cada pieza, en el primer carril libre; devuelve cuán
 }
 function barHTML(it, row) {
   const e = it.ev, cls = (it.multi ? ' blk' : '') + (it.cl ? ' cl' : '') + (it.cr ? ' cr' : '');
-  return `<button class="cal-ev${cls}" data-ev="${esc(e.key)}" data-s="${it.s}" data-e="${it.e}" data-l="${it.lane}" title="${esc(e.title)}" style="--c:${colorOf(e)};grid-column:${it.s + 1} / ${it.e + 2};grid-row:${it.lane + row}">${it.multi ? '' : `<i>${hm(e.start)}</i> `}${esc(e.title)}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`;
+  return `<button class="cal-ev${cls}" data-ev="${esc(e.key)}" data-s="${it.s}" data-e="${it.e}" data-l="${it.lane}" title="${esc(e.title)}" style="--c:${colorOf(e)};grid-column:${it.s + 1} / ${it.e + 2};grid-row:${it.lane + row}">${it.multi ? '' : `<i>${hm(e.start)}</i> `}${esc(short(e.title))}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`;
 }
 
 function monthHTML() {
@@ -362,7 +372,7 @@ function monthHTML() {
     const cells = Array.from({ length: 7 }, (_, i) => {
       const d = addDays(ws, i), tl = evs.filter(e => !isMulti(e) && e.start >= d && e.start < addDays(d, 1)).sort((x, y) => x.start - y.start);
       return `<div class="cal-mc${new Date(d).getMonth() !== m ? ' out' : ''}${d === today ? ' today' : ''}" data-mday="${d}" style="grid-column:${i + 1}"><button class="cal-mn" data-goday="${d}">${new Date(d).getDate()}</button></div>`
-        + (tl.length ? `<div class="cal-mst" data-day0="${d}" style="grid-column:${i + 1};grid-row:${L + 2}">${tl.map(e => `<button class="cal-ev" data-ev="${esc(e.key)}" title="${esc(e.title)}" style="--c:${colorOf(e)}"><i>${hm(e.start)}</i> ${esc(e.title)}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`).join('')}</div>` : '');
+        + (tl.length ? `<div class="cal-mst" data-day0="${d}" style="grid-column:${i + 1};grid-row:${L + 2}">${tl.map(e => `<button class="cal-ev" data-ev="${esc(e.key)}" title="${esc(e.title)}" style="--c:${colorOf(e)}"><i>${hm(e.start)}</i> ${esc(short(e.title))}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`).join('')}</div>` : '');
     }).join('');
     return `<div class="cal-wk" data-wk="${ws}" style="grid-template-rows:var(--nh) ${L ? `repeat(${L},var(--lh)) ` : ''}minmax(0,1fr)">${cells}${it.map(x => barHTML(x, 2)).join('')}</div>`;
   }).join('');
