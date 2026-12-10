@@ -43,5 +43,22 @@
 </div>
 <div id="toast"></div>
 <script type="module" src="js/app.js"></script>
+<script>
+/* si PABE no termina de abrir (red muy lenta o un fallo), en vez de quedarse en blanco se avisa y se puede recargar */
+(function(){
+  var errs=[];
+  addEventListener('error',function(e){ errs.push(((e.message||'')+' '+(e.filename||(e.target&&e.target.src)||'')).trim().slice(0,300)); },true);
+  addEventListener('unhandledrejection',function(e){ errs.push(String(e.reason&&e.reason.message||e.reason).slice(0,300)); });
+  setTimeout(function(){
+    if(window.__pabeOk) return;
+    try{ localStorage.setItem('pabe:bootErr', JSON.stringify({at:Date.now(), msg:(errs.join(' | ')||'tardó más de 10 s en abrir'), ua:navigator.userAgent})); }catch(_){}
+    var d=document.createElement('div');
+    d.style.cssText='position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#fff;color:#111;font:16px system-ui;padding:24px;text-align:center';
+    d.innerHTML='<b>PABE está tardando en abrir</b><span style="color:#666;font-size:14px">Puede ser la conexión.</span><button style="height:44px;padding:0 22px;border-radius:10px;border:0;background:#111;color:#fff;font-size:15px">Volver a cargar</button>';
+    d.querySelector('button').onclick=function(){ location.reload(); };
+    document.body.appendChild(d);
+  },10000);
+})();
+</script>
 </body>
 </html>

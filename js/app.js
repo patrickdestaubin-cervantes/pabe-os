@@ -105,14 +105,14 @@ async function boot() {
   if (location.hash === '#applogin') {
     try { localStorage.setItem('pabe:applogin', JSON.stringify({ t: Date.now(), prev: localStorage.getItem('pabe:sb') })); } catch (e) {}
     history.replaceState(null, '', location.pathname + '#notas');
-    supa.login(); return;
+    window.__pabeOk = true; supa.login(); return;
   }
   // vuelta del inicio de sesión con Google: la sesión llega en la dirección
   const login = await supa.handleRedirect();
-  if (login && !login.error && await toApp()) return;
+  if (login && !login.error && await toApp()) { window.__pabeOk = true; return; }
   if (login?.error) toast('No se pudo iniciar sesión: ' + login.error);
   else if (login?.google) drive.use(login.google, login.expires_in, CONFIG.scope);
-  if (await switchUser()) return;
+  if (await switchUser()) { window.__pabeOk = true; return; }
   // el permiso de Google (Drive + Calendar) se pide ya, en segundo plano: así el calendario no espera a nadie
   if (supa.signedIn) drive.load().catch(() => {});
   // Dentro de la app Android: módulo Bloqueo (nativo) en la barra
@@ -137,6 +137,11 @@ async function boot() {
   }
   notas.setActiveCheck(() => current === 'notas');
   fromHash(); // se muestra ya el módulo pedido; se monta primero ese, luego el Calendario y el resto
+  window.__pabeOk = true; // la carcasa ya está: el aviso de «tarda en abrir» no hace falta
+  try { // si la última vez no llegó a abrir, se apunta para revisarlo (llega a la nube como los fallos de la app)
+    const be = JSON.parse(localStorage.getItem('pabe:bootErr') || 'null');
+    if (be) { localStorage.removeItem('pabe:bootErr'); import('./store.js').then(({ uiPrefs }) => { const cur = uiPrefs.get('app-error') || {}; uiPrefs.set('app-error', { ...cur, lista: [...(cur.lista || []), { tipo: 'web-arranque', ...be }].slice(-20) }); }); }
+  } catch (_) {}
   const MOUNT = { calendario, notas, dia, finanzas, natural, viajes };
   const first = Object.keys(MOUNT).includes(current) ? current : null;
   for (const id of [first, 'natural', 'calendario', 'notas', 'dia', 'finanzas', 'viajes'].filter((x, i, a) => x && a.indexOf(x) === i)) {

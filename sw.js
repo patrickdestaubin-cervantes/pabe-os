@@ -1,5 +1,5 @@
 // PABE OS — con conexión usa siempre la última versión; sin conexión, la copia guardada
-const C = 'pabe-v106';
+const C = 'pabe-v107';
 const SHARE = 'pabe-share'; // lo compartido desde otras apps espera aquí hasta que Notas lo convierte en nota
 const SHELL = ['./', 'index.html', 'css/pabe.css', 'css/calendario.css', 'js/app.js', 'js/ui.js', 'js/handfont.js', 'js/space.js', 'js/config.js', 'js/drive.js', 'js/supa.js', 'js/store.js', 'js/tabla.js', 'js/hoja.js', 'js/agente.js', 'js/modules/notas.js', 'js/modules/finanzas.js', 'js/modules/calendario.js', 'js/modules/dia.js', 'js/modules/natural.js', 'js/modules/viajes.js', 'js/ot-plantilla.js', 'js/mn-plantilla.js', 'js/mano.js', 'js/gcal.js', 'js/clase.js', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -9,7 +9,14 @@ self.addEventListener('fetch', e => {
   // «Compartir → PABE» (Android y ordenador con PABE instalado): se guarda lo compartido y se abre una nota nueva con ello
   if (e.request.method === 'POST' && u.origin === location.origin && u.pathname.endsWith('/compartir')) { e.respondWith(shareIn(e.request)); return; }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) caches.open(C).then(c => c.put(e.request, r.clone())); return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+  // con conexión, la versión nueva; pero si la red tarda (mala cobertura) o falla, la copia guardada al momento: nunca pantalla en blanco
+  e.respondWith((async () => {
+    const net = fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const cp = r.clone(); e.waitUntil(caches.open(C).then(c => c.put(e.request, cp))); } return r; });
+    const old = await caches.match(e.request, { ignoreSearch: true });
+    if (!old) return net;
+    const wait = /\.(js|css|html)$|\/$/.test(u.pathname) ? 2500 : 4000;
+    return Promise.race([net.then(r => r.ok ? r : old, () => old), new Promise(ok => setTimeout(() => ok(old), wait))]);
+  })());
 });
 async function shareIn(req) {
   const home = new URL('./#notas/compartido', self.registration.scope).href;

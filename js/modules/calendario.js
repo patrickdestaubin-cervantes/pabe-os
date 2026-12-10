@@ -406,6 +406,7 @@ function festivos(y) {
   return [F(1, 1, 'Año Nuevo'), F(1, 6, 'Reyes'), F(1, 20, 'San Sebastián'), [addDays(e, -3), 'Jueves Santo'], [addDays(e, -2), 'Viernes Santo'], [addDays(e, 1), 'Lunes de Pascua'],
     F(5, 1, 'Fiesta del Trabajo'), F(7, 25, 'Santiago'), F(7, 31, 'San Ignacio'), F(8, 15, 'Asunción'), F(10, 12, 'Fiesta Nacional'), F(11, 1, 'Todos los Santos'), F(12, 6, 'Constitución'), F(12, 8, 'Inmaculada'), F(12, 25, 'Navidad')];
 }
+const FAMILIA = /\b(berna|gracia|grace|pedro|amaya|maria|patrick)\b/;
 const VAC = /vacaci|vacation|puente|viaje|escapada/i, CUMPLE = /cumplea|birthday|^cumple\b/i;
 // marcas de cada día del año: { d: [{t:'fest'|'vac'|'cum'|'imp', n}] }
 function yearMarks(y) {
@@ -417,6 +418,7 @@ function yearMarks(y) {
     const c = calOf(e.calId), cid = c?.id || '';
     const t = /holiday/i.test(cid) ? 'fest' : CUMPLE.test(e.title) || /contacts|addressbook/i.test(cid) ? 'cum' : VAC.test(e.title) ? 'vac' : null;
     if (!t) continue;
+    if (t === 'cum' && !FAMILIA.test(nrm(e.title))) continue; /* en el año, solo los cumpleaños de Berna, los niños y Patrick (el resto sigue en día/semana/mes) */
     const last = e.allDay ? addDays(e.end, -1) : e.end;
     for (let d = day0(Math.max(e.start, a)); d <= day0(Math.min(last, b - 1)); d = addDays(d, 1)) add(d, t, t === 'cum' ? short(e.title) : e.title);
   }
