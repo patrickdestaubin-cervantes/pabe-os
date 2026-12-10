@@ -2,7 +2,7 @@ import { plainClick } from '../ui.js';
 // Módulo Calendario: tu Google Calendar dentro de PABE (día, 5 días lun–vie, semana, mes y Tabla PABE). Lo que cambies aquí se guarda en Google Calendar y al revés.
 // Las propiedades propias de PABE (etiquetas, columnas nuevas) se guardan en el Drive: 06 PABE OS/Calendario/_datos2.
 import { gcal } from '../gcal.js';
-import { collection, tags, kv, on } from '../store.js';
+import { collection, tags, kv, on, uiPrefs } from '../store.js';
 import { createTable, pickColor, tagChip } from '../tabla.js';
 
 const col = collection('calendario');
@@ -97,6 +97,7 @@ function viewRange() {
   if (view === 'dia') return [cursor, addDays(cursor, 1)];
   if (view === 'semana') { const a = weekStart(cursor); return [a, addDays(a, 7)]; }
   if (view === 'laboral') { const a = weekStart(cursor); return [a, addDays(a, 5)]; }
+  if (view === 'anio') { const y = new Date(cursor).getFullYear(); return [new Date(y, 0, 1).getTime(), new Date(y + 1, 0, 1).getTime()]; }
   if (view === 'mes') { const d = new Date(cursor); const first = new Date(d.getFullYear(), d.getMonth(), 1).getTime(); const a = weekStart(first); return [a, addDays(a, 42)]; }
   return tableRange();
 }
@@ -184,7 +185,7 @@ const HTML = `
  <header class="cal-top">
   <div class="cal-nav"><button class="cal-b" data-a="today">Hoy</button><button class="cal-i" data-a="prev" aria-label="Anterior">‹</button><button class="cal-i" data-a="next" aria-label="Siguiente">›</button><button class="cal-i cal-ur" data-a="undo" aria-label="Deshacer" title="Deshacer el último cambio" disabled>↶</button><button class="cal-i cal-ur" data-a="redo" aria-label="Rehacer" title="Rehacer" disabled>↷</button><h2 id="calTitle"></h2></div>
   <div class="cal-tools">
-   <div class="cal-seg" role="tablist">${[['dia', 'Día'], ['laboral', '5 días'], ['semana', 'Semana'], ['mes', 'Mes'], ['tabla', 'Tabla']].map(v => `<a data-v="${v[0]}" href="#calendario/${v[0]}" role="tab">${v[1]}</a>`).join('')}</div>
+   <div class="cal-seg" role="tablist">${[['dia', 'Día'], ['laboral', '5 días'], ['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año'], ['tabla', 'Tabla']].map(v => `<a data-v="${v[0]}" href="#calendario/${v[0]}" role="tab">${v[1]}</a>`).join('')}</div>
    <button class="cal-b" id="calCals" aria-label="Calendarios">Calendarios ▾</button>
    <button class="cal-conn" id="calConn"></button>
   </div>
@@ -217,12 +218,13 @@ function render() {
   if (view === 'dia') t.textContent = cap(fDayLong.format(cursor));
   else if (view === 'semana' || view === 'laboral') { const vd = visibleDays(), a = vd[0], b = vd[vd.length - 1]; t.textContent = new Date(a).getMonth() === new Date(b).getMonth() ? cap(fMonth.format(a)) : `${fShort.format(a)} – ${fShort.format(b)}`; }
   else if (view === 'mes') t.textContent = cap(fMonth.format(cursor));
+  else if (view === 'anio') t.textContent = String(new Date(cursor).getFullYear());
   else t.textContent = 'Eventos';
   if (isT) { table?.render(); return; }
   const body = $('#calBody', root);
   const keep = body.querySelector('.cal-scroll')?.scrollTop;
   root.querySelector('.cal-mv')?.remove();
-  body.innerHTML = view === 'mes' ? monthHTML() : gridHTML(visibleDays());
+  body.innerHTML = view === 'mes' ? monthHTML() : view === 'anio' ? yearHTML() : gridHTML(visibleDays());
   let sc = body.querySelector('.cal-scroll');
   if (sc && !zoomed && sc.clientHeight > 0) {
     const [st, en] = eventSpan(), fit = Math.max(HMIN, Math.min(90, sc.clientHeight / (en - st)));
@@ -392,6 +394,74 @@ function fitMonth() {
   });
 }
 
+
+/* ---------- vista anual: solo festivos, vacaciones, cumpleaños y fechas importantes ---------- */
+// fechas fijas de la familia (se guardan en la nube y se ven igual en móvil, tablet y ordenador)
+const FECHAS0 = { lista: [{ n: 'Aniversario Patrick y Berna', m: 11, d: 15, t: 'imp' }] };
+const fechas = () => (uiPrefs.get('cal-fechas') || FECHAS0).lista || [];
+function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da).getTime(); }
+// festivos de España, Euskadi/Gipuzkoa y San Sebastián (cada año puede cambiar alguno autonómico)
+function festivos(y) {
+  const F = (m, d, n) => [new Date(y, m - 1, d).getTime(), n], e = easter(y);
+  return [F(1, 1, 'Año Nuevo'), F(1, 6, 'Reyes'), F(1, 20, 'San Sebastián'), [addDays(e, -3), 'Jueves Santo'], [addDays(e, -2), 'Viernes Santo'], [addDays(e, 1), 'Lunes de Pascua'],
+    F(5, 1, 'Fiesta del Trabajo'), F(7, 25, 'Santiago'), F(7, 31, 'San Ignacio'), F(8, 15, 'Asunción'), F(10, 12, 'Fiesta Nacional'), F(11, 1, 'Todos los Santos'), F(12, 6, 'Constitución'), F(12, 8, 'Inmaculada'), F(12, 25, 'Navidad')];
+}
+const VAC = /vacaci|vacation|puente|viaje|escapada/i, CUMPLE = /cumplea|birthday|^cumple\b/i;
+// marcas de cada día del año: { d: [{t:'fest'|'vac'|'cum'|'imp', n}] }
+function yearMarks(y) {
+  const a = new Date(y, 0, 1).getTime(), b = new Date(y + 1, 0, 1).getTime(), M = new Map();
+  const add = (d, t, n) => { d = day0(d); if (d < a || d >= b) return; if (!M.has(d)) M.set(d, []); const l = M.get(d); if (!l.some(x => x.t === t && x.n === n)) l.push({ t, n }); };
+  festivos(y).forEach(([d, n]) => add(d, 'fest', n));
+  for (const e of visibleEvents()) {
+    if (!inRange(e, a, b)) continue;
+    const c = calOf(e.calId), cid = c?.id || '';
+    const t = /holiday/i.test(cid) ? 'fest' : CUMPLE.test(e.title) || /contacts|addressbook/i.test(cid) ? 'cum' : VAC.test(e.title) ? 'vac' : null;
+    if (!t) continue;
+    const last = e.allDay ? addDays(e.end, -1) : e.end;
+    for (let d = day0(Math.max(e.start, a)); d <= day0(Math.min(last, b - 1)); d = addDays(d, 1)) add(d, t, t === 'cum' ? short(e.title) : e.title);
+  }
+  fechas().forEach(f => add(new Date(y, f.m - 1, f.d).getTime(), f.t === 'cum' ? 'cum' : 'imp', f.t === 'cum' ? '🎂 ' + f.n : f.n));
+  return M;
+}
+const MARK = { fest: 'Festivo', vac: 'Vacaciones', cum: 'Cumpleaños', imp: 'Fecha importante' };
+function yearHTML() {
+  const y = new Date(cursor).getFullYear(), M = yearMarks(y), today = day0(Date.now()), fM = F({ month: 'long' });
+  const months = Array.from({ length: 12 }, (_, mi) => {
+    const first = new Date(y, mi, 1).getTime(), a = weekStart(first), n = new Date(y, mi + 1, 0).getDate();
+    const lead = Math.round((first - a) / DAY);
+    const cells = Array.from({ length: lead }, () => '<span></span>').join('') + Array.from({ length: n }, (_, i) => {
+      const d = new Date(y, mi, i + 1).getTime(), l = M.get(d) || [], ts = new Set(l.map(x => x.t)), wd = new Date(d).getDay();
+      const cls = [...ts].map(t => 'y-' + t).join(' ') + (wd === 0 || wd === 6 ? ' we' : '') + (d === today ? ' today' : '');
+      return `<button class="cal-yd ${cls}" data-yday="${d}"${l.length ? ` title="${esc(l.map(x => x.n).join(' · '))}"` : ''}>${i + 1}</button>`;
+    }).join('');
+    return `<div class="cal-ym"><b>${cap1(fM.format(first))}</b><div class="cal-yg">${Array.from({ length: 7 }, (_, i) => `<i>${fWd.format(addDays(a, i)).charAt(0).toUpperCase()}</i>`).join('')}${cells}</div></div>`;
+  }).join('');
+  // lista del año: lo importante en orden (los días seguidos de lo mismo, juntos)
+  const items = []; [...M.keys()].sort((x, z) => x - z).forEach(d => M.get(d).forEach(x => { const prev = items.find(it => it.t === x.t && it.n === x.n && addDays(it.to, 1) === d); if (prev) prev.to = d; else items.push({ ...x, from: d, to: d }); }));
+  const list = items.map(it => `<button class="cal-yi y-${it.t}" data-yday="${it.from}"><i></i><span>${fShort.format(it.from)}${it.to !== it.from ? ' – ' + fShort.format(it.to) : ''}</span><b>${esc(it.n)}</b></button>`).join('');
+  return `<div class="cal-year"><div class="cal-ylg">${Object.entries(MARK).map(([t, n]) => `<span class="y-${t}"><i></i>${n}</span>`).join('')}<button class="cal-b" data-fechas>Fechas importantes…</button></div>
+   <div class="cal-yms">${months}</div><div class="cal-yl"><h3>En ${y}</h3>${list || '<p class="cal-dno">Nada marcado.</p>'}</div></div>`;
+}
+function openFechas() {
+  let p = $('#calDay', root);
+  if (!p) { root.insertAdjacentHTML('beforeend', '<div class="cal-day" id="calDay" hidden></div>'); p = $('#calDay', root); }
+  const row = f => `<div class="cal-frow"><select data-ft><option value="cum"${f.t === 'cum' ? ' selected' : ''}>🎂</option><option value="imp"${f.t !== 'cum' ? ' selected' : ''}>★</option></select><input data-fn placeholder="Nombre" value="${esc(f.n || '')}"><input data-fd type="date" value="${f.m ? `2000-${pad(f.m)}-${pad(f.d)}` : ''}"><button class="ico" data-fdel aria-label="Quitar">×</button></div>`;
+  p.innerHTML = `<div class="cal-dbg" data-dx></div><div class="cal-dbox" role="dialog" aria-label="Fechas importantes">
+   <div class="cal-dhd"><b>Fechas importantes</b><button class="ico" data-dx aria-label="Cerrar">×</button></div>
+   <p class="cal-fhint">Se repiten cada año. El año de la fecha da igual.</p>
+   <div class="cal-dls cal-fls">${fechas().map(row).join('')}</div>
+   <div class="cal-dft"><button class="cal-b" data-fadd>+ Añadir</button><button class="cal-pri" data-fsave>Guardar</button></div></div>`;
+  p.hidden = false;
+  p.onclick = e => {
+    if (e.target.closest('[data-fadd]')) { $('.cal-fls', p).insertAdjacentHTML('beforeend', row({ t: 'cum' })); $('.cal-fls', p).lastElementChild.querySelector('[data-fn]').focus(); return; }
+    if (e.target.closest('[data-fdel]')) { e.target.closest('.cal-frow').remove(); return; }
+    if (e.target.closest('[data-fsave]')) {
+      const lista = [...p.querySelectorAll('.cal-frow')].map(r => { const v = r.querySelector('[data-fd]').value, n = r.querySelector('[data-fn]').value.trim(); if (!v || !n) return null; const [, m, d] = v.split('-').map(Number); return { n, m, d, t: r.querySelector('[data-ft]').value }; }).filter(Boolean).sort((x, z) => x.m - z.m || x.d - z.d);
+      uiPrefs.set('cal-fechas', { lista }); closeDay(); render(); flash('Fechas guardadas');
+    }
+  };
+}
+
 /* ---------- ventanita con todo lo de un día ---------- */
 function openDay(d) {
   const list = visibleEvents().filter(e => inRange(e, d, addDays(d, 1))).sort((x, y) => (isMulti(y) - isMulti(x)) || x.start - y.start);
@@ -405,7 +475,7 @@ function openDay(d) {
   const t = fDayLong.format(d);
   p.innerHTML = `<div class="cal-dbg" data-dx></div><div class="cal-dbox" role="dialog" aria-label="${esc(t)}">
    <div class="cal-dhd"><b>${esc(t.charAt(0).toUpperCase() + t.slice(1))}</b><button class="ico" data-dx aria-label="Cerrar">×</button></div>
-   <div class="cal-dls">${list.length ? list.map(e => `<button class="cal-dit" data-ev="${esc(e.key)}" style="--c:${colorOf(e)}"><i></i><span><b>${esc(e.title)}</b><small>${when(e)}${e.loc ? ' · ' + esc(e.loc) : ''}</small></span></button>`).join('') : '<p class="cal-dno">Nada este día.</p>'}</div>
+   <div class="cal-dls">${(yearMarks(new Date(d).getFullYear()).get(d) || []).filter(x => x.t === 'fest' || x.t === 'imp' || !list.some(e => short(e.title) === x.n || e.title === x.n)).map(x => `<div class="cal-dit y-${x.t}"><i></i><span><b>${esc(x.n)}</b><small>${MARK[x.t]}</small></span></div>`).join('')}${list.length ? list.map(e => `<button class="cal-dit" data-ev="${esc(e.key)}" style="--c:${colorOf(e)}"><i></i><span><b>${esc(e.title)}</b><small>${when(e)}${e.loc ? ' · ' + esc(e.loc) : ''}</small></span></button>`).join('') : '<p class="cal-dno">Nada este día.</p>'}</div>
    <div class="cal-dft"><button class="cal-b" data-goday="${d}">Ver el día</button><button class="cal-pri" data-dnew="${d}">+ Nuevo</button></div></div>`;
   p.hidden = false;
 }
@@ -530,6 +600,7 @@ function go(delta) {
   if (view === 'dia') cursor = addDays(cursor, delta);
   else if (view === 'semana' || view === 'laboral') cursor = addDays(cursor, 7 * delta);
   else if (view === 'mes') { const d = new Date(cursor); cursor = new Date(d.getFullYear(), d.getMonth() + delta, 1).getTime(); }
+  else if (view === 'anio') { const d = new Date(cursor); cursor = new Date(d.getFullYear() + delta, 0, 1).getTime(); }
   autoScroll = true; render(); refresh();
 }
 function setView(v) { view = v; L.set('view', v); autoScroll = true; render(); if (v !== 'tabla') refresh(); }
@@ -840,6 +911,8 @@ export async function mount(el) {
     if (e.target.closest('#calDay')) { if (e.target.closest('[data-dx],[data-ev],[data-goday],[data-dnew]')) closeDay(); else return; }
     const dn = e.target.closest('[data-dnew]'); if (dn) return openEditor(newDraft(+dn.dataset.dnew + 10 * 36e5, false));
     const da = e.target.closest('[data-dayall]'); if (da) return openDay(+da.dataset.dayall);
+    const yd = e.target.closest('[data-yday]'); if (yd) return openDay(+yd.dataset.yday);
+    if (e.target.closest('[data-fechas]')) return openFechas();
     if (e.target.closest('[data-fit]')) { zoomed = false; autoScroll = true; render(); return; }
     const ev = e.target.closest('[data-ev]'); if (ev) { const x = events.get(ev.dataset.ev); if (x) openEditor(x); return; }
     const gd = e.target.closest('[data-goday]'); if (gd) { cursor = +gd.dataset.goday; setView('dia'); return; }
@@ -849,6 +922,7 @@ export async function mount(el) {
     if (mc) return openEditor(newDraft(+mc.dataset.mday + 10 * 36e5, false));
   });
   setupPointer(el); setupMenu(el);
+  on('ui', d => { if (d?.key === 'cal-fechas' && view === 'anio') render(); });
   // deslizar a izquierda/derecha para cambiar de día/semana/mes (móvil y tablet)
   let sx = null, sy = null;
   el.addEventListener('touchstart', e => { if (e.target.closest('.cal-ed,.cal-tbl,.pop')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
@@ -858,7 +932,7 @@ export async function mount(el) {
     if (!root.isConnected || root.closest('[hidden]') || e.target.closest('input,textarea,select,[contenteditable]') || editing) return;
     if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1);
     else if (e.key === 't') { cursor = day0(Date.now()); autoScroll = true; render(); refresh(); }
-    else if (e.key === 'd') setView('dia'); else if (e.key === 's') setView('semana'); else if (e.key === 'l' || e.key === '5') setView('laboral'); else if (e.key === 'm') setView('mes');
+    else if (e.key === 'd') setView('dia'); else if (e.key === 's') setView('semana'); else if (e.key === 'l' || e.key === '5') setView('laboral'); else if (e.key === 'm') setView('mes'); else if (e.key === 'a') setView('anio');
   });
   on('change', d => { if (d?.col === 'calendario' && view === 'tabla') table.render(); });
   on('tags', () => { if (view === 'tabla') table.render(); });
@@ -874,7 +948,7 @@ export async function mount(el) {
 export function enter() { autoScroll = true; zoomed = false; render(); if (gcal.ready && Date.now() - lastFetch > 20000) refresh(); }
 export function leave() { hideMenu(); }
 // #calendario/dia|laboral|semana|mes|tabla · #calendario/nuevo (se pueden abrir en otra pestaña)
-export function route(sub) { if (sub === 'nuevo') return newEvent(); if (!['dia', 'laboral', 'semana', 'mes', 'tabla'].includes(sub)) return; setView(sub); if (location.hash.startsWith('#calendario')) history.replaceState(null, '', '#calendario/' + sub); }
+export function route(sub) { if (sub === 'nuevo') return newEvent(); if (!['dia', 'laboral', 'semana', 'mes', 'anio', 'tabla'].includes(sub)) return; setView(sub); if (location.hash.startsWith('#calendario')) history.replaceState(null, '', '#calendario/' + sub); }
 export function newEvent() { const n = new Date(); n.setMinutes(0, 0, 0); openEditor(newDraft((view === 'dia' || view === 'semana' || view === 'laboral') && cursor !== day0(Date.now()) ? cursor + 10 * 36e5 : n.getTime() + 36e5, false)); }
 
 /* =================== agente =================== */

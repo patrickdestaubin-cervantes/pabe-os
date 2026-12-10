@@ -217,3 +217,32 @@
  .cal-mst .cal-ev{font-size:10px;line-height:12px}
  .cal-mwd{padding:4px 6px}
 }
+
+/* vista anual */
+.cal-year{flex:1;overflow-y:auto;min-height:0;padding:4px clamp(8px,2vw,20px) 90px;--fest:#e5484d;--vac:#30a46c;--cum:#d6409f;--imp:#f5a524}
+.cal-ylg{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--mut);padding:6px 0 12px}
+.cal-ylg span{display:flex;align-items:center;gap:5px}.cal-ylg i{width:10px;height:10px;border-radius:3px;background:var(--k)}
+.cal-ylg .cal-b{margin-left:auto}
+.y-fest{--k:var(--fest)}.y-vac{--k:var(--vac)}.y-cum{--k:var(--cum)}.y-imp{--k:var(--imp)}
+.cal-yms{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px 22px}
+.cal-ym b{display:block;font-size:13px;font-weight:600;margin:0 0 4px 2px}
+.cal-yg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-yg i{font-style:normal;font-size:10px;color:var(--mut);text-align:center}
+.cal-yd{aspect-ratio:1;font-size:11px;border-radius:50%;display:grid;place-items:center;color:var(--ink);position:relative;padding:0}
+.cal-yd.we{color:var(--mut)}
+.cal-yd.y-vac{background:color-mix(in srgb,var(--vac) 22%,var(--bg));border-radius:4px}
+.cal-yd.y-fest{background:var(--fest);color:#fff;font-weight:600}
+.cal-yd.y-imp{background:var(--imp);color:#fff;font-weight:600}
+.cal-yd.y-cum{box-shadow:inset 0 0 0 2px var(--cum);font-weight:600}
+.cal-yd.y-cum.y-fest,.cal-yd.y-cum.y-imp{box-shadow:inset 0 0 0 2px var(--cum),inset 0 0 0 3px #fff}
+.cal-yd.today{outline:2px solid var(--sel);outline-offset:-1px}
+.cal-yl{margin-top:26px;max-width:560px}.cal-yl h3{font-size:15px;margin:0 0 6px}
+.cal-yi{display:grid;grid-template-columns:4px 92px 1fr;gap:10px;align-items:center;width:100%;text-align:left;padding:7px 6px;border-radius:8px;color:var(--ink);font-size:13px}
+.cal-yi:hover{background:var(--soft)}.cal-yi i{align-self:stretch;border-radius:2px;background:var(--k)}.cal-yi span{color:var(--mut)}.cal-yi b{font-weight:500}
+.cal-dit.y-fest i,.cal-dit.y-vac i,.cal-dit.y-cum i,.cal-dit.y-imp i{background:var(--k)}
+.cal-day{--fest:#e5484d;--vac:#30a46c;--cum:#d6409f;--imp:#f5a524}
+.cal-fhint{margin:0 18px 8px;font-size:12px;color:var(--mut)}
+.cal-frow{display:grid;grid-template-columns:52px 1fr 138px 32px;gap:6px;align-items:center;padding:3px 4px}
+.cal-frow input,.cal-frow select{height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink);font-size:14px;min-width:0}
+@media (max-width:600px){.cal-yms{grid-template-columns:repeat(2,1fr);gap:14px 12px}.cal-yd{font-size:10px}.cal-frow{grid-template-columns:46px 1fr 120px 28px}}
+.cal-ylg{padding-right:56px}@media (max-width:900px){.cal-ylg{padding-right:0}}
