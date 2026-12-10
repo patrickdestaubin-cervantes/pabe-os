@@ -302,7 +302,7 @@ function gridHTML(days) {
     const items = list.map(x => {
       const hs = (x.s - d) / 36e5, hd = (x.e - x.s) / 36e5, h = Math.max(18, hd * hpx - 2), w = 100 / x.n;
       // asa inferior para alargar/acortar (solo si el evento empieza y acaba este día y se puede cambiar)
-      const rz = x.ev.start >= d && x.ev.end <= d1 && writable(calOf(x.ev.calId)) && !x.ev.key.startsWith('tmp:') ? '<i class="cal-rz" aria-hidden="true"></i>' : '';
+      const rz = x.ev.start >= d && x.ev.end <= d1 && writable(calOf(x.ev.calId)) && !x.ev.key.startsWith('tmp:') ? '<i class="cal-rz top" aria-hidden="true"></i><i class="cal-rz" aria-hidden="true"></i>' : '';
       return `<button class="cal-tev${h < 30 ? ' tiny' : ''}" data-ev="${esc(x.ev.key)}" style="--c:${colorOf(x.ev)};top:calc(${hs} * var(--h));height:max(18px, calc(${hd} * var(--h) - 2px));left:calc(${x.col * w}% + 1px);width:calc(${w}% - 3px)" title="${esc(x.ev.title)}"><b>${esc(short(x.ev.title))}</b><span>${hm(x.ev.start)} – ${hm(x.ev.end)}${x.ev.loc ? ' · ' + esc(x.ev.loc) : ''}</span>${rz}</button>`;
     }).join('');
     const nowLine = d === today ? `<div class="cal-now" style="top:calc(${now.getHours() + now.getMinutes() / 60} * var(--h))"></div>` : '';
@@ -558,17 +558,27 @@ function ghost(col, startMin, durMin, label, cls = '') {
   g.style.top = startMin / 60 * hpx + 'px'; g.style.height = Math.max(20, durMin / 60 * hpx - 2) + 'px';
   g.innerHTML = label; col.appendChild(g); return g;
 }
+function dayAt(x, y) { // casilla de día (mes) o de «todo el día» (semana) bajo el dedo
+  const el = document.elementsFromPoint(x, y).map(n => n.closest?.('[data-mday],[data-adday]')).find(Boolean);
+  return el ? { el, day: +(el.dataset.mday || el.dataset.adday) } : null;
+}
+const clearDrop = () => root?.querySelectorAll('.cal-drop').forEach(n => n.classList.remove('cal-drop'));
 function setupPointer(el) {
   let p = null; // { id, type, x, y, t, ev?, timer, drag, target }
   // con el dedo o el lápiz hay que mantener pulsado HOLD ms (quieto) para mover o alargar un evento: así no se mueve sin querer
   const HOLD = 3000, STILL = 14;
   const fmtSlot = (day, min) => `${hm(day + min * 6e4)}`;
-  const cancel = () => { if (p?.timer) clearTimeout(p.timer); if (p?.rs) { p.src?.classList.remove('cal-lift'); root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); } if (p?.drag) { dragActive = false; p.src?.classList.remove('cal-lift'); root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); } p = null; };
+  const cancel = () => { if (p?.timer) clearTimeout(p.timer); if (p) { clearTimeout(p.hold); p.src?.classList.remove('cal-hold'); clearDrop(); } if (p?.rs) { p.src?.classList.remove('cal-lift'); root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); } if (p?.drag) { dragActive = false; p.src?.classList.remove('cal-lift'); root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); } p = null; };
   const lift = () => {
     if (!p || p.drag) return;
-    p.drag = true; dragActive = true; p.src.classList.add('cal-lift'); navigator.vibrate?.(15);
+    p.drag = true; dragActive = true; clearTimeout(p.hold); p.src.classList.remove('cal-hold'); p.src.classList.add('cal-lift'); navigator.vibrate?.(15);
+    if (p.chip) { moveChip(p.x, p.y); return; }
     const s = slotAt(p.x, p.y); p.grab = s ? s.mins - (p.ev.start - s.day) / 6e4 : 0; // dónde se cogió el evento
     move(p.x, p.y);
+  };
+  const moveChip = (x, y) => {
+    const g = dayAt(x, y); clearDrop(); if (!g) { p.target = null; return; }
+    g.el.classList.add('cal-drop'); p.target = { delta: Math.round((g.day - p.grabDay) / DAY) };
   };
   const move = (x, y) => {
     const s = slotAt(x, y); if (!s) return;
@@ -579,21 +589,32 @@ function setupPointer(el) {
   };
   el.addEventListener('pointerdown', e => {
     if (p && p.id !== e.pointerId) { cancel(); return; } // segundo dedo = pellizco
-    if (e.button > 0 || !e.target.closest('.cal-scroll') || e.target.closest('.cal-mv')) return;
+    if (e.button > 0 || e.target.closest('.cal-mv,#calDay,#calMenu')) return;
+    // eventos del mes y de «todo el día»: mantener pulsado y arrastrar a otro día
+    const chip = e.target.closest('.cal-wk .cal-ev[data-ev], .cal-adw .cal-ev[data-ev]');
+    if (chip) {
+      cancel();
+      const ev = events.get(chip.dataset.ev), g = dayAt(e.clientX, e.clientY);
+      if (!ev || !writable(calOf(ev.calId)) || ev.key.startsWith('tmp:') || !g) return;
+      p = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: Date.now(), ev, src: chip, chip: true, grabDay: g.day };
+      if (e.pointerType !== 'mouse') { p.hold = setTimeout(() => p?.src.classList.add('cal-hold'), 250); p.timer = setTimeout(lift, HOLD); }
+      return;
+    }
+    if (!e.target.closest('.cal-scroll')) return;
     cancel();
     const evEl = e.target.closest('.cal-tev');
     p = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: Date.now() };
     // asa inferior: alargar o acortar el evento arrastrando (ratón, dedo o Pencil), sin esperar
     if (e.target.closest('.cal-rz') && evEl) {
       const ev = events.get(evEl.dataset.ev);
-      if (ev) { p.ev = ev; p.src = evEl; p.resize = true; p.colEl = evEl.closest('[data-col]');
+      if (ev) { p.ev = ev; p.src = evEl; p.resize = true; p.top = e.target.closest('.cal-rz').classList.contains('top'); p.colEl = evEl.closest('[data-col]');
         if (e.pointerType === 'mouse') { p.armed = true; e.preventDefault(); }
         else p.timer = setTimeout(() => { if (p && p.resize) { p.armed = true; p.src.classList.add('cal-lift'); navigator.vibrate?.(15); } }, HOLD);
         return; }
     }
     if (evEl) {
       const ev = events.get(evEl.dataset.ev);
-      if (ev && writable(calOf(ev.calId)) && !ev.key.startsWith('tmp:')) { p.ev = ev; p.src = evEl; if (e.pointerType !== 'mouse') p.timer = setTimeout(lift, HOLD); }
+      if (ev && writable(calOf(ev.calId)) && !ev.key.startsWith('tmp:')) { p.ev = ev; p.src = evEl; if (e.pointerType !== 'mouse') { p.hold = setTimeout(() => p?.src.classList.add('cal-hold'), 250); p.timer = setTimeout(lift, HOLD); } }
     }
   });
   el.addEventListener('pointermove', e => {
@@ -606,28 +627,56 @@ function setupPointer(el) {
       if (!p.rs && Math.abs(p.y - p.y0) < 4) return;
       if (!p.rs) { p.rs = true; dragActive = true; p.src.classList.add('cal-lift'); }
       const day = +p.colEl.dataset.col, r = p.colEl.getBoundingClientRect(), stMin = (p.ev.start - day) / 6e4;
+      if (p.top) { // asa de arriba: cambia la hora de inicio y deja igual la de fin
+        const enMin = (p.ev.end - day) / 6e4;
+        let st = Math.round(((p.y - r.top) / hpx * 60) / SNAP) * SNAP; st = Math.max(0, Math.min(enMin - SNAP, st));
+        p.newStart = day + st * 6e4;
+        ghost(p.colEl, st, enMin - st, `<b>${esc(p.ev.title)}</b><span>${fmtSlot(day, st)} – ${fmtSlot(day, enMin)}</span>`, 'mv');
+        return;
+      }
       let en = Math.round(((p.y - r.top) / hpx * 60) / SNAP) * SNAP; en = Math.max(stMin + SNAP, Math.min(24 * 60, en));
       p.newEnd = day + en * 6e4;
       ghost(p.colEl, stMin, en - stMin, `<b>${esc(p.ev.title)}</b><span>${fmtSlot(day, stMin)} – ${en >= 24 * 60 ? '24:00' : fmtSlot(day, en)}</span>`, 'mv');
       return;
     }
-    if (p.drag) { e.preventDefault(); move(p.x, p.y); return; }
+    if (p.drag) { e.preventDefault(); if (p.chip) moveChip(p.x, p.y); else move(p.x, p.y); return; }
     if (far) {
       if (p.ev && p.type === 'mouse') { lift(); return; }  // con ratón, arrastrar directamente
       cancel();                                              // con el dedo: era un desplazamiento, no un toque
     }
   });
   // mientras se arrastra un evento, que la vista no se desplace
-  el.addEventListener('touchmove', e => { if (p?.drag || (p?.resize && p.armed)) e.preventDefault(); }, { passive: false });
+  el.addEventListener('touchmove', e => {
+    if (p?.drag || (p?.resize && p.armed)) { e.preventDefault(); return; }
+    // manteniendo pulsado un evento: los temblores del dedo no deben empezar a desplazar la vista (si no, el navegador cancela la pulsación)
+    if (p?.ev && e.touches.length === 1) { const t = e.touches[0]; if (Math.hypot(t.clientX - p.x0, t.clientY - p.y0) <= STILL) e.preventDefault(); }
+  }, { passive: false });
   el.addEventListener('pointercancel', e => { if (p && !p.drag) cancel(); });
   el.addEventListener('pointerup', e => {
     if (!p || e.pointerId !== p.id) return;
-    const q = p; if (q.timer) clearTimeout(q.timer); p = null;
+    const q = p; if (q.timer) clearTimeout(q.timer); clearTimeout(q.hold); q.src?.classList.remove('cal-hold'); p = null;
+    if (q.chip) {
+      clearDrop();
+      if (!q.drag) return; // toque normal: lo abre el clic
+      swallowClick = Date.now() + 400; setTimeout(() => { dragActive = false; }, 50);
+      q.src.classList.remove('cal-lift');
+      if (Math.hypot(q.x - q.x0, q.y - q.y0) < 10) { openMenu(q.ev, q.x0, q.y0); return; } // mantener y soltar sin mover → menú
+      if (!q.target || !q.target.delta) return;
+      const d = new Date(q.ev.start); d.setDate(d.getDate() + q.target.delta);
+      confirmMove(q.ev, d.getTime());
+      return;
+    }
     if (q.resize) {
       if (!q.rs) { q.src?.classList.remove('cal-lift'); return; } // un toque en el asa sin arrastrar: abre el evento como siempre
       swallowClick = Date.now() + 400; setTimeout(() => { dragActive = false; }, 50);
       q.src.classList.remove('cal-lift');
       const ev = q.ev, ne = q.newEnd;
+      if (q.top) {
+        const ns = q.newStart;
+        if (!ns || ns === ev.start) { root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); return; }
+        saveEvent({ ...ev, start: ns }).then(() => flash(`Ahora empieza a las ${hm(ns)}`)).catch(() => {}).finally(() => root.querySelectorAll('.cal-ghost').forEach(g => g.remove()));
+        return;
+      }
       if (!ne || ne === ev.end) { root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); return; }
       saveEvent({ ...ev, end: ne }).then(() => flash(`Ahora termina a las ${hm(ne)}`)).catch(() => {}).finally(() => root.querySelectorAll('.cal-ghost').forEach(g => g.remove()));
       return;
@@ -658,7 +707,7 @@ function setupPointer(el) {
 function confirmMove(ev, ns) {
   const ne = ns + (ev.end - ev.start);
   const box = document.createElement('div'); box.className = 'cal-mv';
-  const cuando = `${cap1(fDayLong.format(ns))}, ${hm(ns)} – ${hm(ne)}`;
+  const cuando = ev.allDay ? cap1(fDayLong.format(ns)) + (ne - ns > DAY ? ' – ' + fDayLong.format(addDays(ne, -1)) : '') : `${cap1(fDayLong.format(ns))}, ${hm(ns)} – ${hm(ne)}`;
   box.innerHTML = `<p>¿Mover <b>${esc(ev.title)}</b> a<br>${esc(cuando)}?${ev.recurring ? '<br><small>Solo este día (es un evento periódico).</small>' : ''}</p><div><button class="cal-b" data-no>Cancelar</button><button class="cal-pri" data-yes>Mover</button></div>`;
   root.querySelector('.cal').appendChild(box);
   const done = () => { box.remove(); root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); };
@@ -748,6 +797,7 @@ function setupMenu(el) {
   el.addEventListener('pointerdown', e => {
     clearTimeout(lp?.t); lp = null;
     const chip = e.target.closest('.cal-ev[data-ev]'); if (!chip || e.pointerType === 'mouse') return;
+    { const ev0 = events.get(chip.dataset.ev); if (ev0 && writable(calOf(ev0.calId)) && !ev0.key.startsWith('tmp:') && chip.closest('.cal-wk,.cal-adw')) return; } // se mueven con la pulsación de 3 s
     const x = e.clientX, y = e.clientY;
     lp = { x, y, t: setTimeout(() => { const ev = events.get(chip.dataset.ev); lp = null; if (ev) { swallowClick = Date.now() + 600; navigator.vibrate?.(15); openMenu(ev, x, y); } }, 500) };
   });

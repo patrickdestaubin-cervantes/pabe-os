@@ -199,3 +199,21 @@
  .cal-mst .cal-ev{font-size:9.5px;line-height:11px}
  .cal-grid.many .cal-tev{font-size:10px}
 }
+
+/* mantener pulsado (3 s) para mover: el evento se va marcando hasta que se puede arrastrar */
+@keyframes calHold{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 0%,transparent)}to{box-shadow:0 0 0 3px var(--c)}}
+.cal-tev.cal-hold,.cal-ev.cal-hold{animation:calHold 2.75s linear forwards}
+.cal-ev.cal-lift{opacity:.35}
+.cal-drop{background:color-mix(in srgb,var(--sel) 14%,var(--bg))!important;box-shadow:inset 0 0 0 2px var(--sel)}
+/* asa de arriba (empezar antes) */
+.cal-rz.top{top:0;bottom:auto}.cal-rz.top::after{bottom:auto;top:2px}
+@media (pointer:coarse){.cal-rz.top::after{top:4px}}
+/* móvil en horizontal: mes con letra pequeña y filas con altura mínima (se desplaza hacia abajo) */
+@media (max-height:520px){
+ .cal-month{overflow-y:auto;min-height:0}
+ .cal-mgrid{flex:none;grid-template-rows:repeat(6,minmax(96px,1fr))}
+ .cal-wk{--lh:15px;--nh:22px}.cal-mn{width:20px;height:20px;font-size:11px}
+ .cal-wk>.cal-ev,.cal-adw .cal-ev{height:13px;line-height:13px;font-size:10px;padding:0 4px}
+ .cal-mst .cal-ev{font-size:10px;line-height:12px}
+ .cal-mwd{padding:4px 6px}
+}
