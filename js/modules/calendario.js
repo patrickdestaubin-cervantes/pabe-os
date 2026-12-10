@@ -236,6 +236,8 @@ function render() {
     const stop = () => { autoScroll = false; };
     sc.addEventListener('touchstart', stop, { passive: true }); sc.addEventListener('wheel', stop, { passive: true }); sc.addEventListener('pointerdown', stop);
   }
+  monthRO?.disconnect(); monthRO = null;
+  if (view === 'mes') { fitMonth(); const g = body.querySelector('.cal-mgrid'); if (g && 'ResizeObserver' in window) { monthRO = new ResizeObserver(() => fitMonth()); monthRO.observe(g); } }
   if (state !== 'ok' && !gcal.ready && !events.size) body.insertAdjacentHTML('beforeend', `<div class="cal-empty"><p>Conecta tu cuenta de Google para ver aquí tus eventos.</p><button class="cal-pri" data-a="conn">Conectar Google</button></div>`);
 }
 
@@ -276,11 +278,6 @@ function firstHourPx() {
   return Math.max(0, (h - 0.5) * hpx);
 }
 
-function evChip(e, extra = '') {
-  const c = colorOf(e);
-  return `<button class="cal-ev ${extra}" data-ev="${esc(e.key)}" style="--c:${c}">${!e.allDay && extra !== 'blk' ? `<i>${hm(e.start)}</i> ` : ''}${esc(e.title)}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`;
-}
-
 function layoutDay(list) { // columnas para eventos que se solapan
   list.sort((a, b) => a.s - b.s || b.e - a.e);
   let cluster = [], colsEnd = [], end = -1;
@@ -296,7 +293,8 @@ function layoutDay(list) { // columnas para eventos que se solapan
 function gridHTML(days) {
   const evs = visibleEvents(), today = day0(Date.now()), now = new Date();
   const head = days.map(d => `<div class="cal-dh${d === today ? ' today' : ''}" data-day="${d}"><span>${fWd.format(d)}</span><b>${new Date(d).getDate()}</b></div>`).join('');
-  const allday = days.map(d => { const a = evs.filter(e => (e.allDay || e.end - e.start >= DAY) && inRange(e, d, addDays(d, 1))); return `<div class="cal-ad" data-adday="${d}">${a.map(e => evChip(e, 'blk')).join('')}</div>`; }).join('');
+  const adIt = weekItems(mergeRuns(evs), days[0], days.length, false), AL = Math.max(1, lanes(adIt));
+  const allday = `<div class="cal-adw" style="--L:${AL}">${days.map((d, i) => `<div class="cal-ad" data-adday="${d}" style="grid-column:${i + 1};grid-row:1 / -1"></div>`).join('')}${adIt.map(x => barHTML(x, 1)).join('')}</div>`;
   const hours = Array.from({ length: 24 }, (_, h) => `<div class="cal-h${hpx < 30 && h % 2 ? ' odd' : ''}"><span>${h ? pad(h) + ':00' : ''}</span></div>`).join('');
   const cols = days.map((d, di) => {
     const d1 = addDays(d, 1);
@@ -310,23 +308,98 @@ function gridHTML(days) {
     const nowLine = d === today ? `<div class="cal-now" style="top:calc(${now.getHours() + now.getMinutes() / 60} * var(--h))"></div>` : '';
     return `<div class="cal-col${d === today ? ' today' : ''}" data-col="${d}" style="grid-column:${di + 2}">${items}${nowLine}</div>`;
   }).join('');
-  return `<div class="cal-grid" style="--n:${days.length};--h:${hpx}px">
+  return `<div class="cal-grid${days.length >= 5 ? ' many' : ''}" style="--n:${days.length};--h:${hpx}px">
    <div class="cal-ghead"><div class="cal-gut">${zoomed ? '<button class="cal-fit" data-fit title="Ver todo el horario de una vez" aria-label="Ver todo el horario">⤢</button>' : ''}</div>${head}</div>
    <div class="cal-gall"><div class="cal-gut"><span>todo el día</span></div>${allday}</div>
    <div class="cal-scroll"><div class="cal-gbody" style="height:calc(24 * var(--h))"><div class="cal-hours">${hours}</div>${cols}</div></div>
   </div>`;
 }
 
-function monthHTML() {
-  const [a] = viewRange(), m = new Date(cursor).getMonth(), today = day0(Date.now()), evs = visibleEvents();
-  const wd = Array.from({ length: 7 }, (_, i) => `<div class="cal-mwd">${fWd.format(addDays(a, i))}</div>`).join('');
-  const max = innerWidth < 700 ? 2 : 3;
-  const cells = Array.from({ length: 42 }, (_, i) => {
-    const d = addDays(a, i), list = evs.filter(e => inRange(e, d, addDays(d, 1))).sort((x, y) => (y.allDay - x.allDay) || x.start - y.start);
-    return `<div class="cal-mc${new Date(d).getMonth() !== m ? ' out' : ''}${d === today ? ' today' : ''}" data-mday="${d}"><button class="cal-mn" data-goday="${d}">${new Date(d).getDate()}</button>${list.slice(0, max).map(e => evChip(e, e.allDay ? 'blk' : '')).join('')}${list.length > max ? `<button class="cal-more" data-goday="${d}">+${list.length - max} más</button>` : ''}</div>`;
-  }).join('');
-  return `<div class="cal-month"><div class="cal-mhead">${wd}</div><div class="cal-mgrid">${cells}</div></div>`;
+/* ---------- barras de varios días (mes y «todo el día») ---------- */
+const isMulti = e => e.allDay || e.end - e.start >= DAY;
+const dIdx = (t, a) => Math.round((day0(t) - a) / DAY);
+// eventos de todo el día iguales (mismo calendario, título y color) en días seguidos se ven como un solo bloque (p. ej. «Vacaciones» creado día a día)
+function mergeRuns(list) {
+  const out = list.filter(e => !e.allDay), g = new Map();
+  list.filter(e => e.allDay).forEach(e => { const k = e.calId + '|' + nrm(e.title).trim() + '|' + (e.colorId || ''); if (!g.has(k)) g.set(k, []); g.get(k).push(e); });
+  for (const l of g.values()) {
+    l.sort((x, y) => x.start - y.start); let cur = null;
+    for (const e of l) { if (cur && e.start <= cur.end + 36e5) cur.end = Math.max(cur.end, e.end); else { cur = { ...e }; out.push(cur); } }
+  }
+  return out;
 }
+// piezas de una semana (n días desde a): s/e = primera/última columna
+function weekItems(evs, a, n, withTimed) {
+  const b = addDays(a, n), items = [];
+  for (const e of evs) {
+    if (!inRange(e, a, b)) continue;
+    const multi = isMulti(e);
+    if (!multi && (!withTimed || e.start < a)) continue;
+    const last = multi ? Math.max(e.start, e.end - 1) : e.start, s0 = Math.max(0, dIdx(e.start, a));
+    items.push({ ev: e, multi, s: s0, e: Math.max(s0, Math.min(n - 1, dIdx(last, a))), cl: e.start < a, cr: day0(last) >= b });
+  }
+  return items.sort((x, y) => (y.multi - x.multi) || x.s - y.s || (x.multi ? (y.e - y.s) - (x.e - x.s) : 0) || x.ev.start - y.ev.start || x.ev.title.localeCompare(y.ev.title));
+}
+function lanes(items) { // cada pieza, en el primer carril libre; devuelve cuántos carriles hacen falta
+  const occ = [];
+  for (const it of items) {
+    let l = 0; while ((occ[l] ||= []).slice(it.s, it.e + 1).some(Boolean)) l++;
+    for (let i = it.s; i <= it.e; i++) occ[l][i] = 1;
+    it.lane = l;
+  }
+  return occ.length;
+}
+function barHTML(it, row) {
+  const e = it.ev, cls = (it.multi ? ' blk' : '') + (it.cl ? ' cl' : '') + (it.cr ? ' cr' : '');
+  return `<button class="cal-ev${cls}" data-ev="${esc(e.key)}" data-s="${it.s}" data-e="${it.e}" data-l="${it.lane}" title="${esc(e.title)}" style="--c:${colorOf(e)};grid-column:${it.s + 1} / ${it.e + 2};grid-row:${it.lane + row}">${it.multi ? '' : `<i>${hm(e.start)}</i> `}${esc(e.title)}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`;
+}
+
+function monthHTML() {
+  const [a] = viewRange(), m = new Date(cursor).getMonth(), today = day0(Date.now()), evs = mergeRuns(visibleEvents());
+  const wd = Array.from({ length: 7 }, (_, i) => `<div class="cal-mwd">${fWd.format(addDays(a, i))}</div>`).join('');
+  const weeks = Array.from({ length: 6 }, (_, w) => {
+    const ws = addDays(a, w * 7), it = weekItems(evs, ws, 7, false), L = lanes(it);
+    const cells = Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(ws, i), tl = evs.filter(e => !isMulti(e) && e.start >= d && e.start < addDays(d, 1)).sort((x, y) => x.start - y.start);
+      return `<div class="cal-mc${new Date(d).getMonth() !== m ? ' out' : ''}${d === today ? ' today' : ''}" data-mday="${d}" style="grid-column:${i + 1}"><button class="cal-mn" data-goday="${d}">${new Date(d).getDate()}</button></div>`
+        + (tl.length ? `<div class="cal-mst" data-day0="${d}" style="grid-column:${i + 1};grid-row:${L + 2}">${tl.map(e => `<button class="cal-ev" data-ev="${esc(e.key)}" title="${esc(e.title)}" style="--c:${colorOf(e)}"><i>${hm(e.start)}</i> ${esc(e.title)}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`).join('')}</div>` : '');
+    }).join('');
+    return `<div class="cal-wk" data-wk="${ws}" style="grid-template-rows:var(--nh) ${L ? `repeat(${L},var(--lh)) ` : ''}minmax(0,1fr)">${cells}${it.map(x => barHTML(x, 2)).join('')}</div>`;
+  }).join('');
+  return `<div class="cal-month"><div class="cal-mhead">${wd}</div><div class="cal-mgrid">${weeks}</div></div>`;
+}
+// lo que no cabe en un día del mes se resume en «+N» (al tocarlo, se ven todos)
+let monthRO = null;
+function fitMonth() {
+  const short = innerWidth < 600;
+  root?.querySelectorAll('.cal-mst').forEach(st => {
+    st.querySelector('.cal-more')?.remove();
+    const chips = [...st.children]; chips.forEach(c => { c.hidden = false; });
+    const H = st.clientHeight; if (!H || st.scrollHeight <= H + 1) return;
+    const room = H - (short ? 16 : 18); let n = 0;
+    chips.forEach(c => { if (n || c.offsetTop + c.offsetHeight > room) { c.hidden = true; n++; } });
+    if (n) st.insertAdjacentHTML('beforeend', `<button class="cal-more" data-dayall="${st.dataset.day0}">+${n}${short ? '' : ' más'}</button>`);
+  });
+}
+
+/* ---------- ventanita con todo lo de un día ---------- */
+function openDay(d) {
+  const list = visibleEvents().filter(e => inRange(e, d, addDays(d, 1))).sort((x, y) => (isMulti(y) - isMulti(x)) || x.start - y.start);
+  const when = e => {
+    if (!isMulti(e)) return `${hm(e.start)} – ${hm(e.end)}`;
+    const last = e.allDay ? addDays(e.end, -1) : e.end, days = Math.round((day0(last) - day0(e.start)) / DAY) + 1;
+    return (e.allDay ? 'Todo el día' : hm(e.start)) + (days > 1 ? ` · ${fShort.format(e.start)} – ${fShort.format(last)}` : '');
+  };
+  let p = $('#calDay', root);
+  if (!p) { root.insertAdjacentHTML('beforeend', '<div class="cal-day" id="calDay" hidden></div>'); p = $('#calDay', root); }
+  const t = fDayLong.format(d);
+  p.innerHTML = `<div class="cal-dbg" data-dx></div><div class="cal-dbox" role="dialog" aria-label="${esc(t)}">
+   <div class="cal-dhd"><b>${esc(t.charAt(0).toUpperCase() + t.slice(1))}</b><button class="ico" data-dx aria-label="Cerrar">×</button></div>
+   <div class="cal-dls">${list.length ? list.map(e => `<button class="cal-dit" data-ev="${esc(e.key)}" style="--c:${colorOf(e)}"><i></i><span><b>${esc(e.title)}</b><small>${when(e)}${e.loc ? ' · ' + esc(e.loc) : ''}</small></span></button>`).join('') : '<p class="cal-dno">Nada este día.</p>'}</div>
+   <div class="cal-dft"><button class="cal-b" data-goday="${d}">Ver el día</button><button class="cal-pri" data-dnew="${d}">+ Nuevo</button></div></div>`;
+  p.hidden = false;
+}
+const closeDay = () => { const p = $('#calDay', root); if (p) p.hidden = true; };
 
 /* ---------- editor de evento ---------- */
 function openEditor(ev) {
@@ -704,12 +777,16 @@ export async function mount(el) {
     if (e.target.closest('#calCals')) return openCals(e.target.closest('#calCals'));
     if (!e.target.closest('#calPop')) $('#calPop', root).hidden = true;
     if (Date.now() < swallowClick) return;
+    if (e.target.closest('#calDay')) { if (e.target.closest('[data-dx],[data-ev],[data-goday],[data-dnew]')) closeDay(); else return; }
+    const dn = e.target.closest('[data-dnew]'); if (dn) return openEditor(newDraft(+dn.dataset.dnew + 10 * 36e5, false));
+    const da = e.target.closest('[data-dayall]'); if (da) return openDay(+da.dataset.dayall);
     if (e.target.closest('[data-fit]')) { zoomed = false; autoScroll = true; render(); return; }
     const ev = e.target.closest('[data-ev]'); if (ev) { const x = events.get(ev.dataset.ev); if (x) openEditor(x); return; }
     const gd = e.target.closest('[data-goday]'); if (gd) { cursor = +gd.dataset.goday; setView('dia'); return; }
     const dh = e.target.closest('[data-day]'); if (dh) { cursor = +dh.dataset.day; setView('dia'); return; }
     const ad = e.target.closest('[data-adday]'); if (ad) return openEditor(newDraft(+ad.dataset.adday, true));
-    const mc = e.target.closest('[data-mday]'); if (mc) return openEditor(newDraft(+mc.dataset.mday + 10 * 36e5, false));
+    const mc = e.target.closest('[data-mday]'); if (mc && innerWidth < 700) return openDay(+mc.dataset.mday); /* en el móvil, tocar un día enseña todo lo de ese día */
+    if (mc) return openEditor(newDraft(+mc.dataset.mday + 10 * 36e5, false));
   });
   setupPointer(el); setupMenu(el);
   // deslizar a izquierda/derecha para cambiar de día/semana/mes (móvil y tablet)
@@ -717,6 +794,7 @@ export async function mount(el) {
   el.addEventListener('touchstart', e => { if (e.target.closest('.cal-ed,.cal-tbl,.pop')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
   el.addEventListener('touchend', e => { if (sx == null) return; if (dragActive || pinching || Date.now() < swallowClick) { sx = null; return; } const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1); sx = null; }, { passive: true });
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('#calDay', root)?.hidden === false) { closeDay(); return; }
     if (!root.isConnected || root.closest('[hidden]') || e.target.closest('input,textarea,select,[contenteditable]') || editing) return;
     if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1);
     else if (e.key === 't') { cursor = day0(Date.now()); autoScroll = true; render(); refresh(); }

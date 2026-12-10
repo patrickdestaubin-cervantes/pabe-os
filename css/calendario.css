@@ -137,3 +137,53 @@
 @media (pointer:coarse){.cal-rz{height:16px}.cal-rz::after{opacity:.45;bottom:4px}}
 /* «Guardar» siempre a la vista al pie del editor (también en el móvil, por encima de la barra de gestos) */
 .cal-form .cal-fb{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));z-index:2;background:var(--bg);margin:6px -18px calc(-24px - env(safe-area-inset-bottom));padding:10px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+
+/* mes por semanas: los eventos de varios días son una sola barra; los de un día, en su casilla en 2 renglones; lo que no cabe → «+N» */
+.cal-mgrid{display:grid;grid-template-columns:1fr;grid-template-rows:repeat(6,minmax(0,1fr))}
+.cal-wk{--lh:21px;--nh:26px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-height:0;overflow:hidden;position:relative}
+.cal-wk .cal-mc{grid-row:1 / -1;padding:2px 3px}
+.cal-wk>.cal-ev,.cal-adw .cal-ev{position:relative;z-index:1;width:auto;margin:1px 3px;line-height:19px;height:19px;min-width:0}
+.cal-mst{position:relative;z-index:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:2px;padding:2px 3px 0}
+.cal-mst .cal-ev{flex:none;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:15px;padding:1px 5px;word-break:break-word;background:color-mix(in srgb,var(--c) 10%,var(--bg));border-left:3px solid var(--c);border-radius:4px}
+.cal-mst .cal-ev::before{display:none}
+.cal-more{flex:none;font-size:11px;font-weight:600;color:var(--mut);padding:0 5px;text-align:left;border-radius:5px;height:17px;line-height:17px}
+.cal-more:hover{background:var(--soft);color:var(--ink)}
+.cal-ev[hidden]{display:none!important}
+.cal-ev.blk{background:color-mix(in srgb,var(--c) 30%,var(--bg));border-left:0;font-weight:500;border-radius:5px;padding:0 7px}
+.cal-ev.blk.cl{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:0}
+.cal-ev.blk.cr{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
+.cal-ev.blk.cl::before{display:inline;content:'‹ ';background:none;width:auto;height:auto;margin:0;opacity:.6}
+/* «todo el día» de la semana con las mismas barras */
+.cal-adw{grid-column:2 / -1;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-template-rows:repeat(var(--L),21px);padding:2px 0}
+.cal-adw .cal-ad{min-height:0;padding:0}
+/* ventanita del día */
+.cal-day{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
+.cal-day[hidden]{display:none}
+.cal-dbg{position:absolute;inset:0;background:rgba(0,0,0,.25)}
+.cal-dbox{position:relative;background:var(--pop);border-radius:16px;box-shadow:var(--shadow);width:min(420px,100%);max-height:min(80vh,640px);display:flex;flex-direction:column;overflow:hidden}
+.cal-dhd{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 8px 18px}.cal-dhd b{font-size:17px;font-weight:600}
+.cal-dls{overflow:auto;padding:0 8px 6px;display:flex;flex-direction:column;gap:2px}
+.cal-dit{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:10px;border-radius:10px;color:var(--ink);background:none;width:100%}
+.cal-dit:hover{background:var(--soft)}
+.cal-dit i{flex:none;width:4px;align-self:stretch;border-radius:2px;background:var(--c)}
+.cal-dit span{display:flex;flex-direction:column;gap:2px;min-width:0}.cal-dit b{font-size:15px;font-weight:500;line-height:1.3;word-break:break-word}.cal-dit small{font-size:13px;color:var(--mut)}
+.cal-dno{color:var(--mut);padding:8px 10px;margin:0}
+.cal-dft{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px 14px;border-top:1px solid var(--line)}
+@media (max-width:600px){
+ .cal-month{padding:0 2px 6px}
+ .cal-wk{--lh:18px;--nh:22px}
+ .cal-wk .cal-mc{padding:1px}.cal-mn{width:20px;height:20px;font-size:11px}
+ .cal-wk>.cal-ev{margin:1px;height:16px;line-height:16px;font-size:10.5px;padding:0 3px;text-overflow:clip;border-radius:3px}
+ .cal-wk>.cal-ev.blk.cl::before{display:none}
+ .cal-mst{padding:1px 1px 0;gap:2px}
+ .cal-mst .cal-ev{height:auto;line-height:12px;font-size:10px;padding:1px 2px 1px 3px;border-left-width:2px;-webkit-line-clamp:3;word-break:break-word}
+ .cal-mst .cal-ev i{display:none}
+ .cal-more{font-size:10.5px;padding:0 3px;height:15px;line-height:15px}
+ /* semana en el móvil: más sitio para el título, sin la hora (ya la marca la rejilla) */
+ .cal-grid.many .cal-tev{padding:2px 2px 2px 4px;border-left-width:2px;font-size:10.5px;border-radius:4px}
+ .cal-grid.many .cal-tev span{display:none}
+ .cal-grid.many .cal-tev b{-webkit-line-clamp:8;line-height:1.2;word-break:break-word}
+ .cal-adw .cal-ev{font-size:10.5px;padding:0 4px;text-overflow:clip}
+ .cal-day{align-items:flex-end;padding:0}.cal-dbox{width:100%;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ .cal-dit b{font-size:16px}
+}
