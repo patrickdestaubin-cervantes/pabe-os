@@ -433,14 +433,14 @@ function yearHTML() {
     const lead = Math.round((first - a) / DAY);
     const cells = Array.from({ length: lead }, () => '<span></span>').join('') + Array.from({ length: n }, (_, i) => {
       const d = new Date(y, mi, i + 1).getTime(), l = M.get(d) || [], ts = new Set(l.map(x => x.t)), wd = new Date(d).getDay();
-      const cls = [...ts].map(t => 'y-' + t).join(' ') + (wd === 0 || wd === 6 ? ' we' : '') + (d === today ? ' today' : '');
+      const cls = [...ts].map(t => 'y-' + t).join(' ') + (wd === 0 || wd === 6 ? ' we' : '') + (d === today ? ' today' : '') + (d < today ? ' past' : '');
       return `<button class="cal-yd ${cls}" data-yday="${d}"${l.length ? ` title="${esc(l.map(x => x.n).join(' · '))}"` : ''}>${i + 1}</button>`;
     }).join('');
-    return `<div class="cal-ym"><b>${cap1(fM.format(first))}</b><div class="cal-yg">${Array.from({ length: 7 }, (_, i) => `<i>${fWd.format(addDays(a, i)).charAt(0).toUpperCase()}</i>`).join('')}${cells}</div></div>`;
+    return `<div class="cal-ym${new Date(y, mi + 1, 1).getTime() <= today ? ' past' : ''}"><b>${cap1(fM.format(first))}</b><div class="cal-yg">${Array.from({ length: 7 }, (_, i) => `<i>${fWd.format(addDays(a, i)).charAt(0).toUpperCase()}</i>`).join('')}${cells}</div></div>`;
   }).join('');
   // lista del año: lo importante en orden (los días seguidos de lo mismo, juntos)
   const items = []; [...M.keys()].sort((x, z) => x - z).forEach(d => M.get(d).forEach(x => { const prev = items.find(it => it.t === x.t && it.n === x.n && addDays(it.to, 1) === d); if (prev) prev.to = d; else items.push({ ...x, from: d, to: d }); }));
-  const list = items.map(it => `<button class="cal-yi y-${it.t}" data-yday="${it.from}"><i></i><span>${fShort.format(it.from)}${it.to !== it.from ? ' – ' + fShort.format(it.to) : ''}</span><b>${esc(it.n)}</b></button>`).join('');
+  const list = items.map(it => `<button class="cal-yi y-${it.t}${it.to < today ? ' past' : ''}" data-yday="${it.from}"><i></i><span>${fShort.format(it.from)}${it.to !== it.from ? ' – ' + fShort.format(it.to) : ''}</span><b>${esc(it.n)}</b></button>`).join('');
   return `<div class="cal-year"><div class="cal-ylg">${Object.entries(MARK).map(([t, n]) => `<span class="y-${t}"><i></i>${n}</span>`).join('')}<button class="cal-b" data-fechas>Fechas importantes…</button></div>
    <div class="cal-yms">${months}</div><div class="cal-yl"><h3>En ${y}</h3>${list || '<p class="cal-dno">Nada marcado.</p>'}</div></div>`;
 }

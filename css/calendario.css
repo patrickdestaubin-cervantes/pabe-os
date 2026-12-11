@@ -264,3 +264,5 @@
  .cal-yi span{white-space:nowrap;font-size:12px}
 }
 @media (min-width:1600px) and (min-height:560px){.cal-year{grid-template-columns:minmax(0,1fr) 330px}}
+/* lo que ya ha pasado del año, apagado: solo se ve lo que queda */
+.cal-yd.past{opacity:.25}.cal-ym.past b,.cal-ym.past .cal-yg i{opacity:.35}.cal-yi.past{opacity:.35}
