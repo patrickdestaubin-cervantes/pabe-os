@@ -246,3 +246,21 @@
 .cal-frow input,.cal-frow select{height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);color:var(--ink);font-size:14px;min-width:0}
 @media (max-width:600px){.cal-yms{grid-template-columns:repeat(2,1fr);gap:14px 12px}.cal-yd{font-size:10px}.cal-frow{grid-template-columns:46px 1fr 120px 28px}}
 .cal-ylg{padding-right:56px}@media (max-width:900px){.cal-ylg{padding-right:0}}
+
+/* vista anual en pantalla grande: los 12 meses llenan la pantalla (4×3) y la lista del año va en una columna al lado */
+@media (min-width:1000px) and (min-height:560px){
+ .cal-year{display:grid;grid-template-columns:minmax(0,1fr) 290px;grid-template-rows:auto minmax(0,1fr);column-gap:clamp(16px,2vw,32px);overflow:hidden;padding-bottom:16px}
+ .cal-ylg{grid-column:1/-1}
+ .cal-yms{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:clamp(8px,1.6vh,20px) clamp(14px,2vw,34px);min-height:0}
+ .cal-ym{container-type:size;min-height:0;min-width:0;display:flex;flex-direction:column}
+ .cal-ym b{font-size:clamp(13px,1.15vw,17px);margin:0 0 6px 4px}
+ .cal-yg{--c:min(calc((100cqw - 12px) / 7),calc((100cqh - 34px) / 7));grid-template-columns:repeat(7,var(--c));grid-template-rows:auto repeat(6,var(--c));gap:2px;justify-content:space-between;align-content:start}
+ .cal-yg i{font-size:clamp(10px,calc(var(--c) * .34),13px);line-height:1.6}
+ .cal-yd{width:var(--c);height:var(--c);font-size:clamp(11px,calc(var(--c) * .42),17px)}
+ .cal-yd.y-cum{box-shadow:inset 0 0 0 2.5px var(--cum)}
+ .cal-yl{margin-top:0;max-width:none;min-height:0;overflow-y:auto;border-left:1px solid var(--line);padding:0 4px 70px 16px}
+ .cal-yl h3{position:sticky;top:0;background:var(--bg);padding:2px 0 8px;margin:0;z-index:1}
+ .cal-yi{grid-template-columns:4px 96px 1fr;gap:8px;padding:6px 4px}
+ .cal-yi span{white-space:nowrap;font-size:12px}
+}
+@media (min-width:1600px) and (min-height:560px){.cal-year{grid-template-columns:minmax(0,1fr) 330px}}
