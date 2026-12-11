@@ -239,7 +239,7 @@ function render() {
     sc.addEventListener('touchstart', stop, { passive: true }); sc.addEventListener('wheel', stop, { passive: true }); sc.addEventListener('pointerdown', stop);
   }
   monthRO?.disconnect(); monthRO = null;
-  if (view === 'mes') { fitMonth(); const g = body.querySelector('.cal-mgrid'); if (g && 'ResizeObserver' in window) { monthRO = new ResizeObserver(() => fitMonth()); monthRO.observe(g); } }
+  if (view === 'mes') { fitMonth(); const g = body.querySelector('.cal-mgrid'); if (g && 'ResizeObserver' in window) { let last = ''; monthRO = new ResizeObserver(en => { const r = en[0].contentRect, k = Math.round(r.width) + 'x' + Math.round(r.height); if (k === last) return; last = k; requestAnimationFrame(fitMonth); }); monthRO.observe(g); } }
   if (state !== 'ok' && !gcal.ready && !events.size) body.insertAdjacentHTML('beforeend', `<div class="cal-empty"><p>Conecta tu cuenta de Google para ver aquí tus eventos.</p><button class="cal-pri" data-a="conn">Conectar Google</button></div>`);
 }
 

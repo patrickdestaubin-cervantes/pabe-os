@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -96,9 +98,8 @@ class MainActivity : ComponentActivity() {
              */
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                 if (view !== web) return true
-                runCatching { (view.parent as? ViewGroup)?.removeView(view); view.destroy() }
-                montarWeb()
-                web.loadUrl(BASE + "#notas")
+                apuntar("motor de la web cerrado (crash=${detail.didCrash()}): se vuelve a abrir")
+                rehacerWeb()
                 return true
             }
             override fun onPageFinished(view: WebView, url: String) {
@@ -181,8 +182,43 @@ class MainActivity : ComponentActivity() {
     }
 
     // la web se entera de que PABE pasa a segundo plano y vuelve (así sincroniza y busca versión nueva al volver)
-    override fun onResume() { super.onResume(); if (::web.isInitialized) runCatching { web.onResume() } }
-    override fun onPause() { if (::web.isInitialized) runCatching { web.onPause() }; super.onPause() }
+    override fun onResume() { super.onResume(); if (::web.isInitialized) runCatching { web.onResume() }; fallos = 0; vigia.removeCallbacks(latido); vigia.postDelayed(latido, 4000) }
+    override fun onPause() { vigia.removeCallbacks(latido); if (::web.isInitialized) runCatching { web.onPause() }; super.onPause() }
+
+    /**
+     * Vigía contra la «pantalla en blanco que se queda parada»: cada 8 s pregunta a la web si está viva y tiene PABE dibujado.
+     * Si no contesta dos veces seguidas (unos 16 s colgada) o la pantalla está vacía, se monta una web nueva y se apunta para revisarlo.
+     */
+    private val vigia = Handler(Looper.getMainLooper())
+    private var esperando = false
+    private var fallos = 0
+    private val latido: Runnable = object : Runnable {
+        override fun run() {
+            vigia.postDelayed(this, 8000)
+            if (!::web.isInitialized || !listo) return
+            if (esperando) {
+                if (++fallos >= 2) { fallos = 0; esperando = false; apuntar("la web no respondía (colgada ~16 s): se vuelve a abrir"); rehacerWeb() }
+                return
+            }
+            esperando = true
+            val w = web
+            w.evaluateJavascript("(function(){var r=document.querySelector('#rail');return r&&r.getBoundingClientRect().height>0?1:0})()") { r ->
+                if (w !== web) return@evaluateJavascript
+                esperando = false; fallos = 0
+                if (r == "0" && w.url?.startsWith(BASE) == true) { apuntar("pantalla vacía (sin la barra de PABE): se recarga"); w.reload() }
+            }
+        }
+    }
+    private fun rehacerWeb() {
+        val viejo = web
+        runCatching { (viejo.parent as? ViewGroup)?.removeView(viejo); viejo.destroy() }
+        montarWeb()
+        web.loadUrl(BASE + "#notas")
+    }
+    /** Deja constancia de un problema; se sube a la nube («ui:app-error») cuando la web vuelve a estar lista. */
+    private fun apuntar(t: String) {
+        runCatching { java.io.File(filesDir, "ultimo-error.txt").appendText("${java.util.Date()} · $t\n") }
+    }
 
     private fun js(code: String) {
         if (listo) web.evaluateJavascript(code, null) else pendientes.add(code)
