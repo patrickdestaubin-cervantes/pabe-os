@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Miami · Patrick y Gracia</title>
+<meta name="description" content="Plan del viaje a Florida, compartido">
+<meta name="theme-color" content="#0b6e74">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#132126;--muted:#5b6d73;--bg:#f4f7f6;--card:#fff;--line:#dbe5e4;--sea:#0b6e74;--sea2:#18a3a0;--sun:#ff7a59;--ok:#13836b;--chip:#eef4f3}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:17px/1.45 Nunito,system-ui,sans-serif;color:var(--ink);background:var(--bg);padding-bottom:90px}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+header{background:linear-gradient(160deg,var(--sea) 0%,var(--sea2) 70%,#ffb27a 140%);color:#fff;padding:26px 0 18px}
+header h1{font-size:clamp(32px,9vw,50px);line-height:1;margin:0 0 6px;font-weight:800;letter-spacing:-.02em}
+header p{margin:0;opacity:.95;font-weight:600}
+.count{display:inline-block;margin-top:10px;background:rgba(255,255,255,.18);border-radius:999px;padding:5px 12px;font-weight:800;font-size:14.5px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;scrollbar-width:none}
+nav button{flex:none;border:2px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font:800 15px Nunito,sans-serif;color:var(--ink);cursor:pointer}
+nav button[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#fff}
+h2{font-size:21px;margin:22px 0 8px;font-weight:800;display:flex;align-items:baseline;gap:8px}
+h2 small{font-size:14px;color:var(--muted);font-weight:700}
+.day.hoy h2{color:var(--sun)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;margin:0 0 10px;overflow:hidden}
+.it{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:start;padding:11px 12px;border-bottom:1px solid var(--line)}
+.it:last-child{border-bottom:0}
+.ck{width:26px;height:26px;border-radius:8px;border:2px solid var(--line);background:#fff;cursor:pointer;font-size:16px;line-height:1;padding:0;color:#fff}
+.ck[aria-pressed=true]{background:var(--ok);border-color:var(--ok)}
+.it.done .t{text-decoration:line-through;color:var(--muted)}
+.t{font-weight:800;cursor:pointer;word-break:break-word}
+.t .h{color:var(--sea);margin-right:6px}
+.meta{color:var(--muted);font-size:14.5px;margin-top:2px;cursor:pointer;word-break:break-word}
+.meta a{color:var(--sea)}
+.by{font-size:12px;color:var(--muted);white-space:nowrap;padding-top:4px}
+.add{display:flex;gap:8px;padding:10px 12px;background:#fafcfc}
+.add input{flex:1;min-width:0;border:2px solid var(--line);border-radius:12px;padding:9px 11px;font:16px Nunito,sans-serif}
+.add .hr{flex:0 0 100px}
+.btn{border:0;background:var(--sea);color:#fff;font:800 15px Nunito,sans-serif;padding:9px 14px;border-radius:12px;cursor:pointer}
+.btn.sec{background:var(--chip);color:var(--ink)}
+.btn.del{background:#fde8e3;color:#b3361a}
+.who{display:flex;gap:8px;margin:14px 0 0}
+.who button{flex:1;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:10px;font:800 16px Nunito,sans-serif;cursor:pointer;color:var(--ink)}
+.who button[aria-pressed=true]{border-color:var(--sun);background:#fff3ee}
+.empty{padding:14px;color:var(--muted)}
+.note{background:#fff8e6;border:1px solid #f2d48a;border-radius:14px;padding:10px 12px;font-size:15px;margin:14px 0}
+dialog{border:0;border-radius:18px;padding:0;width:min(520px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(10,30,35,.45)}
+dialog form{padding:18px;display:grid;gap:10px}
+dialog label{font-weight:800;font-size:14px;color:var(--muted);display:grid;gap:4px}
+dialog input,dialog textarea,dialog select{border:2px solid var(--line);border-radius:12px;padding:9px 11px;font:16px Nunito,sans-serif;color:var(--ink);width:100%}
+dialog textarea{min-height:80px;resize:vertical}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts{display:flex;gap:8px;justify-content:space-between;margin-top:4px}
+.status{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:999px;padding:9px 16px;font-weight:700;font-size:14.5px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20}
+.status.on{opacity:1}
+.lockpage{padding:60px 0;text-align:center;color:var(--muted)}
+footer{color:var(--muted);font-size:13px;text-align:center;padding:24px 0}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Miami 🌴</h1>
+  <p>Patrick y Gracia · 16–24 de diciembre · entrevista el lunes 21 a las 9:00</p>
+  <span class="count" id="count"></span>
+</div></header>
+<nav><div class="wrap" id="tabs"></div></nav>
+<main class="wrap" id="main"></main>
+<footer>Se guarda solo y se actualiza en los dos móviles. Lo delicado (localizadores, pasaportes, códigos) no va aquí.</footer>
+<div class="status" id="status"></div>
+
+<dialog id="dlg"><form method="dialog" id="frm">
+  <label>Qué<input name="titulo" required maxlength="140"></label>
+  <div class="row2"><label>Día<select name="dia"></select></label><label>Hora<input name="hora" type="time"></label></div>
+  <label>Dónde<input name="lugar" maxlength="140"></label>
+  <label>Notas<textarea name="nota" maxlength="1000"></textarea></label>
+  <label>Enlace<input name="enlace" type="url" placeholder="https://"></label>
+  <div class="acts"><button type="button" class="btn del" id="dlgDel">Borrar</button><span><button type="button" class="btn sec" id="dlgNo">Cancelar</button> <button class="btn" id="dlgOk">Guardar</button></span></div>
+</form></dialog>
+
+<script>
+const SB = 'https://sngtorjlgjhnkgoajfly.supabase.co/rest/v1/viaje_web';
+const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNuZ3RvcmpsZ2pobmtnb2FqZmx5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MzY1NzcsImV4cCI6MjExMDQxMjU3N30.YlWSt25Pb74XKV_FzJelloFG8WfAbYN7oWFb3rHDpmE';
+// la clave del viaje va en el enlace (#k=…), nunca en el código; se recuerda en este aparato
+let K = (new URLSearchParams(location.hash.slice(1)).get('k')) || localStorage.getItem('miami-k') || '';
+if (K) { localStorage.setItem('miami-k', K); if (location.hash) history.replaceState(null, '', location.pathname); }
+const H = () => ({ apikey: KEY, Authorization: 'Bearer ' + KEY, 'x-viaje': K, 'Content-Type': 'application/json' });
+
+const DIAS = ['2026-12-16','2026-12-17','2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22','2026-12-23','2026-12-24'];
+const DLAB = d => new Date(d + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+const DCORTO = { '2026-12-16':'Madrid','2026-12-17':'Llegada','2026-12-20':'A Fort Myers','2026-12-21':'Entrevista','2026-12-23':'Vuelta','2026-12-24':'En casa' };
+const TABS = [
+  { id: 'plan', n: '📅 Días' },
+  { id: 'comer', n: '🍽️ Comer', add: 'Añadir un sitio para comer…', h: 'Sitios que nos apetecen. Marca ✓ los que ya hemos probado.' },
+  { id: 'compra', n: '🛒 Compra', add: 'Añadir a la compra…', h: 'Marca ✓ lo que ya está comprado.' },
+  { id: 'pend', n: '✅ Pendientes', add: 'Añadir algo por hacer…', h: 'Lo que hay que dejar resuelto antes o durante el viaje.' },
+  { id: 'ideas', n: '💡 Ideas', add: 'Añadir una idea…', h: 'Cosas que podríamos hacer. Pásalas a un día cuando lo decidamos (toca y elige el día).' },
+];
+let tab = localStorage.getItem('miami-tab') || 'plan';
+let me = localStorage.getItem('miami-yo') || '';
+let rows = [], editing = null, busy = 0;
+const $ = s => document.querySelector(s);
+const el = (t, a = {}, x) => { const e = document.createElement(t); for (const k in a) e.setAttribute(k, a[k]); if (x != null) e.textContent = x; return e; };
+function toast(m) { const s = $('#status'); s.textContent = m; s.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => s.classList.remove('on'), 1800); }
+const hoy = () => new Date().toLocaleDateString('sv-SE');
+
+async function load() {
+  if (!K || busy) return;
+  try {
+    const r = await fetch(SB + '?select=*&order=orden.asc,hora.asc', { headers: H() });
+    if (!r.ok) throw 0;
+    rows = await r.json();
+    render();
+  } catch (e) { toast('Sin conexión, reintento…'); }
+}
+async function api(method, q, body) {
+  busy++;
+  try {
+    const r = await fetch(SB + q, { method, headers: { ...H(), Prefer: 'return=representation' }, body: body && JSON.stringify(body) });
+    if (!r.ok) throw 0;
+    toast('Guardado ✓');
+    return await r.json().catch(() => []);
+  } catch (e) { toast('No se pudo guardar. Prueba otra vez.'); throw e; }
+  finally { busy--; }
+}
+async function add(sec, titulo, dia, hora) {
+  const t = titulo.trim(); if (!t) return;
+  const same = rows.filter(r => r.sec === sec && (r.dia || '') === (dia || ''));
+  const [n] = await api('POST', '', { viaje: K, sec, titulo: t.slice(0, 140), dia: dia || null, hora: hora || '', quien: me, orden: same.length + 1 });
+  if (n) { rows.push(n); render(); }
+}
+async function patch(r, ch) {
+  const old = { ...r }; Object.assign(r, ch, { quien: me || r.quien }); render();
+  try { await api('PATCH', '?id=eq.' + r.id, { ...ch, quien: me || r.quien, updated_at: new Date().toISOString() }); }
+  catch (e) { Object.assign(r, old); render(); }
+}
+async function del(r) {
+  if (!confirm('¿Borrar «' + r.titulo + '»?')) return;
+  try { await api('DELETE', '?id=eq.' + r.id); rows = rows.filter(x => x !== r); render(); } catch (e) {}
+}
+
+function item(r) {
+  const d = el('div', { class: 'it' + (r.hecho ? ' done' : '') });
+  const ck = el('button', { class: 'ck', type: 'button', 'aria-pressed': String(!!r.hecho), 'aria-label': 'Hecho' }, r.hecho ? '✓' : '');
+  ck.onclick = () => patch(r, { hecho: !r.hecho });
+  const body = el('div');
+  const t = el('div', { class: 't' });
+  if (r.hora) t.appendChild(el('span', { class: 'h' }, r.hora.slice(0, 5)));
+  t.appendChild(document.createTextNode(r.titulo));
+  t.onclick = () => edit(r);
+  body.appendChild(t);
+  const bits = [r.lugar ? '📍 ' + r.lugar : '', r.nota].filter(Boolean);
+  if (bits.length || r.enlace) {
+    const m = el('div', { class: 'meta' }, bits.join(' · '));
+    m.onclick = ev => { if (ev.target.tagName !== 'A') edit(r); };
+    if (r.enlace && /^https?:\/\//.test(r.enlace)) { m.appendChild(document.createTextNode(bits.length ? ' · ' : '')); const a = el('a', { href: r.enlace, target: '_blank', rel: 'noopener' }, 'Abrir enlace'); m.appendChild(a); }
+    body.appendChild(m);
+  }
+  if (r.lugar && !r.enlace) {
+    const m = body.querySelector('.meta'); const a = el('a', { href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.lugar), target: '_blank', rel: 'noopener' }, 'Mapa');
+    m.appendChild(document.createTextNode(' · ')); m.appendChild(a);
+  }
+  d.append(ck, body, el('div', { class: 'by' }, r.quien ? '· ' + r.quien : ''));
+  return d;
+}
+function adder(sec, dia, ph) {
+  const f = el('form', { class: 'add' });
+  const i = el('input', { placeholder: ph, maxlength: 140, 'aria-label': ph });
+  f.appendChild(i);
+  let h; if (sec === 'plan') { h = el('input', { type: 'time', class: 'hr', 'aria-label': 'Hora' }); f.appendChild(h); }
+  f.appendChild(el('button', { class: 'btn' }, 'Añadir'));
+  f.onsubmit = ev => { ev.preventDefault(); add(sec, i.value, dia, h && h.value).then(() => { i.value = ''; if (h) h.value = ''; }, () => {}); };
+  return f;
+}
+const byOrder = (a, b) => (a.hora || '99').localeCompare(b.hora || '99') || (a.orden - b.orden);
+
+function render() {
+  const left = Math.ceil((new Date('2026-12-17T12:35:00+01:00') - new Date()) / 864e5);
+  $('#count').textContent = left > 0 ? 'Faltan ' + left + ' día' + (left === 1 ? '' : 's') + ' para volar' : left > -8 ? '¡De viaje!' : 'Viaje hecho';
+  const tb = $('#tabs'); tb.textContent = '';
+  TABS.forEach(t => { const b = el('button', { type: 'button', 'aria-pressed': String(tab === t.id) }, t.n); b.onclick = () => { tab = t.id; localStorage.setItem('miami-tab', tab); render(); scrollTo(0, 0); }; tb.appendChild(b); });
+  const m = $('#main');
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.add') && document.activeElement.value) return; // no repintar mientras se escribe
+  m.textContent = '';
+  if (!K) { m.appendChild(el('div', { class: 'lockpage' }, 'Para ver el plan abre el enlace completo que te ha pasado Patrick.')); return; }
+  const who = el('div', { class: 'who' });
+  ['Patrick', 'Gracia'].forEach(n => { const b = el('button', { type: 'button', 'aria-pressed': String(me === n) }, n); b.onclick = () => { me = n; localStorage.setItem('miami-yo', n); render(); }; who.appendChild(b); });
+  if (!me) { m.appendChild(el('div', { class: 'note' }, '¿Quién eres? Así se ve quién ha cambiado cada cosa.')); }
+  m.appendChild(who);
+  if (tab === 'plan') {
+    DIAS.forEach(d => {
+      const sec = el('section', { class: 'day' + (d === hoy() ? ' hoy' : '') });
+      const h = el('h2', {}, DLAB(d)); if (DCORTO[d]) h.appendChild(el('small', {}, DCORTO[d]));
+      sec.appendChild(h);
+      const c = el('div', { class: 'card' });
+      const its = rows.filter(r => r.sec === 'plan' && r.dia === d).sort(byOrder);
+      its.forEach(r => c.appendChild(item(r)));
+      if (!its.length) c.appendChild(el('div', { class: 'empty' }, 'Día libre por ahora.'));
+      c.appendChild(adder('plan', d, 'Añadir plan…'));
+      sec.appendChild(c); m.appendChild(sec);
+    });
+  } else {
+    const t = TABS.find(x => x.id === tab);
+    m.appendChild(el('h2', {}, t.n));
+    m.appendChild(el('p', { class: 'meta', style: 'margin:0 0 10px' }, t.h));
+    const c = el('div', { class: 'card' });
+    const its = rows.filter(r => r.sec === tab).sort((a, b) => (a.hecho - b.hecho) || (a.orden - b.orden));
+    its.forEach(r => c.appendChild(item(r)));
+    if (!its.length) c.appendChild(el('div', { class: 'empty' }, 'Nada todavía.'));
+    c.appendChild(adder(tab, null, t.add));
+    m.appendChild(c);
+  }
+}
+
+function edit(r) {
+  editing = r; const f = $('#frm');
+  const sel = f.dia; sel.textContent = '';
+  sel.appendChild(el('option', { value: '' }, r.sec === 'plan' ? '— sin día (pasa a Ideas) —' : '— sin día —'));
+  DIAS.forEach(d => sel.appendChild(el('option', { value: d }, DLAB(d))));
+  f.titulo.value = r.titulo || ''; sel.value = r.dia || ''; f.hora.value = (r.hora || '').slice(0, 5); f.lugar.value = r.lugar || ''; f.nota.value = r.nota || ''; f.enlace.value = r.enlace || '';
+  $('#dlg').showModal();
+}
+$('#dlgNo').onclick = () => $('#dlg').close();
+$('#dlgDel').onclick = () => { const r = editing; $('#dlg').close(); del(r); };
+$('#frm').onsubmit = () => {
+  const f = $('#frm'), r = editing; if (!r) return;
+  const dia = f.dia.value || null;
+  let sec = r.sec;
+  if (dia && sec !== 'plan' && (sec === 'ideas' || sec === 'comer')) sec = 'plan';   // una idea o un sitio con día pasa al plan de ese día
+  if (!dia && sec === 'plan') sec = 'ideas';
+  const ch = { titulo: f.titulo.value.trim().slice(0, 140) || r.titulo, dia, hora: f.hora.value || '', lugar: f.lugar.value.trim(), nota: f.nota.value.trim(), enlace: f.enlace.value.trim(), sec };
+  if (r.sec === 'comer' && sec === 'plan') { add('plan', '🍽️ ' + ch.titulo, dia, ch.hora).then(() => { const n = rows[rows.length - 1]; if (n) patch(n, { lugar: ch.lugar, nota: ch.nota, enlace: ch.enlace }); }); return; } // el sitio se queda en «Comer» y se apunta en el día
+  patch(r, ch);
+};
+
+render(); load();
+setInterval(() => { if (!document.hidden && !$('#dlg').open) load(); }, 8000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>

@@ -678,3 +678,4 @@ html,body{touch-action:pan-x pan-y}
 /* Orden del día › Plan semanal */
 .plan-sem{padding:12px}.plan-h{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}.plan-h h2{margin:2px 0 0;font-size:20px}
 .plan-act{display:flex;gap:8px;flex-wrap:wrap}.plan-prev{display:block;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);overflow:hidden}.plan-prev svg{display:block;width:100%;height:auto;max-height:none}
+a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-right:6px}
