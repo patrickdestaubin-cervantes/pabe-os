@@ -104,6 +104,7 @@ const TABS = [
 let tab = localStorage.getItem('miami-tab') || 'plan';
 let me = localStorage.getItem('miami-yo') || '';
 let rows = [], editing = null, busy = 0;
+const drafts = {}; // lo que se está escribiendo en cada «Añadir», para no perderlo al actualizar
 const $ = s => document.querySelector(s);
 const el = (t, a = {}, x) => { const e = document.createElement(t); for (const k in a) e.setAttribute(k, a[k]); if (x != null) e.textContent = x; return e; };
 function toast(m) { const s = $('#status'); s.textContent = m; s.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => s.classList.remove('on'), 1800); }
@@ -170,11 +171,13 @@ function item(r) {
 }
 function adder(sec, dia, ph) {
   const f = el('form', { class: 'add' });
-  const i = el('input', { placeholder: ph, maxlength: 140, 'aria-label': ph });
+  const dk = sec + '|' + (dia || ''), dr = drafts[dk] || {};
+  const i = el('input', { placeholder: ph, maxlength: 140, 'aria-label': ph, 'data-dk': dk + '|t' });
+  i.value = dr.t || ''; i.oninput = () => { (drafts[dk] ||= {}).t = i.value; };
   f.appendChild(i);
-  let h; if (sec === 'plan') { h = el('input', { type: 'time', class: 'hr', 'aria-label': 'Hora' }); f.appendChild(h); }
+  let h; if (sec === 'plan') { h = el('input', { type: 'time', class: 'hr', 'aria-label': 'Hora', 'data-dk': dk + '|h' }); h.value = dr.h || ''; h.oninput = () => { (drafts[dk] ||= {}).h = h.value; }; f.appendChild(h); }
   f.appendChild(el('button', { class: 'btn' }, 'Añadir'));
-  f.onsubmit = ev => { ev.preventDefault(); add(sec, i.value, dia, h && h.value).then(() => { i.value = ''; if (h) h.value = ''; }, () => {}); };
+  f.onsubmit = ev => { ev.preventDefault(); add(sec, i.value, dia, h && h.value).then(() => { delete drafts[dk]; i.value = ''; if (h) h.value = ''; }, () => {}); };
   return f;
 }
 const byOrder = (a, b) => (a.hora || '99').localeCompare(b.hora || '99') || (a.orden - b.orden);
@@ -185,7 +188,7 @@ function render() {
   const tb = $('#tabs'); tb.textContent = '';
   TABS.forEach(t => { const b = el('button', { type: 'button', 'aria-pressed': String(tab === t.id) }, t.n); b.onclick = () => { tab = t.id; localStorage.setItem('miami-tab', tab); render(); scrollTo(0, 0); }; tb.appendChild(b); });
   const m = $('#main');
-  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.add') && document.activeElement.value) return; // no repintar mientras se escribe
+  const fk = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.dk : null; // devolver el foco tras repintar
   m.textContent = '';
   if (!K) { m.appendChild(el('div', { class: 'lockpage' }, 'Para ver el plan abre el enlace completo que te ha pasado Patrick.')); return; }
   const who = el('div', { class: 'who' });
@@ -215,6 +218,7 @@ function render() {
     c.appendChild(adder(tab, null, t.add));
     m.appendChild(c);
   }
+  if (fk) { const e = m.querySelector('[data-dk="' + fk + '"]'); if (e) e.focus({ preventScroll: true }); }
 }
 
 function edit(r) {
