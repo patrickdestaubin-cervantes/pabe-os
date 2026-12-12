@@ -95,6 +95,7 @@ function buildViajes(el) {
       { id: 'coste', nombre: 'Coste apuntado', tipo: 'money', basica: true, readonly: true, get: r => coste(r.id) || '' },
       { id: 'pend', nombre: 'Pendientes', tipo: 'number', basica: true, readonly: true, get: r => items(r.id).filter(i => ABIERTO.includes(first(i, 'estado'))).length },
       { id: 'archivos', nombre: 'Archivos', tipo: 'files', basica: true, get: r => r.archivos || [], set: (r, v) => { r.archivos = v; } },
+      field('web', 'Web compartida', 'url'),
       field('nota', 'Nota', 'text'),
       { id: 'creado', nombre: 'Fecha de creación', tipo: 'date', basica: true, readonly: true, get: r => r.created },
     ],
@@ -166,7 +167,7 @@ function header() {
   const pres = +v.presupuesto || 0, c = coste(v.id);
   h.innerHTML = `<div class="fin-title"><a class="via-back" href="#viajes">← Viajes</a><h1>${esc(v.nombre || 'Viaje')}</h1>
      <p class="via-sub">${[v.destino, fechas(v), cuenta(v)].filter(Boolean).map(esc).join(' · ')} ${(v.estado || []).map(id => `<span class="tb-tag" style="--c:${tags.get(SYS.estado[0], id)?.color || '#888'}">${esc(tagName('estado', id))}</span>`).join('')}
-     <button class="via-edit" data-vedit>Editar datos</button>${its.length ? '' : '<button class="via-edit" data-vbasica>+ Lista básica</button>'}</p></div>
+     ${/^https:\/\//.test(v.web || '') ? `<a class="via-edit" href="${esc(v.web)}" target="_blank" rel="noopener">🌐 Web compartida</a>` : ''}<button class="via-edit" data-vedit>Editar datos</button>${its.length ? '' : '<button class="via-edit" data-vbasica>+ Lista básica</button>'}</p></div>
     <div class="fin-kpis"><div class="fin-k"><span>Pendientes</span><b class="${pend ? 'neg' : 'pos'}">${pend}</b></div><div class="fin-k"><span>Coste apuntado${pres ? ' / presupuesto' : ''}</span><b>${eur.format(c)}${pres ? ' / ' + eur.format(pres) : ''}</b></div><div class="fin-k"><span>NordPass</span><b class="${np.length && npOk < np.length ? 'neg' : 'pos'}">${npOk}/${np.length}</b></div></div>`;
 }
 function render() {
