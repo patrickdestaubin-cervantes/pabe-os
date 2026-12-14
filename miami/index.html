@@ -87,8 +87,10 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:24px 0}
 const SB = 'https://sngtorjlgjhnkgoajfly.supabase.co/rest/v1/viaje_web';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNuZ3RvcmpsZ2pobmtnb2FqZmx5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MzY1NzcsImV4cCI6MjExMDQxMjU3N30.YlWSt25Pb74XKV_FzJelloFG8WfAbYN7oWFb3rHDpmE';
 // la clave del viaje va en el enlace (#k=…), nunca en el código; se recuerda en este aparato
-let K = (new URLSearchParams(location.hash.slice(1)).get('k')) || localStorage.getItem('miami-k') || '';
-if (K) { localStorage.setItem('miami-k', K); if (location.hash) history.replaceState(null, '', location.pathname); }
+// acepta la clave en #k=…, en ?k=… o pegada a mano (por si WhatsApp corta el enlace)
+const sacaK = t => { t = String(t || '').trim(); const m = t.match(/[#?&]k=([A-Za-z0-9_-]{20,})/) || t.match(/^([A-Za-z0-9_-]{20,})$/); return m ? m[1] : ''; };
+let K = sacaK(location.hash) || sacaK(location.search) || localStorage.getItem('miami-k') || '';
+if (K) { localStorage.setItem('miami-k', K); if (location.hash || location.search) history.replaceState(null, '', location.pathname); }
 const H = () => ({ apikey: KEY, Authorization: 'Bearer ' + KEY, 'x-viaje': K, 'Content-Type': 'application/json' });
 
 const DIAS = ['2026-12-16','2026-12-17','2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22','2026-12-23','2026-12-24'];
@@ -190,7 +192,14 @@ function render() {
   const m = $('#main');
   const fk = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.dk : null; // devolver el foco tras repintar
   m.textContent = '';
-  if (!K) { m.appendChild(el('div', { class: 'lockpage' }, 'Para ver el plan abre el enlace completo que te ha pasado Patrick.')); return; }
+  if (!K) {
+    const lp = el('div', { class: 'lockpage' });
+    lp.appendChild(el('p', {}, 'Para ver el plan, mantén pulsado el enlace que te ha pasado Patrick, cópialo y pégalo aquí.'));
+    const inp = el('input', { type: 'text', placeholder: 'Pega aquí el enlace', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', style: 'width:100%;max-width:420px;padding:12px;font:inherit;border:1px solid var(--line);border-radius:12px;margin:8px 0' });
+    const ok = el('button', { type: 'button', class: 'btn' }, 'Abrir el plan');
+    ok.onclick = () => { const k = sacaK(inp.value); if (!k) { toast('Ese enlace no lleva la clave'); return; } K = k; localStorage.setItem('miami-k', K); render(); load(); };
+    lp.appendChild(inp); lp.appendChild(el('br')); lp.appendChild(ok); m.appendChild(lp); return;
+  }
   const who = el('div', { class: 'who' });
   ['Patrick', 'Gracia'].forEach(n => { const b = el('button', { type: 'button', 'aria-pressed': String(me === n) }, n); b.onclick = () => { me = n; localStorage.setItem('miami-yo', n); render(); }; who.appendChild(b); });
   if (!me) { m.appendChild(el('div', { class: 'note' }, '¿Quién eres? Así se ve quién ha cambiado cada cosa.')); }
