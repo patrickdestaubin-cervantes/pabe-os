@@ -422,10 +422,17 @@ function yearMarks(y) {
     const last = e.allDay ? addDays(e.end, -1) : e.end;
     for (let d = day0(Math.max(e.start, a)); d <= day0(Math.min(last, b - 1)); d = addDays(d, 1)) add(d, t, t === 'cum' ? short(e.title) : e.title);
   }
-  fechas().forEach(f => add(new Date(y, f.m - 1, f.d).getTime(), f.t === 'cum' ? 'cum' : 'imp', f.t === 'cum' ? '🎂 ' + f.n : f.n));
+  fechas().forEach(f => {
+    if (f.t === 'camp') { // campamentos: de un día a otro de un año concreto
+      if (!f.desde) return; const a0 = parseDay(f.desde), b0 = parseDay(f.hasta || f.desde);
+      for (let d = a0; d <= b0; d = addDays(d, 1)) add(d, 'camp', '⛺ ' + f.n);
+      return;
+    }
+    add(new Date(y, f.m - 1, f.d).getTime(), f.t === 'cum' ? 'cum' : 'imp', f.t === 'cum' ? '🎂 ' + f.n : f.n);
+  });
   return M;
 }
-const MARK = { fest: 'Festivo', vac: 'Vacaciones', cum: 'Cumpleaños', imp: 'Fecha importante' };
+const MARK = { fest: 'Festivo', vac: 'Vacaciones', camp: 'Campamentos', cum: 'Cumpleaños', imp: 'Fecha importante' };
 function yearHTML() {
   const y = new Date(cursor).getFullYear(), M = yearMarks(y), today = day0(Date.now()), fM = F({ month: 'long' });
   const months = Array.from({ length: 12 }, (_, mi) => {
@@ -447,18 +454,24 @@ function yearHTML() {
 function openFechas() {
   let p = $('#calDay', root);
   if (!p) { root.insertAdjacentHTML('beforeend', '<div class="cal-day" id="calDay" hidden></div>'); p = $('#calDay', root); }
-  const row = f => `<div class="cal-frow"><select data-ft><option value="cum"${f.t === 'cum' ? ' selected' : ''}>🎂</option><option value="imp"${f.t !== 'cum' ? ' selected' : ''}>★</option></select><input data-fn placeholder="Nombre" value="${esc(f.n || '')}"><input data-fd type="date" value="${f.m ? `2000-${pad(f.m)}-${pad(f.d)}` : ''}"><button class="ico" data-fdel aria-label="Quitar">×</button></div>`;
+  const row = f => `<div class="cal-frow${f.t === 'camp' ? ' camp' : ''}"><select data-ft><option value="cum"${f.t === 'cum' ? ' selected' : ''}>🎂</option><option value="imp"${f.t === 'imp' ? ' selected' : ''}>★</option><option value="camp"${f.t === 'camp' ? ' selected' : ''}>⛺</option></select><input data-fn placeholder="Nombre" value="${esc(f.n || '')}"><input data-fd type="date" title="Fecha (o desde)" value="${f.t === 'camp' ? f.desde || '' : f.m ? `2000-${pad(f.m)}-${pad(f.d)}` : ''}"><input data-fh type="date" title="Hasta" value="${f.hasta || ''}"><button class="ico" data-fdel aria-label="Quitar">×</button></div>`;
   p.innerHTML = `<div class="cal-dbg" data-dx></div><div class="cal-dbox" role="dialog" aria-label="Fechas importantes">
    <div class="cal-dhd"><b>Fechas importantes</b><button class="ico" data-dx aria-label="Cerrar">×</button></div>
-   <p class="cal-fhint">Se repiten cada año. El año de la fecha da igual.</p>
+   <p class="cal-fhint">🎂 y ★ se repiten cada año (el año da igual). ⛺ campamento: desde – hasta, de ese año.</p>
    <div class="cal-dls cal-fls">${fechas().map(row).join('')}</div>
    <div class="cal-dft"><button class="cal-b" data-fadd>+ Añadir</button><button class="cal-pri" data-fsave>Guardar</button></div></div>`;
   p.hidden = false;
+  p.onchange = e => { const sel = e.target.closest('[data-ft]'); if (sel) sel.closest('.cal-frow').classList.toggle('camp', sel.value === 'camp'); };
   p.onclick = e => {
     if (e.target.closest('[data-fadd]')) { $('.cal-fls', p).insertAdjacentHTML('beforeend', row({ t: 'cum' })); $('.cal-fls', p).lastElementChild.querySelector('[data-fn]').focus(); return; }
     if (e.target.closest('[data-fdel]')) { e.target.closest('.cal-frow').remove(); return; }
     if (e.target.closest('[data-fsave]')) {
-      const lista = [...p.querySelectorAll('.cal-frow')].map(r => { const v = r.querySelector('[data-fd]').value, n = r.querySelector('[data-fn]').value.trim(); if (!v || !n) return null; const [, m, d] = v.split('-').map(Number); return { n, m, d, t: r.querySelector('[data-ft]').value }; }).filter(Boolean).sort((x, z) => x.m - z.m || x.d - z.d);
+      const lista = [...p.querySelectorAll('.cal-frow')].map(r => {
+        const v = r.querySelector('[data-fd]').value, n = r.querySelector('[data-fn]').value.trim(), t = r.querySelector('[data-ft]').value; if (!v || !n) return null;
+        const [, m, d] = v.split('-').map(Number);
+        if (t === 'camp') { const h = r.querySelector('[data-fh]').value || v; return { n, t, desde: v < h ? v : h, hasta: v < h ? h : v, m, d }; }
+        return { n, m, d, t };
+      }).filter(Boolean).sort((x, z) => x.m - z.m || x.d - z.d);
       uiPrefs.set('cal-fechas', { lista }); closeDay(); render(); flash('Fechas guardadas');
     }
   };

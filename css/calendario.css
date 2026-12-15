@@ -266,3 +266,13 @@
 @media (min-width:1600px) and (min-height:560px){.cal-year{grid-template-columns:minmax(0,1fr) 330px}}
 /* lo que ya ha pasado del año, apagado: solo se ve lo que queda */
 .cal-yd.past{opacity:.25}.cal-ym.past b,.cal-ym.past .cal-yg i{opacity:.35}.cal-yi.past{opacity:.35}
+/* campamentos en la vista anual */
+.cal-year,.cal-day{--camp:#0090ff}
+.y-camp{--k:var(--camp)}
+.cal-yd.y-camp{background:color-mix(in srgb,var(--camp) 24%,var(--bg));border-radius:4px;font-weight:600}
+.cal-yd.y-camp.y-vac{background:linear-gradient(135deg,color-mix(in srgb,var(--camp) 30%,var(--bg)) 50%,color-mix(in srgb,var(--vac) 30%,var(--bg)) 50%)}
+.cal-frow{grid-template-columns:52px 1fr 138px 32px}
+.cal-frow [data-fh]{display:none}
+.cal-frow.camp{grid-template-columns:52px 1fr 124px 124px 32px}
+.cal-frow.camp [data-fh]{display:block}
+@media (max-width:600px){.cal-frow.camp{grid-template-columns:46px 1fr 1fr 28px}.cal-frow.camp [data-ft]{grid-area:1/1}.cal-frow.camp [data-fn]{grid-area:1/2/2/4}.cal-frow.camp [data-fdel]{grid-area:1/4}.cal-frow.camp [data-fd]{grid-area:2/2}.cal-frow.camp [data-fh]{grid-area:2/3}}
