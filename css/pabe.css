@@ -710,6 +710,7 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .vi-ayuda{font-size:14px;color:var(--mut);margin:14px 0 4px;line-height:1.45}
 .vi-vacio{color:var(--mut);margin:24px 0}
 .vi-add{margin:18px 0 0;height:44px;padding:0 18px;border-radius:12px;border:1px dashed var(--mut);background:var(--bg);color:var(--ink);font-weight:600;font-size:15px}
+.fin.via-iti{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}.fin.via-iti>.fin-head{flex:none}.fin.via-iti>.vi{flex:none}
 .via-head .vi-tabs{flex:1 0 100%;width:100%}
 @media (max-width:700px){.via-head .vi-tabs{flex-basis:calc(100% + 48px);width:calc(100% + 48px);margin-right:-48px}.vi-tab{padding:0 12px}}
 .vi-card.sinhora{grid-template-columns:1fr}.vi-card.sinhora .vi-hora{display:none}

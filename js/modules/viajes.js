@@ -223,7 +223,7 @@ function iti() {
     if (hechos.length) h += `<section class="vi-dia"><h2>Hecho</h2>${hechos.map(i => card(i, { check: true })).join('')}</section>`;
   } else if (modo === 'np') {
     const np = its.filter(i => i.nordpass), falta = np.filter(i => !i.ennp), ok = np.filter(i => i.ennp);
-    h += `<p class="vi-ayuda">Aquí solo se ve el nombre; los números y códigos están en NordPass. «Abrir NordPass» copia el nombre para que lo pegues en la búsqueda. Cuando guardes algo, pulsa «Falta guardar» para marcarlo como guardado.</p>`;
+    h += `<p class="vi-ayuda">Solo lo delicado (pasaportes, ESTA, datos de USCIS, título de familia numerosa, seguro). Billetes y reservas no hace falta: ya están aquí con su PDF. Cuando guardes algo en NordPass, pulsa «Falta guardar» y se pone en verde.</p>`;
     if (falta.length) h += `<section class="vi-dia"><h2>Falta guardar en NordPass (${falta.length})</h2>${falta.map(i => card(i)).join('')}</section>`;
     if (ok.length) h += `<section class="vi-dia"><h2>Ya en NordPass (${ok.length})</h2>${ok.map(i => card(i)).join('')}</section>`;
     if (!np.length) h += `<p class="vi-vacio">Nada de este viaje va a NordPass.</p>`;
@@ -252,6 +252,7 @@ function render() {
   $('#viaLista', root).hidden = !!cur; $('#viaPlan', root).hidden = !cur;
   $('#viaPlan', root).classList.toggle('via-solo-ficha', !!cur && !tabla); // la ficha de edición sigue funcionando sobre el itinerario
   $('#viaIti', root).hidden = !cur || tabla;
+  $('.fin.via', root).classList.toggle('via-iti', !!cur && !tabla); // en la vista sencilla se desplaza toda la página (cabecera incluida)
   (cur ? tI : tV)?.render();
   if (cur && !tabla) iti();
 }
