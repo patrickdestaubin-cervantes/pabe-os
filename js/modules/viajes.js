@@ -244,7 +244,7 @@ function iti() {
   if (modo === 'iti') {
     const conFecha = its.filter(i => i.fecha && first(i, 'estado') !== 'idea').sort(ordenHora);
     const set = new Set(conFecha.map(i => i.fecha.slice(0, 10)));
-    if (v.ida && v.vuelta) for (let d = day(v.ida); d <= day(v.vuelta); d = new Date(d.getTime() + 864e5)) set.add(d.toLocaleDateString('sv-SE'));
+    if (v.ida && v.vuelta) for (let d = day(v.ida), fin = day(v.vuelta), n = 0; d <= fin && n < 120; d.setDate(d.getDate() + 1), n++) set.add(d.toLocaleDateString('sv-SE')); // por día de calendario (sin saltos por cambio de hora)
     const dias = [...set].sort();
     const hoy = new Date().toLocaleDateString('sv-SE');
     if (its.length) h += resumen(v, its, conFecha, dias);
