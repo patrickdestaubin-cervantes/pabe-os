@@ -143,7 +143,8 @@ export function createTable(el, cfg) {
       case 'date': return v ? fmtD.format(toDate(v)) : '';
       case 'tags': return (v || []).map(id => tagChip(tagStore.get(p.sistema, id))).join('');
       case 'check': return `<input type="checkbox" class="tb-chk" ${v ? 'checked' : ''} ${p.readonly ? 'disabled' : ''} aria-label="${esc(p.nombre)}">`;
-      case 'url': return v ? `<a href="${esc(/^https?:/.test(v) ? v : 'https://' + v)}" target="_blank" rel="noopener" class="tb-url">${esc(String(v).replace(/^https?:\/\//, ''))}</a>` : '';
+      // p.label: texto en lugar de la dirección; p.copy: al pulsar copia ese texto (p. ej. qué buscar en NordPass)
+      case 'url': return v ? `<a href="${esc(/^(https?|intent):/.test(v) ? v : 'https://' + v)}" ${/^intent:/.test(v) ? '' : 'target="_blank" '}rel="noopener" class="tb-url${p.label ? ' tb-urlb' : ''}"${p.copy ? ` data-copy="${esc(p.copy(r))}"` : ''}>${esc(p.label ? (typeof p.label === 'function' ? p.label(r) : p.label) : String(v).replace(/^https?:\/\//, ''))}</a>` : '';
       case 'files': return (v || []).map((f, i) => `<button class="tb-file" data-file="${i}" title="${esc(f.n)}">${esc(f.n)}</button>`).join('');
       case 'content': return `<span class="tb-ct">${esc(v || '')}</span>`;
       default: return esc(v);
@@ -458,6 +459,7 @@ export function createTable(el, cfg) {
   el.addEventListener('click', e => {
     const t = e.target, b = t.closest('button');
     if (t.closest('.tb-sel')) return;
+    const cp = t.closest('a[data-copy]'); if (cp) { navigator.clipboard?.writeText(cp.dataset.copy).catch(() => {}); return; }
     if (t.closest('[data-fclose]')) { formId = null; render(); return; }
     if (b?.dataset.view) { P.view = b.dataset.view; saveP(); render(); return; }
     if (b && 'search' in b.dataset) { searchOpen = true; render(); return; }

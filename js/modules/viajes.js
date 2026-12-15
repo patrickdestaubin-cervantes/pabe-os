@@ -64,6 +64,11 @@ const BASICA = [
   ['Datos móviles en destino (eSIM / roaming)', 'pendiente', 'porhacer', false],
 ];
 
+// NordPass: en Android (también la tablet en modo ordenador) abre la app; si no está, la web
+const NP_WEB = 'https://app.nordpass.com/';
+const esAndroid = () => /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
+const npUrl = () => esAndroid() ? 'intent://#Intent;package=com.nordpass.android.app.password.manager;S.browser_fallback_url=' + encodeURIComponent(NP_WEB) + ';end' : NP_WEB;
+
 /* ---------- interfaz ---------- */
 let root, cur = null, tV, tI, flashT;
 function flash(t) { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(flashT); flashT = setTimeout(() => el.classList.remove('on'), 2600); }
@@ -114,7 +119,7 @@ function buildItems(el) {
   const tipoEs = (...t) => r => t.includes(first(r, 'tipo'));
   return createTable(el, {
     key: 'via-items', newLabel: 'Nuevo', newRow: 'Añadir vuelo, hotel, coche, documento, cosa que hacer…', empty: 'Este viaje está vacío. Añade lo primero abajo o pulsa «Lista básica».',
-    defaultSort: { id: 'fecha', dir: 1 }, defaultHidden: ['hasta', 'quien', 'creado'], cardProps: ['fecha', 'tipo', 'estado', 'lugar', 'nordpass'],
+    defaultSort: { id: 'fecha', dir: 1 }, defaultHidden: ['hasta', 'quien', 'creado'], cardProps: ['fecha', 'tipo', 'estado', 'lugar', 'npopen'],
     views: [
       { id: 'all', nombre: 'Todo' },
       { id: 'res', nombre: 'Reservas', filter: tipoEs(...RESERVAS) },
@@ -136,6 +141,8 @@ function buildItems(el) {
       tagProp('quien', 'Quién', 'quien'),
       field('nordpass', 'Va en NordPass', 'check'),
       field('ennp', 'Ya en NordPass', 'check'),
+      // botón que abre NordPass (app en Android, web en el ordenador) y copia el nombre para buscarlo; los datos siguen solo en NordPass
+      { id: 'npopen', nombre: 'Abrir en NordPass', tipo: 'url', basica: true, readonly: true, label: '🔑 Abrir NordPass', copy: r => r.nombre || '', get: r => r.nordpass ? npUrl() : '' },
       field('enlace', 'Enlace', 'url'),
       { id: 'archivos', nombre: 'Archivos', tipo: 'files', basica: true, get: r => r.archivos || [], set: (r, v) => { r.archivos = v; } },
       field('nota', 'Nota', 'text'),
