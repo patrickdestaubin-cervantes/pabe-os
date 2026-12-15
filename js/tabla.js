@@ -144,7 +144,7 @@ export function createTable(el, cfg) {
       case 'tags': return (v || []).map(id => tagChip(tagStore.get(p.sistema, id))).join('');
       case 'check': return `<input type="checkbox" class="tb-chk" ${v ? 'checked' : ''} ${p.readonly ? 'disabled' : ''} aria-label="${esc(p.nombre)}">`;
       // p.label: texto en lugar de la dirección; p.copy: al pulsar copia ese texto (p. ej. qué buscar en NordPass)
-      case 'url': return v ? `<a href="${esc(/^(https?|intent):/.test(v) ? v : 'https://' + v)}" ${/^intent:/.test(v) ? '' : 'target="_blank" '}rel="noopener" class="tb-url${p.label ? ' tb-urlb' : ''}"${p.copy ? ` data-copy="${esc(p.copy(r))}"` : ''}>${esc(p.label ? (typeof p.label === 'function' ? p.label(r) : p.label) : String(v).replace(/^https?:\/\//, ''))}</a>` : '';
+      case 'url': return v ? `<a href="${esc(/^(https?|intent|market):/.test(v) ? v : 'https://' + v)}" ${/^(intent|market):/.test(v) ? '' : 'target="_blank" '}rel="noopener" class="tb-url${p.label ? ' tb-urlb' : ''}"${p.copy ? ` data-copy="${esc(p.copy(r))}"` : ''}>${esc(p.label ? (typeof p.label === 'function' ? p.label(r) : p.label) : String(v).replace(/^https?:\/\//, ''))}</a>` : '';
       case 'files': return (v || []).map((f, i) => `<button class="tb-file" data-file="${i}" title="${esc(f.n)}">${esc(f.n)}</button>`).join('');
       case 'content': return `<span class="tb-ct">${esc(v || '')}</span>`;
       default: return esc(v);

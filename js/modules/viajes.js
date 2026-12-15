@@ -67,7 +67,8 @@ const BASICA = [
 // NordPass: en Android (también la tablet en modo ordenador) abre la app; si no está, la web
 const NP_WEB = 'https://app.nordpass.com/';
 const esAndroid = () => /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
-const npUrl = () => esAndroid() ? 'intent://#Intent;package=com.nordpass.android.app.password.manager;S.browser_fallback_url=' + encodeURIComponent(NP_WEB) + ';end' : NP_WEB;
+// En Android, Google Play abre la app instalada con «market://launch» (igual que el botón Odyssée de Notas)
+const npUrl = () => esAndroid() ? 'market://launch?id=com.nordpass.android.app.password.manager' : NP_WEB;
 
 /* ---------- interfaz ---------- */
 let root, cur = null, tV, tI, flashT;
@@ -187,7 +188,7 @@ const mapa = l => 'https://www.google.com/maps/search/?api=1&query=' + encodeURI
 const ordenHora = (a, b) => ((a.fecha || '') + (a.hora || '99')).localeCompare((b.fecha || '') + (b.hora || '99'));
 function npChip(i) {
   if (!i.nordpass) return '';
-  return `<button class="vi-np ${i.ennp ? 'ok' : 'falta'}" data-vnp="${esc(i.id)}">${i.ennp ? '✓ En NordPass' : '🔑 Falta guardar en NordPass'}</button><a class="vi-btn" href="${esc(npUrl())}" ${/^intent:/.test(npUrl()) ? '' : 'target="_blank" '}rel="noopener" data-copy="${esc(i.nombre || '')}">Abrir NordPass</a>`;
+  return `<button class="vi-np ${i.ennp ? 'ok' : 'falta'}" data-vnp="${esc(i.id)}">${i.ennp ? '✓ En NordPass' : '🔑 Falta guardar en NordPass'}</button><a class="vi-btn" href="${esc(npUrl())}" ${/^market:/.test(npUrl()) ? '' : 'target="_blank" '}rel="noopener" data-copy="${esc(i.nombre || '')}">Abrir NordPass</a>`;
 }
 function card(i, opts = {}) {
   const t = first(i, 'tipo'), st = first(i, 'estado'), files = i.archivos || [];
