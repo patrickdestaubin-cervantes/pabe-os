@@ -679,3 +679,38 @@ html,body{touch-action:pan-x pan-y}
 .plan-sem{padding:12px}.plan-h{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}.plan-h h2{margin:2px 0 0;font-size:20px}
 .plan-act{display:flex;gap:8px;flex-wrap:wrap}.plan-prev{display:block;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);overflow:hidden}.plan-prev svg{display:block;width:100%;height:auto;max-height:none}
 a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-right:6px}
+.tb-urlb{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);text-decoration:none;white-space:nowrap;font-weight:600}
+/* Viajes · vista sencilla del viaje (itinerario por días) */
+.via-solo-ficha>:not(.tb-sheet):not(.tb-sheet-bg){display:none!important}
+.vi-cuenta{color:#F76B15;font-weight:600}
+.vi-tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
+.vi-tab{flex:none;height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px;font-weight:600}
+.vi-tab[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.vi-tab em{font-style:normal;display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;margin-left:4px;border-radius:999px;background:#F76B15;color:#fff;font-size:12px}
+.vi{max-width:720px;padding:4px 16px 120px}
+.vi-dia h2{font-size:15px;font-weight:700;margin:22px 0 8px;color:var(--ink)}
+.vi-dia.hoy h2{color:#F76B15}.vi-dia h2 em{font-style:normal;font-size:12px;background:#F76B15;color:#fff;border-radius:999px;padding:2px 8px;margin-left:6px;text-transform:none}
+.vi-card{display:grid;grid-template-columns:52px 1fr;gap:10px;padding:14px;margin:0 0 10px;border:1px solid var(--line);border-radius:16px;background:var(--bg);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.vi-card:hover{border-color:var(--mut)}
+.vi-card.cita{border-color:#E5484D;box-shadow:0 0 0 1px #E5484D inset}
+.vi-card.hecho{opacity:.55}.vi-card.hecho .vi-t span:last-child{text-decoration:line-through}
+.vi-hora{font-size:16px;font-weight:700;color:var(--ink);padding-top:1px;font-variant-numeric:tabular-nums}
+.vi-body{min-width:0}
+.vi-t{display:flex;gap:8px;align-items:flex-start;font-size:16.5px;font-weight:650;line-height:1.3;word-break:break-word}
+.vi-ic{flex:none}
+.vi-l{display:block;margin-top:5px;font-size:14px;color:var(--mut);text-decoration:none;word-break:break-word}.vi-l:hover{color:var(--ink)}
+.vi-n{margin:6px 0 0;font-size:14px;line-height:1.4;color:var(--ink);opacity:.85;white-space:pre-wrap;word-break:break-word}
+.vi-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.vi-acts:empty{display:none}
+.vi-btn,.vi-np{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-size:13.5px;font-weight:600;text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vi-pdf{background:light-dark(#eef4ff,#1a2233);border-color:light-dark(#cddcff,#2a3a5a)}
+.vi-np.falta{background:light-dark(#fff3e8,#33230f);border-color:light-dark(#ffd2ad,#5a3a14);color:light-dark(#b2470d,#ffb27a)}
+.vi-np.ok{background:light-dark(#e9f7ef,#12261b);border-color:light-dark(#bfe6cf,#244a33);color:light-dark(#1e7a45,#7fd6a3)}
+.vi-hecho{background:var(--bg)}
+.vi-estado{align-self:center;font-size:12.5px;color:#F76B15;font-weight:600}
+.vi-ayuda{font-size:14px;color:var(--mut);margin:14px 0 4px;line-height:1.45}
+.vi-vacio{color:var(--mut);margin:24px 0}
+.vi-add{margin:18px 0 0;height:44px;padding:0 18px;border-radius:12px;border:1px dashed var(--mut);background:var(--bg);color:var(--ink);font-weight:600;font-size:15px}
+.via-head .vi-tabs{flex:1 0 100%;width:100%}
+@media (max-width:700px){.via-head .vi-tabs{flex-basis:calc(100% + 48px);width:calc(100% + 48px);margin-right:-48px}.vi-tab{padding:0 12px}}
+.vi-card.sinhora{grid-template-columns:1fr}.vi-card.sinhora .vi-hora{display:none}
+.vi-dia h2::first-letter{text-transform:uppercase}
