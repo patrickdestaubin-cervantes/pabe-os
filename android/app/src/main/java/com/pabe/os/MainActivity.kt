@@ -61,8 +61,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Almacen.init(this)
         montarWeb()
-        if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else { web.loadUrl(BASE + "#notas"); recibir(intent) } // al girar la pantalla no se vuelve a compartir lo mismo
+        // Si Android cerró la pantalla en segundo plano y la vuelve a crear, «restoreState» de la web suele dejarla EN BLANCO.
+        // Por eso siempre se carga PABE de nuevo, en el sitio donde estaba.
+        val antes = savedInstanceState?.getString("url")?.takeIf { it.startsWith(BASE) }
+        web.loadUrl(antes ?: (BASE + "#notas"))
+        if (savedInstanceState == null) recibir(intent) // al girar la pantalla no se vuelve a compartir lo mismo
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -171,7 +174,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        runCatching { web.saveState(outState) }
+        runCatching { web.url?.let { outState.putString("url", it) } }
     }
 
     /** PABE ya abierta y le compartes algo (o vuelve la sesión de Chrome): llega aquí. */
@@ -182,7 +185,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // la web se entera de que PABE pasa a segundo plano y vuelve (así sincroniza y busca versión nueva al volver)
-    override fun onResume() { super.onResume(); if (::web.isInitialized) runCatching { web.onResume() }; fallos = 0; vigia.removeCallbacks(latido); vigia.postDelayed(latido, 4000) }
+    override fun onResume() { super.onResume(); if (::web.isInitialized) runCatching { web.onResume() }; fallos = 0; sinCargar = 0; vigia.removeCallbacks(latido); vigia.postDelayed(latido, 4000) }
     override fun onPause() { vigia.removeCallbacks(latido); if (::web.isInitialized) runCatching { web.onPause() }; super.onPause() }
 
     /**
@@ -192,10 +195,16 @@ class MainActivity : ComponentActivity() {
     private val vigia = Handler(Looper.getMainLooper())
     private var esperando = false
     private var fallos = 0
+    private var sinCargar = 0
     private val latido: Runnable = object : Runnable {
         override fun run() {
             vigia.postDelayed(this, 8000)
-            if (!::web.isInitialized || !listo) return
+            if (!::web.isInitialized) return
+            if (!listo) { // la página no termina de cargar (pantalla en blanco al volver)
+                if (++sinCargar >= 3) { sinCargar = 0; apuntar("la web no terminaba de cargar (~24 s): se vuelve a abrir"); rehacerWeb() }
+                return
+            }
+            sinCargar = 0
             if (esperando) {
                 if (++fallos >= 2) { fallos = 0; esperando = false; apuntar("la web no respondía (colgada ~16 s): se vuelve a abrir"); rehacerWeb() }
                 return
