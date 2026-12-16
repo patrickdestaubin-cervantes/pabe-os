@@ -827,3 +827,4 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .ckp header .vm-x{top:12px;right:12px}
 .ckp-b{overflow:auto;-webkit-overflow-scrolling:touch;padding:4px 16px calc(20px + env(safe-area-inset-bottom))}
 .ckp-nota{margin-top:14px}
+.vm .leaflet-tile-pane{filter:saturate(.75) contrast(.96) brightness(1.03)}

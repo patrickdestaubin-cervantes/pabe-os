@@ -1,4 +1,4 @@
-/* Viajes · mapa del viaje (Leaflet + teselas CARTO Voyager sobre OpenStreetMap)
+/* Viajes · mapa del viaje (Leaflet + teselas de OpenStreetMap)
    - Cada cosa del plan con «lugar» sale en el mapa. Las coordenadas se guardan en el propio elemento (r.geo)
      para no volver a buscarlas: r.geo = { q: lugar buscado, a: [lat, lng], b: [lat, lng] | null (destino de un trayecto) }.
    - Vuelos: códigos de aeropuerto entre paréntesis «Madrid (MAD) → Miami (MIA)» → arco entre los dos aeropuertos.
@@ -86,5 +86,6 @@ export function arco(a, b, n = 48) {
   for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t; pts.push([u * u * y1 + 2 * u * t * cy + t * t * y2, u * u * x1 + 2 * u * t * cx + t * t * x2]); }
   return pts;
 }
-export const TILE = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-export const ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>';
+// Teselas de OpenStreetMap (sin clave). CARTO empezó a exigir clave de API (dic 2026).
+export const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';

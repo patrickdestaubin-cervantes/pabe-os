@@ -291,19 +291,21 @@ function tarjetaMapa(r) {
     ${r.lugar ? `<p class="vm-l">📍 ${esc(r.lugar)}</p>` : ''}
     <div class="vi-acts" data-vit="${esc(r.id)}">${(r.archivos || []).map((f, k) => `<button class="vi-mini vi-pdf" data-vfile="${k}">📄 ${esc(f.n.replace(/\.pdf$/i, ''))}</button>`).join('')}${(r.check || []).length ? `<button class="vi-mini vi-ckb" data-ckopen>☑ Checklist ${ckCuenta(r)}</button>` : ''}${ir ? `<a class="vi-mini" href="${esc(ir)}" target="_blank" rel="noopener">🧭 Cómo llegar</a>` : ''}<button class="vi-mini" data-vedi>✏️ Editar</button></div>`;
 }
+// ¿hay puntos lejos entre sí? (si todo está en España y EE. UU., el núcleo es donde hay más cosas)
+function distintos(ps) { const m = ps.reduce((a, p) => [a[0] + p[0] / ps.length, a[1] + p[1] / ps.length], [0, 0]); const cerca = ps.filter(p => Math.abs(p[0] - m[0]) < 8 && Math.abs(p[1] - m[1]) < 8); if (cerca.length !== ps.length) { const lon = ps.map(p => p[1]).sort((a, b) => a - b), med = lon[Math.floor(lon.length / 2)]; for (let k = ps.length - 1; k >= 0; k--) if (Math.abs(ps[k][1] - med) > 15) ps.splice(k, 1); } return ps.length >= 1; }
 async function pintaMapa(v, its) {
   const box = $('#viaMapa', root); if (!box) return;
   const L = await (mapaListo || (mapaListo = leaflet()));
   if (!mapa_ || !box.contains(mapa_.getContainer())) {
     mapa_ = L.map($('.vm-map', box), { zoomControl: false, attributionControl: true, worldCopyJump: true, tap: true });
-    L.tileLayer(TILE, { attribution: ATTR, subdomains: 'abcd', maxZoom: 19, detectRetina: true }).addTo(mapa_);
+    L.tileLayer(TILE, { attribution: ATTR, maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(mapa_);
     capa = L.layerGroup().addTo(mapa_); encuadre = ''; 
   }
   mapa_.invalidateSize({ animate: false });
   if (!mapa_.getSize().y) { encuadre = ''; return; } // mapa oculto: se pinta al volver a verlo
   capa.clearLayers();
   turno++;
-  const todo = selDia === 'todo', pts = [], usados = new Map();
+  const todo = selDia === 'todo', pts = [], nucleo = [], usados = new Map();
   const desv = ll => { const k = ll.map(x => x.toFixed(3)).join(','), n = usados.get(k) || 0; usados.set(k, n + 1); return n; }; // varias cosas en el mismo sitio: se ponen en fila
   const lista = its.filter(i => i.lugar && (todo ? true : enDia(i, selDia)) && (todo || first(i, 'estado') !== 'idea'));
   const pin = (ll, i, label, extra = '') => {
@@ -324,13 +326,15 @@ async function pintaMapa(v, its) {
       const fin = L.marker(g.b, { icon: L.divIcon({ className: `vm-pin fin t-${t}`, html: `<b>${vuelo ? '🛬' : '🏁'}</b>${cods[1] ? `<i>${cods[1]}</i>` : ''}`, iconSize: [30, 30], iconAnchor: [15 - dx2, 15] }) });
       fin.on('click', () => selecciona(i.id, false)); capa.addLayer(fin); pts.push(g.b);
       if (vuelo) pts.push(...linea.filter((_, k) => k % 12 === 0));
-    } else pin(g.a, i, hhmm(i));
+    } else { pin(g.a, i, hhmm(i)); if (first(i, 'estado') !== 'idea') nucleo.push(g.a); }
   }
-  const clave = selDia + '|' + pts.map(p => p.join(',')).join(';');
+  // «Todo»: se encuadra el destino (hoteles, citas…); los vuelos y trayectos se ven al alejar o al tocar su día
+  const enc = todo && nucleo.length >= 2 && distintos(nucleo) ? nucleo : pts;
+  const clave = selDia + '|' + enc.map(p => p.join(',')).join(';');
   if (clave !== encuadre) {
     encuadre = clave;
-    if (pts.length === 1) mapa_.setView(pts[0], 14, { animate: false });
-    else if (pts.length) mapa_.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [72, 100], paddingBottomRight: [72, 48], maxZoom: 15, animate: false });
+    if (enc.length === 1) mapa_.setView(enc[0], 14, { animate: false });
+    else if (enc.length) mapa_.fitBounds(L.latLngBounds(enc), { paddingTopLeft: [72, 100], paddingBottomRight: [72, 48], maxZoom: 15, animate: false });
     else if (buscando.size) encuadre = ''; // aún se están buscando sitios: se encuadra cuando lleguen
     else if (v.destino) { const yo = ++turno; geo({ lugar: v.destino }).then(g0 => { if (yo === turno && g0?.a) mapa_.setView(g0.a, 9, { animate: false }); }); }
     else mapa_.setView([30, -30], 2, { animate: false });
