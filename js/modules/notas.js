@@ -145,10 +145,10 @@ async function readHand(list, sys = HW_SYS) {
   const parts = bands(list).slice(0, 12), content = [];
   for (const part of parts) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: await blobB64(await renderPng(part, 1500)) } });
   content.push({ type: 'text', text: 'Transcribe el texto manuscrito.' });
-  const t = await agente.once({ system: sys, content, max_tokens: 3000 });
+  const t = await agente.once({ system: sys, content, max_tokens: 3000, tipo: 'Leer letra a mano' });
   return t.replace(/^["“]|["”]$/g, '').trim();
 }
-function hwError(e) { const m = String(e?.message || e); return m === 'sin-clave' ? 'Para leer tu letra, pon tu clave de Claude en el asistente (✦ → ⚙)' : m === 'api-401' ? 'La clave de Claude no es válida (✦ → ⚙)' : m === 'api-429' ? 'Claude está ocupado o sin saldo; prueba en un momento' : 'No he podido leer la letra (¿sin conexión?)'; }
+function hwError(e) { const m = String(e?.message || e); return m === 'sin-clave' ? 'Para leer tu letra, pon tu clave de Claude en el asistente (✦ → ⚙)' : m === 'api-401' ? 'La clave de Claude no es válida (✦ → ⚙)' : m === 'api-429' ? 'Claude está ocupado o sin saldo; prueba en un momento' : e?.code === 'limite' ? m : 'No he podido leer la letra (¿sin conexión?)'; }
 // Lazo → copiar como texto, sin pulsar nada más
 function copyHandText(list, quiet) {
   const ink = list.filter(i => i.t === 's'); if (!ink.length) return;
@@ -2344,7 +2344,7 @@ Reglas de etiquetas: vocabulaire si se trabajó vocabulario; grammaire si hubo g
 Incluye todo el vocabulario nuevo de la clase (normalmente 10–40 entradas).`;
 async function classSummary(job) {
   const tx = job.transcript.text.length > 150000 ? job.transcript.text.slice(0, 150000) : job.transcript.text;
-  const out = await agente.once({ system: AI_SYS, max_tokens: 12000, content: `Clase: ${job.title}${job.ev ? ' (' + job.ev.summary + ')' : ''}. Duración: ${CL.clock(job.dur || 0)}.\n\nTRANSCRIPCIÓN:\n${tx}` });
+  const out = await agente.once({ system: AI_SYS, max_tokens: 12000, tipo: 'Resumen de clases', content: `Clase: ${job.title}${job.ev ? ' (' + job.ev.summary + ')' : ''}. Duración: ${CL.clock(job.dur || 0)}.\n\nTRANSCRIPCIÓN:\n${tx}` });
   const m = out.match(/\{[\s\S]*\}/); if (!m) throw new Error('respuesta sin JSON');
   const j = JSON.parse(m[0]);
   const arr = x => Array.isArray(x) ? x : x ? [x] : [];
@@ -2464,7 +2464,7 @@ const GR_SYS = `Eres el asistente de Patrick (arquitecto y empresario en San Seb
  "participantes": ["nombres que aparecen"]}
 Reglas: «llamada telefónica» si es una conversación por teléfono; «charla» si es una ponencia, webinar o conferencia; «reunión de trabajo» para reuniones (presenciales u online); «clase de francés» si es una clase de francés. Si se indica el tipo, respétalo. No inventes nada que no esté en la grabación.`;
 async function grSummary(text, nombre, extra = '') {
-  const out = await agente.once({ system: GR_SYS, max_tokens: 8000, content: `${extra ? extra + '\n' : ''}Archivo: ${nombre}\n\n${text.length > 150000 ? text.slice(0, 150000) : text}` });
+  const out = await agente.once({ system: GR_SYS, max_tokens: 8000, tipo: 'Resumen de grabaciones y llamadas', content: `${extra ? extra + '\n' : ''}Archivo: ${nombre}\n\n${text.length > 150000 ? text.slice(0, 150000) : text}` });
   const m = out.match(/\{[\s\S]*\}/); if (!m) throw new Error('respuesta sin JSON');
   const j = JSON.parse(m[0]), arr = x => Array.isArray(x) ? x : x ? [x] : [];
   return { tipo: String(j.tipo || 'otro').toLowerCase(), titulo: String(j.titulo || nombre), resumen: String(j.resumen || ''), puntos: arr(j.puntos).map(String), decisiones: arr(j.decisiones).map(String), tareas: arr(j.tareas).filter(t => t && t.tarea), preguntas: arr(j.preguntas).map(String), participantes: arr(j.participantes).map(String) };
@@ -2625,7 +2625,7 @@ async function callScan() {
         let prep;
         try { prep = await CL.prepareAudio(file, t => stepPill(`${lbl}: ${t}`)); }
         catch (e) { if (e.code === 'realtime') { await callMark(f, 'formato'); continue; } throw e; }
-        const tr = await CL.transcribe(prep.chunks, key, t => stepPill(`${lbl}: ${t}`), { lang: 'es' });
+        const tr = await CL.transcribe(prep.chunks, key, t => stepPill(`${lbl}: ${t}`), { lang: 'es', tipo: 'Transcribir llamadas (Whisper)' });
         if (tr.text.replace(/\[\d+:\d+\]/g, '').trim().length < 20) { await callMark(f, 'corta'); continue; }
         stepPill(`${lbl}: preparando la nota…`);
         const ai = await grSummary(tr.text, f.name, `Tipo indicado: llamada telefónica (grabada en el móvil de Patrick con Cube ACR). Contacto según el nombre del archivo: ${quien || 'desconocido'}. Duración: ${CL.clock(prep.duration || 0)}. Es una llamada: resumen breve de 2–3 frases, como mucho 5 puntos clave, y todo en español.`);

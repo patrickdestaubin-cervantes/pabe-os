@@ -416,7 +416,7 @@ async function inkRead(k) {
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = '#111'; g.lineCap = g.lineJoin = 'round';
     for (const s of ss) { g.beginPath(); s.forEach(([x, y, p], i) => { g.lineWidth = (1.6 + 2 * p) * sc; const X = (x - x0) * sc, Y = (y - y0) * sc; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); if (s.length === 1) g.lineTo((s[0][0] - x0) * sc + .1, (s[0][1] - y0) * sc); g.stroke(); }
     const data = c.toDataURL('image/png').split(',')[1];
-    const t = (await agente.once({ system: HW_SYS, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }, { type: 'text', text: 'Transcribe el texto manuscrito.' }], max_tokens: 1500 })).replace(/^["“]|["”]$/g, '').trim();
+    const t = (await agente.once({ system: HW_SYS, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }, { type: 'text', text: 'Transcribe el texto manuscrito.' }], max_tokens: 1500, tipo: 'Leer letra a mano' })).replace(/^["“]|["”]$/g, '').trim();
     const o = col.index.get(k.id);
     if (t && o) { const prev = String(getP(o, k.path) || '').trim(); setP(o, k.path, prev ? prev + (k.long ? '\n' : ' ') + t : t); if (o.tipo === '411' && !o.actualizado) o.actualizado = dkey(); if (o.tipo === 'someday' && !o.fecha) o.fecha = dkey(); save(o); render(); }
     else if (!t) flash('No he encontrado texto escrito');

@@ -3,6 +3,7 @@
 import { gcal } from './gcal.js';
 import { supa } from './supa.js';
 import { CONFIG } from './config.js';
+import { registrar, bloqueo } from './uso.js';
 
 export const WHISPER_MAX = 24.5e6;          // OpenAI acepta hasta 25 MB por petición
 const RATE = 16000;                          // Whisper trabaja a 16 kHz mono
@@ -142,11 +143,14 @@ const PROMPT_ES = 'Conversación en español. Hola, ¿qué tal? Bien, gracias. T
 // opts.lang: 'fr' (clase de francés, mezcla francés y español) · 'es' (fuerza español) · 'es-auto' (pista en español, idioma detectado)
 export async function transcribe(chunks, key, onStep, opts = {}) {
   const P = opts.lang && opts.lang !== 'fr' ? PROMPT_ES : PROMPT, force = opts.lang === 'es' ? 'es' : '';
+  const lim = await bloqueo('openai'); if (lim) throw Object.assign(new Error('limite'), { code: 'limite', msg: lim });
+  const tipo = opts.tipo || (opts.lang === 'fr' ? 'Transcribir clases (Whisper)' : 'Transcribir grabaciones (Whisper)');
   const segs = []; let tail = P, lang = '';
   for (let i = 0; i < chunks.length; i++) {
     const c = chunks[i];
     onStep?.(chunks.length > 1 ? `Transcribiendo (${i + 1} de ${chunks.length})…` : 'Transcribiendo…');
     const j = await whisper(c.blob, c.name, key, tail, true, force);
+    registrar('openai', tipo, { seg: +j.duration || (j.segments?.length ? j.segments[j.segments.length - 1].end : 0) || 0 });
     lang = lang || j.language || '';
     for (const s of j.segments || [{ start: 0, text: j.text || '' }]) { const t = String(s.text || '').trim(); if (t) segs.push({ t: c.offset + (s.start || 0), s: t }); }
     tail = (P.slice(0, 120) + ' ' + segs.slice(-6).map(s => s.s).join(' ')).slice(-800);
@@ -168,6 +172,7 @@ async function whisper(blob, name, key, prompt, retry = true, language = '') {
 }
 export const clock = t => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60, p = x => String(x).padStart(2, '0'); return (h ? h + ':' : '') + p(m) + ':' + p(s); };
 export function whisperError(e) {
+  if (e.code === 'limite') return e.msg;
   if (e.code === 401 && /sesi[oó]n/i.test(e.msg || '')) return 'Tu sesión de PABE ha caducado: recarga PABE (⟳) y reintenta.';
   if (e.code === 401) return 'OpenAI dice que la clave no es válida' + (e.msg ? ' («' + e.msg.slice(0, 90) + '»)' : '') + '. Revísala en ⚙ del asistente.';
   if (e.code === 429) return 'OpenAI: sin saldo o demasiadas peticiones. Revisa el saldo en platform.openai.com y reintenta.';
