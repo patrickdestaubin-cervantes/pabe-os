@@ -751,3 +751,12 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .vi-ayuda{font-size:14px;color:var(--mut);margin:16px 0 4px;line-height:1.45;padding:12px 14px;border-radius:14px;background:var(--soft)}
 .vi-vacio{color:var(--mut);margin:24px 0}
 .vi-add{display:block;width:100%;margin:22px 0 0;height:48px;border-radius:14px;border:1.5px dashed var(--line);background:var(--bg);color:var(--ink);font-weight:600;font-size:15px}
+/* Visor de PDF/imágenes dentro de PABE */
+.vz{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:#1b1b1d;color:#fff}
+.vz-h{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:#111}
+.vz-h b{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vz-h button{height:40px;min-width:40px;border:0;border-radius:10px;background:#2a2a2d;color:#fff;font-size:18px;font-weight:700}
+.vz-z{display:flex;gap:6px}
+.vz-b{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 0 calc(24px + env(safe-area-inset-bottom));--vz:1}
+.vz-p{display:block;width:calc(100% * var(--vz) - 16px);max-width:calc(900px * var(--vz));height:auto;margin:0 auto 12px;background:#fff;border-radius:4px;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.vz-msg{text-align:center;color:#bbb;margin:40px 20px}

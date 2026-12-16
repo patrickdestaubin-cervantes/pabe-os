@@ -3,6 +3,7 @@
 import { collection, tags, files, on } from '../store.js';
 import { createTable } from '../tabla.js';
 import { plainClick } from '../ui.js';
+import { verArchivo, esPdf, esImg } from '../visor.js';
 
 const col = collection('viajes');
 const $ = (s, r = document) => r.querySelector(s);
@@ -76,7 +77,8 @@ function flash(t) { const el = document.getElementById('toast'); el.textContent 
 const save = r => col.put(r);
 // el archivo va a la columna de archivos donde se soltó (la básica «Archivos» o una propia)
 function addFiles(r, p, list) { [...list].forEach(async f => { const ref = await files.add('viajes', f); const cur = (p?.get ? p.get(r) : r.archivos) || []; if (p?.set) p.set(r, [...cur, ref]); else r.archivos = [...cur, ref]; save(r); }); flash('Archivo guardado en Drive · 06 PABE OS/Viajes'); }
-async function openFile(r, ref) { const w = window.open('', '_blank'); const u = await files.url(ref.id).catch(() => null); if (u && w) w.location = u; else { w?.close(); flash('No se pudo abrir'); } }
+async function openFile(r, ref) { if (ref && (esPdf(ref) || esImg(ref))) return verArchivo(ref, files); // PDF y fotos se ven dentro de PABE
+  const w = window.open('', '_blank'); const u = await files.url(ref.id).catch(() => null); if (u && w) w.location = u; else { w?.close(); flash('No se pudo abrir'); } }
 const tagProp = (id, nombre, key, extra = {}) => ({ id, nombre, tipo: 'tags', basica: true, sistema: SYS[key][0], get: r => r[id] || [], set: (r, v) => { r[id] = v; }, ...extra });
 const field = (id, nombre, tipo, extra = {}) => ({ id, nombre, tipo, basica: true, get: r => r[id], set: (r, v) => { r[id] = v; }, ...extra });
 
