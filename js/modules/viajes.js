@@ -209,6 +209,7 @@ function card(i, opts = {}) {
   const t = first(i, 'tipo') || 'otro', st = first(i, 'estado'), files = i.archivos || [];
   const pend = esPend(i), np = modo === 'np';
   const acts = [
+    (i.check || []).length ? `<button class="vi-mini vi-ckb" data-ckopen>☑ Checklist ${ckCuenta(i)}</button>` : '',
     ...files.map((f, k) => `<button class="vi-mini vi-pdf" data-vfile="${k}">📄 ${esc(f.n.replace(/\.pdf$/i, ''))}</button>`),
     /^https?:\/\//.test(i.enlace || '') ? `<a class="vi-mini" href="${esc(i.enlace)}" target="_blank" rel="noopener">🔗 Enlace</a>` : '',
     i.nordpass ? npLink(i) : '',
@@ -225,6 +226,49 @@ function card(i, opts = {}) {
       ${np ? `<div class="vi-acts">${npChip(i)}</div>` : ''}
       ${acts ? `<div class="vi-acts">${acts}</div>` : ''}
     </div></article>`;
+}
+/* ---------- checklists: del viaje (arriba del plan) y de cada cosa (p. ej. la cita) ----------
+   r.check = [{ t: texto, ok: hecho, g: 'título de grupo' (opcional) }]. Se marcan y se añaden sin entrar en la tabla. */
+let ckAbierto = null, ckVerHechos = false;
+const ckCuenta = r => { const c = r.check || []; return c.length ? `${c.filter(x => x.ok).length}/${c.length}` : ''; };
+function ckLista(r, { soloPend = false } = {}) {
+  const c = r.check || []; let h = '', g = null;
+  c.forEach((x, k) => {
+    if (soloPend && x.ok) return;
+    if ((x.g || '') !== (g || '')) { g = x.g || ''; if (g) h += `<h4 class="ck-g">${esc(g)}</h4>`; }
+    h += `<label class="ck-row${x.ok ? ' ok' : ''}"><input type="checkbox" data-ck="${esc(r.id)}|${k}" ${x.ok ? 'checked' : ''}><span>${esc(x.t)}</span><button class="ck-del" data-ckdel="${esc(r.id)}|${k}" aria-label="Quitar">×</button></label>`;
+  });
+  return h;
+}
+const ckAdd = r => `<form class="ck-add" data-ckadd="${esc(r.id)}"><input name="t" placeholder="+ Añadir (escribe y pulsa Intro)" autocomplete="off" enterkeyhint="done"><button aria-label="Añadir">＋</button></form>`;
+function ckViaje(v) {
+  const c = v.check || [], pend = c.filter(x => !x.ok).length, hechos = c.length - pend;
+  return `<section class="ck-viaje"><div class="ck-h"><b>✅ Por hacer</b><span>${pend ? `${pend} pendiente${pend > 1 ? 's' : ''}` : c.length ? 'Todo hecho 🎉' : ''}</span></div>
+    ${ckLista(v, { soloPend: !ckVerHechos })}${ckAdd(v)}${hechos ? `<button class="ck-ver" data-ckver>${ckVerHechos ? 'Ocultar hechas' : `Ver hechas (${hechos})`}</button>` : ''}</section>`;
+}
+function ckPanel() {
+  const viejo = root.querySelector('.ckp'), y = viejo?.querySelector('.ckp-b')?.scrollTop || 0; viejo?.remove();
+  const r = ckAbierto && col.index.get(ckAbierto); if (!r) { ckAbierto = null; return; }
+  const el = document.createElement('div'); el.className = 'ckp';
+  const t = first(r, 'tipo') || 'otro';
+  el.innerHTML = `<div class="ckp-in"><header><button class="vm-x" data-ckclose aria-label="Cerrar">✕</button><span class="vi-dot t-${esc(t)}">${ICON[t] || '•'}</span><div><b>${esc(r.nombre || '')}</b><small>${esc([r.fecha ? corto(r.fecha) : '', hhmm(r)].filter(Boolean).join(' · '))}${ckCuenta(r) ? ' · ☑ ' + ckCuenta(r) : ''}</small></div></header>
+    <div class="ckp-b">${ckLista(r)}${ckAdd(r)}${r.nota ? `<p class="vi-n ckp-nota">${esc(r.nota)}</p>` : ''}
+    <div class="vi-acts" data-vit="${esc(r.id)}">${(r.archivos || []).map((f, k) => `<button class="vi-mini vi-pdf" data-vfile="${k}">📄 ${esc(f.n.replace(/\.pdf$/i, ''))}</button>`).join('')}${/^https?:\/\//.test(r.enlace || '') ? `<a class="vi-mini" href="${esc(r.enlace)}" target="_blank" rel="noopener">🔗 Documento original</a>` : ''}<button class="vi-mini" data-vedi>✏️ Editar</button></div></div></div>`;
+  root.appendChild(el); if (viejo) el.querySelector('.ckp-b').scrollTop = y;
+}
+function abrirCk(id) { ckAbierto = id; history.pushState({ ck: 1 }, ''); ckPanel(); }
+addEventListener('popstate', () => { if (ckAbierto) { ckAbierto = null; root?.querySelector('.ckp')?.remove(); } });
+function ckCambio(e) {
+  const cb = e.target.closest('[data-ck]'); if (!cb) return;
+  const [id, k] = cb.dataset.ck.split('|'), r = col.index.get(id); if (!r?.check?.[+k]) return;
+  r.check = r.check.map((x, j) => j === +k ? { ...x, ok: cb.checked } : x); save(r);
+}
+function ckEnviar(e) {
+  const f = e.target.closest('[data-ckadd]'); if (!f) return; e.preventDefault();
+  const t = f.t.value.trim(), r = col.index.get(f.dataset.ckadd); if (!t || !r) return;
+  const c = r.check || [], g = c.length ? c[c.length - 1].g : undefined;
+  r.check = [...c, { t, ok: false, ...(g ? { g } : {}) }]; save(r);
+  setTimeout(() => root.querySelector(`[data-ckadd="${CSS.escape(r.id)}"] input`)?.focus(), 150);
 }
 /* ---------- plan del viaje alrededor del mapa ---------- */
 let turno = 0, foco = false, selDia = null, selItem = null, mapa_ = null, capa = null, encuadre = '', mapaListo = null, buscando = new Set();
@@ -245,7 +289,7 @@ function tarjetaMapa(r) {
   return `<button class="vm-x" data-vmx aria-label="Cerrar">✕</button>
     <div class="vm-ct"><span class="vi-dot t-${esc(t)}">${ICON[t] || '•'}</span><div><b>${esc(r.nombre || '')}</b><small>${esc([r.fecha ? corto(r.fecha) : '', hhmm(r)].filter(Boolean).join(' · '))}${r.hasta && t === 'alojamiento' ? ` → ${esc(corto(r.hasta))}` : ''}</small></div></div>
     ${r.lugar ? `<p class="vm-l">📍 ${esc(r.lugar)}</p>` : ''}
-    <div class="vi-acts" data-vit="${esc(r.id)}">${(r.archivos || []).map((f, k) => `<button class="vi-mini vi-pdf" data-vfile="${k}">📄 ${esc(f.n.replace(/\.pdf$/i, ''))}</button>`).join('')}${ir ? `<a class="vi-mini" href="${esc(ir)}" target="_blank" rel="noopener">🧭 Cómo llegar</a>` : ''}<button class="vi-mini" data-vedi>✏️ Editar</button></div>`;
+    <div class="vi-acts" data-vit="${esc(r.id)}">${(r.archivos || []).map((f, k) => `<button class="vi-mini vi-pdf" data-vfile="${k}">📄 ${esc(f.n.replace(/\.pdf$/i, ''))}</button>`).join('')}${(r.check || []).length ? `<button class="vi-mini vi-ckb" data-ckopen>☑ Checklist ${ckCuenta(r)}</button>` : ''}${ir ? `<a class="vi-mini" href="${esc(ir)}" target="_blank" rel="noopener">🧭 Cómo llegar</a>` : ''}<button class="vi-mini" data-vedi>✏️ Editar</button></div>`;
 }
 async function pintaMapa(v, its) {
   const box = $('#viaMapa', root); if (!box) return;
@@ -318,7 +362,7 @@ function iti() {
     const dias = diasDe(v, its), hoy = hoyS();
     if (selDia == null || (selDia !== 'todo' && !dias.includes(selDia))) selDia = dias.includes(hoy) ? hoy : 'todo';
     const prox = proximo(its);
-    top.innerHTML = prox ? `<button class="vi-next" data-vsel="${esc(prox.id)}"><span>Lo próximo</span><b>${ICON[first(prox, 'tipo')] || '•'} ${esc(prox.nombre)}</b><i>${esc(corto(prox.fecha))}${hhmm(prox) ? ' · ' + esc(hhmm(prox)) : ''}${(prox.archivos || []).length ? ' · 📄 billete' : ''}</i></button>` : '';
+    top.innerHTML = ckViaje(v) + (prox ? `<button class="vi-next" data-vsel="${esc(prox.id)}"><span>Lo próximo</span><b>${ICON[first(prox, 'tipo')] || '•'} ${esc(prox.nombre)}</b><i>${esc(corto(prox.fecha))}${hhmm(prox) ? ' · ' + esc(hhmm(prox)) : ''}${(prox.archivos || []).length ? ' · 📄 billete' : ''}</i></button>` : '');
     $('.vm-days', mb).innerHTML = `<button data-vdia="todo" class="${selDia === 'todo' ? 'on' : ''}"><b>Todo</b></button>` + dias.map((d, k) => `<button data-vdia="${d}" class="${d === selDia ? 'on' : ''}${d === hoy ? ' hoy' : ''}"><small>${esc(fmtCorto.format(day(d)).split(' ')[0].replace('.', ''))}</small><b>${day(d).getDate()}</b></button>`).join('');
     const conFecha = its.filter(i => i.fecha && first(i, 'estado') !== 'idea').sort(ordenHora);
     const verDias = selDia === 'todo' ? dias : [selDia];
@@ -354,6 +398,10 @@ function itiClick(e) {
   const t = e.target;
   const m = t.closest('[data-vmodo]'); if (m) { modo = m.dataset.vmodo; try { localStorage.setItem('via-modo', modo); } catch {} render(); $('.fin.via', root)?.scrollTo?.(0, 0); return; }
   if (t.closest('[data-vadd]')) return newItem();
+  if (t.closest('[data-ckclose]')) return history.back();
+  if (t.closest('[data-ckver]')) { ckVerHechos = !ckVerHechos; iti(); return; }
+  const cd = t.closest('[data-ckdel]'); if (cd) { e.preventDefault(); const [id, k] = cd.dataset.ckdel.split('|'), r = col.index.get(id); if (r?.check) { r.check = r.check.filter((_, j) => j !== +k); save(r); } return; }
+  if (t.closest('.ck-row,.ck-add')) return; // marcar y escribir: lo llevan 'change' y 'submit'
   const dd = t.closest('[data-vdia]'); if (dd) { selDia = dd.dataset.vdia; selItem = null; encuadre = ''; iti(); return; }
   if (t.closest('[data-vfit]')) { encuadre = ''; selItem = null; iti(); return; }
   if (t.closest('[data-vmx]')) { selItem = null; iti(); return; }
@@ -366,7 +414,8 @@ function itiClick(e) {
   const f = t.closest('[data-vfile]'); if (f) return openFile(r, (r.archivos || [])[+f.dataset.vfile]);
   if (t.closest('[data-vnp]')) { r.ennp = !r.ennp; save(r); flash(r.ennp ? 'Marcado como guardado en NordPass' : 'Marcado como pendiente de guardar'); return; }
   if (t.closest('[data-vdone]')) { r.estado = [first(r, 'estado') === 'hecho' ? 'porhacer' : 'hecho']; save(r); return; }
-  if (t.closest('[data-vedi]')) return tI.open?.(r.id);
+  if (t.closest('[data-vedi]')) { if (ckAbierto) history.back(); return tI.open?.(r.id); }
+  if (t.closest('[data-ckopen]') || ((r.check || []).length && !t.closest('.vm-card,.ckp'))) return abrirCk(r.id); // con checklist: tocar la tarjeta lo abre
   if (modo === 'iti' && r.lugar && !t.closest('.vm-card')) return selecciona(r.id); // tocar la tarjeta: verla en el mapa
   tI.open?.(r.id);
 }
@@ -404,6 +453,7 @@ function render() {
   $('.fin.via', root).classList.toggle('via-iti', (!!cur && !tabla) || cards); // en la vista sencilla se desplaza toda la página (cabecera incluida)
   (cur ? tI : tV)?.render();
   if (cur && !tabla) iti();
+  if (ckAbierto) ckPanel();
 }
 function abrir(id) { if (cur !== id) { selDia = null; selItem = null; encuadre = ''; } cur = id; render(); if (location.hash !== '#viajes/' + id) history.replaceState(null, '', '#viajes/' + id); }
 function lista() { cur = null; render(); if (location.hash !== '#viajes') history.replaceState(null, '', '#viajes'); }
@@ -418,6 +468,8 @@ export async function mount(el) {
   await col.init(); await tags.init(); seedTags();
   tV = buildViajes($('#viaLista', el)); tI = buildItems($('#viaPlan', el));
   el.addEventListener('click', e => { if (cur) itiClick(e); });
+  el.addEventListener('change', e => { if (cur) ckCambio(e); });
+  el.addEventListener('submit', e => { if (cur) ckEnviar(e); });
   el.addEventListener('click', e => {
     if (cur) return;
     const lm = e.target.closest('[data-vlmodo]'); if (lm) { lmodo = lm.dataset.vlmodo; try { localStorage.setItem('via-lmodo', lmodo); } catch {} render(); return; }
