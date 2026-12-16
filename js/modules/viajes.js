@@ -185,7 +185,7 @@ function header() {
   h.innerHTML = `<div class="vi-hero"><a class="via-back" href="#viajes">← Viajes</a>
       <div class="vi-hero-top"><h1>${esc(v.nombre || 'Viaje')}</h1>${cuenta(v) ? `<span class="vi-cuenta">${esc(cuenta(v))}</span>` : ''}</div>
       <p class="vi-hero-sub">${[v.destino, fechas(v)].filter(Boolean).map(esc).join(' · ')}</p>
-      <div class="vi-hero-acts">${web}<button class="vi-chip" data-vedit>✏️ Editar viaje</button>${its.length ? '' : '<button class="vi-chip" data-vbasica>+ Lista básica</button>'}</div></div>
+      <div class="vi-hero-acts">${web}${chipOff(v)}<button class="vi-chip" data-vedit>✏️ Editar viaje</button>${its.length ? '' : '<button class="vi-chip" data-vbasica>+ Lista básica</button>'}</div></div>
     <nav class="vi-tabs">${tab('iti', 'Plan')}${tab('pend', 'Pendientes', pend)}${tab('np', 'NordPass', npFalta)}${tab('tabla', 'Tabla')}</nav>`;
 }
 /* ---------- vista sencilla del viaje: itinerario por días, pendientes y NordPass ---------- */
@@ -193,6 +193,23 @@ let modo = (() => { try { return localStorage.getItem('via-modo') || 'iti'; } ca
 const ICON = { vuelo: '✈️', alojamiento: '🏨', coche: '🚗', transporte: '🚌', cita: '⭐', documento: '📄', actividad: '🎯', comida: '🍽️', pendiente: '✅', otro: '•' };
 const esPend = i => ['porhacer', 'reservar'].includes(first(i, 'estado'));
 const vivo = i => first(i, 'estado') !== 'cancelado';
+/* ---------- sin conexión: los archivos de los viajes que vienen se guardan solos en el aparato ---------- */
+const offOk = new Set(); let offTrabajando = false, offOtra = false;
+const archivosDe = id => items(id).flatMap(i => i.archivos || []);
+function chipOff(v) {
+  const fs = archivosDe(v.id); if (!fs.length) return '';
+  const ok = fs.filter(f => offOk.has(f.id)).length, todo = ok === fs.length;
+  return `<button class="vi-chip vi-off${todo ? ' ok' : ''}" data-voff title="Archivos guardados en este aparato">${todo ? '✓ Sin conexión' : offTrabajando ? '⏳ Guardando' : '📥 Guardar'} ${ok}/${fs.length}</button>`;
+}
+async function guardarOffline() {
+  if (offTrabajando) { offOtra = true; return; }
+  offTrabajando = true;
+  try {
+    const hoy = new Date().toLocaleDateString('sv-SE');
+    const fs = viajes().filter(v => !v.vuelta || String(v.vuelta).slice(0, 10) >= hoy).flatMap(v => archivosDe(v.id)).filter(f => !offOk.has(f.id));
+    for (const f of fs) { if (await files.cache(f.id)) { offOk.add(f.id); header(); } }
+  } finally { offTrabajando = false; header(); if (offOtra) { offOtra = false; guardarOffline(); } }
+}
 const fmtDia = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
 const mapa = l => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(l);
 const ordenHora = (a, b) => ((a.fecha || '') + (a.hora || '99')).localeCompare((b.fecha || '') + (b.hora || '99'));
@@ -302,7 +319,7 @@ async function pintaMapa(v, its) {
   const L = await (mapaListo || (mapaListo = leaflet()));
   if (!mapa_ || !box.contains(mapa_.getContainer())) {
     mapa_ = L.map($('.vm-map', box), { zoomControl: false, attributionControl: true, worldCopyJump: true, tap: true });
-    L.tileLayer(TILE, { attribution: ATTR, maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(mapa_);
+    L.tileLayer(TILE, { attribution: ATTR, maxZoom: 19, crossOrigin: true, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(mapa_);
     capa = L.layerGroup().addTo(mapa_); encuadre = ''; 
   }
   mapa_.invalidateSize({ animate: false });
@@ -486,12 +503,16 @@ export async function mount(el) {
     const o = e.target.closest('[data-vopen]'); if (o && plainClick(e)) { e.preventDefault(); abrir(o.dataset.vopen); }
   });
   el.addEventListener('click', e => {
+    if (e.target.closest('[data-voff]')) { guardarOffline(); return; }
     const b = e.target.closest('[data-vedit],[data-vbasica],.via-back'); if (!b) return;
     if (b.classList.contains('via-back')) { if (!plainClick(e)) return; e.preventDefault(); return lista(); }
     if ('vbasica' in b.dataset && cur) return listaBasica(cur);
     if ('vedit' in b.dataset && cur) { const id = cur; lista(); tV.open?.(id); }
   });
-  on('change', d => { if (d.col === 'viajes') render(); });
+  on('change', d => { if (d.col === 'viajes') { render(); guardarOffline(); } });
+  on('file', () => guardarOffline());
+  addEventListener('online', () => guardarOffline());
+  guardarOffline();
   on('remote', d => { if (d.col === 'viajes') render(); });
   on('cfg', d => { if (d.col === 'viajes') render(); });
   on('tags', () => render());

@@ -250,6 +250,14 @@ export const files = {
     if (!b) { const rid = await this.realId(id); if (rid) b = await blobs.get(rid); if (!b && rid && drive.ready) { b = await drive.readBlob(rid); await blobs.set(rid, b); } }
     return b ? URL.createObjectURL(b) : null;
   },
+  // ¿está ya guardado en este aparato (se abre sin conexión)?
+  async has(id) { if (await blobs.get(id)) return true; const rid = await this.realId(id); return !!(rid && rid !== id && await blobs.get(rid)); },
+  // lo baja del Drive y lo guarda en el aparato sin abrirlo; devuelve si ha quedado guardado
+  async cache(id) {
+    if (await this.has(id)) return true;
+    const rid = await this.realId(id); if (!rid || navigator.onLine === false) return false;
+    try { if (!drive.ready && !(await drive.ensure())) return false; await blobs.set(rid, await drive.readBlob(rid)); return true; } catch (e) { console.warn('guardar sin conexión', e); return false; }
+  },
   async driveUrl(id) { const rid = await this.realId(id); return rid ? drive.viewUrl(rid) : null; },
   // Sustituye el contenido de un adjunto (p. ej. la copia .xlsx de una hoja de cálculo) y lo actualiza en Drive
   async replace(ref, blob) {
