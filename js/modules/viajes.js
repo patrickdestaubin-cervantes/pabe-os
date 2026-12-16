@@ -330,7 +330,7 @@ async function pintaMapa(v, its) {
   }
   // «Todo»: se encuadra el destino (hoteles, citas…); los vuelos y trayectos se ven al alejar o al tocar su día
   const enc = todo && nucleo.length >= 2 && distintos(nucleo) ? nucleo : pts;
-  const clave = selDia + '|' + pts.map(p => p.join(',')).join(';');
+  const clave = selDia + '|' + enc.map(p => p.join(',')).join(';');
   if (clave !== encuadre) {
     encuadre = clave;
     if (enc.length === 1) mapa_.setView(enc[0], 14, { animate: false });
