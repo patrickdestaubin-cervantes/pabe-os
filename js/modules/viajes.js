@@ -68,8 +68,11 @@ const BASICA = [
 // NordPass: en Android (también la tablet en modo ordenador) abre la app; si no está, la web
 const NP_WEB = 'https://app.nordpass.com/';
 const esAndroid = () => /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
-// En Android, Google Play abre la app instalada con «market://launch» (igual que el botón Odyssée de Notas)
-const npUrl = () => esAndroid() ? 'market://launch?id=com.nordpass.android.app.password.manager' : NP_WEB;
+const NP_PKG = 'com.nordpass.android.app.password.manager';
+// Dentro de la app Android de PABE: intent explícito al lanzador de NordPass (la app lo abre con startActivity).
+// En Chrome/PWA de Android: Google Play abre la app instalada con «market://launch». En el ordenador: la web.
+const enApp = () => /PABEApp/.test(navigator.userAgent) || !!window.PabeApp;
+const npUrl = () => enApp() ? `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;launchFlags=0x10000000;package=${NP_PKG};S.browser_fallback_url=${encodeURIComponent('market://details?id=' + NP_PKG)};end` : esAndroid() ? 'market://launch?id=' + NP_PKG : NP_WEB;
 
 /* ---------- interfaz ---------- */
 let root, cur = null, tV, tI, flashT;
@@ -195,7 +198,7 @@ const fmtMes = new Intl.DateTimeFormat('es-ES', { month: 'short' });
 const corto = d => fmtCorto.format(day(d)).replace('.', '').replace(/^./, c => c.toUpperCase());
 const HITO = ['vuelo', 'transporte', 'alojamiento', 'cita', 'coche'];
 const hhmm = i => i.hora ? i.hora.slice(0, 5) : '';
-const npLink = i => `<a class="vi-mini vi-npa" href="${esc(npUrl())}" ${/^market:/.test(npUrl()) ? '' : 'target="_blank" '}rel="noopener" data-copy="${esc(i.nombre || '')}">🔑 NordPass</a>`;
+const npLink = i => `<a class="vi-mini vi-npa" href="${esc(npUrl())}" ${/^(market|intent):/.test(npUrl()) ? '' : 'target="_blank" '}rel="noopener" data-copy="${esc(i.nombre || '')}">🔑 NordPass</a>`;
 function npChip(i) {
   if (!i.nordpass) return '';
   return `<button class="vi-np ${i.ennp ? 'ok' : 'falta'}" data-vnp="${esc(i.id)}">${i.ennp ? '✓ Ya está en NordPass' : '○ Falta guardar · tocar al guardarlo'}</button>`;
