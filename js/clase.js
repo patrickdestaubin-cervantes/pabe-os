@@ -143,14 +143,14 @@ const PROMPT_ES = 'Conversación en español. Hola, ¿qué tal? Bien, gracias. T
 // opts.lang: 'fr' (clase de francés, mezcla francés y español) · 'es' (fuerza español) · 'es-auto' (pista en español, idioma detectado)
 export async function transcribe(chunks, key, onStep, opts = {}) {
   const P = opts.lang && opts.lang !== 'fr' ? PROMPT_ES : PROMPT, force = opts.lang === 'es' ? 'es' : '';
-  const lim = await bloqueo('openai'); if (lim) throw Object.assign(new Error('limite'), { code: 'limite', msg: lim });
   const tipo = opts.tipo || (opts.lang === 'fr' ? 'Transcribir clases (Whisper)' : 'Transcribir grabaciones (Whisper)');
   const segs = []; let tail = P, lang = '';
   for (let i = 0; i < chunks.length; i++) {
     const c = chunks[i];
     onStep?.(chunks.length > 1 ? `Transcribiendo (${i + 1} de ${chunks.length})…` : 'Transcribiendo…');
+    const lim = await bloqueo('openai'); if (lim) throw Object.assign(new Error('limite'), { code: 'limite', msg: lim }); // antes de cada trozo
     const j = await whisper(c.blob, c.name, key, tail, true, force);
-    registrar('openai', tipo, { seg: +j.duration || (j.segments?.length ? j.segments[j.segments.length - 1].end : 0) || 0 });
+    await registrar('openai', tipo, { seg: +j.duration || (j.segments?.length ? j.segments[j.segments.length - 1].end : 0) || 0 });
     lang = lang || j.language || '';
     for (const s of j.segments || [{ start: 0, text: j.text || '' }]) { const t = String(s.text || '').trim(); if (t) segs.push({ t: c.offset + (s.start || 0), s: t }); }
     tail = (P.slice(0, 120) + ' ' + segs.slice(-6).map(s => s.s).join(' ')).slice(-800);

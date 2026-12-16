@@ -72,7 +72,7 @@ export const agente = {
       body: JSON.stringify({ model, max_tokens, ...(system ? { system } : {}), messages: [{ role: 'user', content }] })
     });
     if (!r.ok) throw new Error('api-' + r.status);
-    const j = await r.json(); registrar('claude', tipo, { model, usage: j.usage }); return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
+    const j = await r.json(); await registrar('claude', tipo, { model, usage: j.usage }); return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
   },
 };
 
@@ -100,15 +100,18 @@ async function callClaude() {
   const tools = allTools();
   const system = systemPrompt(); // el mismo contexto durante toda la respuesta (también entre herramientas)
   const start = msgs.length;
-  const lim = await bloqueo('claude'); if (lim) throw Object.assign(new Error('limite'), { status: 'limite', body: lim });
   for (let step = 0; step < 8; step++) {
+    // el límite del mes se comprueba antes de cada petición (también entre pasos con herramientas)
+    const lim = await bloqueo('claude');
+    if (lim && !step) throw Object.assign(new Error('limite'), { status: 'limite', body: lim });
+    if (lim) return 'Me he parado a medias: ' + lim;
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
       body: JSON.stringify({ model: L.get('model', MODELS[0][0]), max_tokens: 4096, system, tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.input_schema })), messages: repair(msgs) })
     });
     if (!r.ok) { const t = await r.text().catch(() => ''); throw Object.assign(new Error('api'), { status: r.status, body: t }); }
-    const j = await r.json(); registrar('claude', 'Preguntas al asistente', { model: L.get('model', MODELS[0][0]), usage: j.usage });
+    const j = await r.json(); await registrar('claude', 'Preguntas al asistente', { model: L.get('model', MODELS[0][0]), usage: j.usage });
     msgs.push({ role: 'assistant', content: j.content });
     // los turnos anteriores a esta pregunta no llevan razonamiento interno
     for (let k = 0; k < start; k++) { const m = msgs[k]; if (Array.isArray(m.content)) m.content = m.content.filter(c => c.type !== 'thinking' && c.type !== 'redacted_thinking'); }

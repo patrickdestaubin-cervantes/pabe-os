@@ -3,6 +3,7 @@
 import { collection, tags, on } from '../store.js';
 import { createTable } from '../tabla.js';
 import { agente } from '../agente.js';
+import { supa } from '../supa.js';
 import { col, cfg, totales, gastoDesde, historico, precio, cambio, whisperMin, mesDe, diaDe, PRECIOS, WHISPER_MIN, CAMBIO } from '../uso.js';
 
 const fin = collection('finanzas');
@@ -36,18 +37,22 @@ const DIV = { mensual: 1, trimestral: 3, semestral: 6, anual: 12 };
 
 /* ---------- servicios ---------- */
 const subs = () => col.list().filter(r => r.kind === 'sub');
+// ids fijos: si dos dispositivos siembran a la vez, es la misma fila (nunca duplicados)
 const BASE = [
-  { nombre: 'Claude (API del asistente)', auto: 'claude', periodo: ['uso'], estado: ['activa'], tipo: ['pabe'], enlace: 'https://console.anthropic.com/settings/billing', nota: 'Se mide solo en cada llamada de PABE.' },
-  { nombre: 'OpenAI Whisper (transcribir audio)', auto: 'openai', periodo: ['uso'], estado: ['activa'], tipo: ['pabe'], enlace: 'https://platform.openai.com/settings/organization/billing/overview', nota: 'Se mide solo por minuto de audio transcrito.' },
-  { nombre: 'Supabase (base de datos de PABE)', periodo: ['gratis'], estado: ['activa'], tipo: ['pabe'], importe: 0, enlace: 'https://supabase.com/dashboard/org/_/billing', nota: 'Plan gratuito.' },
-  { nombre: 'Google Cloud (inicio de sesión, Drive y Calendar)', periodo: ['gratis'], estado: ['activa'], tipo: ['pabe'], importe: 0, enlace: 'https://console.cloud.google.com/billing', nota: 'Sin coste mientras no se active facturación.' },
-  { nombre: 'GitHub (web de PABE)', periodo: ['gratis'], estado: ['activa'], tipo: ['pabe'], importe: 0, enlace: 'https://github.com/settings/billing', nota: 'GitHub Pages gratis.' },
-  { nombre: 'NordPass', periodo: ['anual'], estado: ['revisar'], tipo: ['personal'], importe: '', enlace: 'https://my.nordaccount.com/billing/', nota: 'Falta poner el importe.' },
+  { id: 'sub-claude', nombre: 'Claude (API del asistente)', auto: 'claude', periodo: ['uso'], estado: ['activa'], tipo: ['pabe'], enlace: 'https://console.anthropic.com/settings/billing', nota: 'Se mide solo en cada llamada de PABE.' },
+  { id: 'sub-openai', nombre: 'OpenAI Whisper (transcribir audio)', auto: 'openai', periodo: ['uso'], estado: ['activa'], tipo: ['pabe'], enlace: 'https://platform.openai.com/settings/organization/billing/overview', nota: 'Se mide solo por minuto de audio transcrito.' },
+  { id: 'sub-supabase', nombre: 'Supabase (base de datos de PABE)', periodo: ['gratis'], estado: ['activa'], tipo: ['pabe'], importe: 0, enlace: 'https://supabase.com/dashboard/org/_/billing', nota: 'Plan gratuito.' },
+  { id: 'sub-google', nombre: 'Google Cloud (inicio de sesión, Drive y Calendar)', periodo: ['gratis'], estado: ['activa'], tipo: ['pabe'], importe: 0, enlace: 'https://console.cloud.google.com/billing', nota: 'Sin coste mientras no se active facturación.' },
+  { id: 'sub-github', nombre: 'GitHub (web de PABE)', periodo: ['gratis'], estado: ['activa'], tipo: ['pabe'], importe: 0, enlace: 'https://github.com/settings/billing', nota: 'GitHub Pages gratis.' },
+  { id: 'sub-nordpass', nombre: 'NordPass', periodo: ['anual'], estado: ['revisar'], tipo: ['personal'], importe: '', enlace: 'https://my.nordaccount.com/billing/', nota: 'Falta poner el importe.' },
 ];
+// Solo se siembra tras traer lo que ya hay en la nube, y solo si nunca hubo servicios (ni borrados): así un dispositivo nuevo
+// no pisa lo guardado en otro. Sin conexión no se siembra. No toca los ajustes (límites, precios, saldos).
 async function seedSubs() {
-  const c = cfg(); if (c.sembrado) return;
-  for (const b of BASE) if (!subs().some(r => nrm(r.nombre) === nrm(b.nombre))) await col.put({ id: gid(), kind: 'sub', created: Date.now(), valores: {}, ...b }, {});
-  await col.setCfg({ ...cfg(), sembrado: true });
+  if (!supa.signedIn) return;
+  try { await Promise.race([col.pull(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 8000))]); } catch (e) { return; }
+  if ([...col.index.values()].some(r => r.kind === 'sub')) return;
+  for (const b of BASE) await col.put({ kind: 'sub', created: Date.now(), valores: {}, ...b }, {});
 }
 // €/mes de un servicio (los de uso, lo medido este mes)
 function mensual(r) {
@@ -223,8 +228,9 @@ export async function mount(el) {
    <div class="aj-grid"><section class="aj-card" id="ajForm"></section><section class="aj-card" id="ajUso"></section></div>
    <section class="aj-card" id="ajSaldos"></section>
    <section class="aj-card aj-tcard"><h3>Suscripciones y servicios</h3><p class="aj-note">Lo que pagas cada mes o cada año. «Al mes» reparte los anuales; Claude y Whisper se rellenan solos con lo medido. Con «Traer suscripciones de Finanzas» (menú de la tabla) se añaden las que ya tengas apuntadas allí.</p><div class="tb-host" id="ajTabla"></div></section></div>`;
-  await col.init(); await tags.init(); seedTags(); await seedSubs();
+  await col.init(); await tags.init(); seedTags();
   tabla = buildTabla($('#ajTabla', el));
+  seedSubs().then(render).catch(() => {});
   on('change', d => { if (d.col === 'ajustes') render(); });
   on('remote', d => { if (d.col === 'ajustes') render(); });
   on('cfg', d => { if (d.col === 'ajustes') render(); });
