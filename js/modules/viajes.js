@@ -3,6 +3,7 @@
 import { collection, tags, files, on } from '../store.js';
 import { createTable } from '../tabla.js';
 import { plainClick } from '../ui.js';
+import { verArchivo, esPdf, esImg } from '../visor.js';
 
 const col = collection('viajes');
 const $ = (s, r = document) => r.querySelector(s);
@@ -67,8 +68,11 @@ const BASICA = [
 // NordPass: en Android (también la tablet en modo ordenador) abre la app; si no está, la web
 const NP_WEB = 'https://app.nordpass.com/';
 const esAndroid = () => /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
-// En Android, Google Play abre la app instalada con «market://launch» (igual que el botón Odyssée de Notas)
-const npUrl = () => esAndroid() ? 'market://launch?id=com.nordpass.android.app.password.manager' : NP_WEB;
+const NP_PKG = 'com.nordpass.android.app.password.manager';
+// Dentro de la app Android de PABE: intent explícito al lanzador de NordPass (la app lo abre con startActivity).
+// En Chrome/PWA de Android: Google Play abre la app instalada con «market://launch». En el ordenador: la web.
+const enApp = () => /PABEApp/.test(navigator.userAgent) || !!window.PabeApp;
+const npUrl = () => enApp() ? `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;launchFlags=0x10000000;package=${NP_PKG};S.browser_fallback_url=${encodeURIComponent('market://details?id=' + NP_PKG)};end` : esAndroid() ? 'market://launch?id=' + NP_PKG : NP_WEB;
 
 /* ---------- interfaz ---------- */
 let root, cur = null, tV, tI, flashT;
@@ -76,7 +80,8 @@ function flash(t) { const el = document.getElementById('toast'); el.textContent 
 const save = r => col.put(r);
 // el archivo va a la columna de archivos donde se soltó (la básica «Archivos» o una propia)
 function addFiles(r, p, list) { [...list].forEach(async f => { const ref = await files.add('viajes', f); const cur = (p?.get ? p.get(r) : r.archivos) || []; if (p?.set) p.set(r, [...cur, ref]); else r.archivos = [...cur, ref]; save(r); }); flash('Archivo guardado en Drive · 06 PABE OS/Viajes'); }
-async function openFile(r, ref) { const w = window.open('', '_blank'); const u = await files.url(ref.id).catch(() => null); if (u && w) w.location = u; else { w?.close(); flash('No se pudo abrir'); } }
+async function openFile(r, ref) { if (ref && (esPdf(ref) || esImg(ref))) return verArchivo(ref, files); // PDF y fotos se ven dentro de PABE
+  const w = window.open('', '_blank'); const u = await files.url(ref.id).catch(() => null); if (u && w) w.location = u; else { w?.close(); flash('No se pudo abrir'); } }
 const tagProp = (id, nombre, key, extra = {}) => ({ id, nombre, tipo: 'tags', basica: true, sistema: SYS[key][0], get: r => r[id] || [], set: (r, v) => { r[id] = v; }, ...extra });
 const field = (id, nombre, tipo, extra = {}) => ({ id, nombre, tipo, basica: true, get: r => r[id], set: (r, v) => { r[id] = v; }, ...extra });
 
@@ -172,11 +177,13 @@ function header() {
     return;
   }
   const its = items(v.id), pend = its.filter(esPend).length, np = its.filter(i => i.nordpass), npFalta = np.filter(i => !i.ennp).length;
-  const tab = (id, t) => `<button class="vi-tab" data-vmodo="${id}" aria-pressed="${modo === id}">${t}</button>`;
-  h.innerHTML = `<div class="fin-title"><a class="via-back" href="#viajes">← Viajes</a><h1>${esc(v.nombre || 'Viaje')}</h1>
-     <p class="via-sub">${[v.destino, fechas(v)].filter(Boolean).map(esc).join(' · ')}${cuenta(v) ? ` <b class="vi-cuenta">${esc(cuenta(v))}</b>` : ''}</p>
-     <p class="via-sub">${/^https:\/\//.test(v.web || '') ? `<a class="via-edit" href="${esc(v.web)}" target="_blank" rel="noopener">🌐 Web compartida</a>` : ''}<button class="via-edit" data-vedit>Editar viaje</button>${its.length ? '' : '<button class="via-edit" data-vbasica>+ Lista básica</button>'}</p></div>
-    <nav class="vi-tabs">${tab('iti', 'Itinerario')}${tab('pend', `Pendientes${pend ? ` <em>${pend}</em>` : ''}`)}${tab('np', `NordPass${npFalta ? ` <em>${npFalta}</em>` : ''}`)}${tab('tabla', 'Tabla')}</nav>`;
+  const tab = (id, t, n) => `<button class="vi-tab" data-vmodo="${id}" aria-pressed="${modo === id}">${t}${n ? ` <em>${n}</em>` : ''}</button>`;
+  const web = /^https:\/\//.test(v.web || '') ? `<a class="vi-chip" href="${esc(v.web)}" target="_blank" rel="noopener">🌐 Web compartida</a>` : '';
+  h.innerHTML = `<div class="vi-hero"><a class="via-back" href="#viajes">← Viajes</a>
+      <div class="vi-hero-top"><h1>${esc(v.nombre || 'Viaje')}</h1>${cuenta(v) ? `<span class="vi-cuenta">${esc(cuenta(v))}</span>` : ''}</div>
+      <p class="vi-hero-sub">${[v.destino, fechas(v)].filter(Boolean).map(esc).join(' · ')}</p>
+      <div class="vi-hero-acts">${web}<button class="vi-chip" data-vedit>✏️ Editar viaje</button>${its.length ? '' : '<button class="vi-chip" data-vbasica>+ Lista básica</button>'}</div></div>
+    <nav class="vi-tabs">${tab('iti', 'Plan')}${tab('pend', 'Pendientes', pend)}${tab('np', 'NordPass', npFalta)}${tab('tabla', 'Tabla')}</nav>`;
 }
 /* ---------- vista sencilla del viaje: itinerario por días, pendientes y NordPass ---------- */
 let modo = (() => { try { return localStorage.getItem('via-modo') || 'iti'; } catch { return 'iti'; } })();
@@ -186,21 +193,54 @@ const vivo = i => first(i, 'estado') !== 'cancelado';
 const fmtDia = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
 const mapa = l => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(l);
 const ordenHora = (a, b) => ((a.fecha || '') + (a.hora || '99')).localeCompare((b.fecha || '') + (b.hora || '99'));
+const fmtCorto = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' });
+const fmtMes = new Intl.DateTimeFormat('es-ES', { month: 'short' });
+const corto = d => fmtCorto.format(day(d)).replace('.', '').replace(/^./, c => c.toUpperCase());
+const HITO = ['vuelo', 'transporte', 'alojamiento', 'cita', 'coche'];
+const hhmm = i => i.hora ? i.hora.slice(0, 5) : '';
+const npLink = i => `<a class="vi-mini vi-npa" href="${esc(npUrl())}" ${/^(market|intent):/.test(npUrl()) ? '' : 'target="_blank" '}rel="noopener" data-copy="${esc(i.nombre || '')}">🔑 NordPass</a>`;
 function npChip(i) {
   if (!i.nordpass) return '';
-  return `<button class="vi-np ${i.ennp ? 'ok' : 'falta'}" data-vnp="${esc(i.id)}">${i.ennp ? '✓ En NordPass' : '🔑 Falta guardar en NordPass'}</button><a class="vi-btn" href="${esc(npUrl())}" ${/^market:/.test(npUrl()) ? '' : 'target="_blank" '}rel="noopener" data-copy="${esc(i.nombre || '')}">Abrir NordPass</a>`;
+  return `<button class="vi-np ${i.ennp ? 'ok' : 'falta'}" data-vnp="${esc(i.id)}">${i.ennp ? '✓ Ya está en NordPass' : '○ Falta guardar · tocar al guardarlo'}</button>`;
 }
 function card(i, opts = {}) {
-  const t = first(i, 'tipo'), st = first(i, 'estado'), files = i.archivos || [];
-  const pend = esPend(i);
-  return `<article class="vi-card${i.hora ? '' : ' sinhora'}${st === 'hecho' ? ' hecho' : ''}${t === 'cita' ? ' cita' : ''}" data-vit="${esc(i.id)}">
-    <div class="vi-hora">${esc(i.hora ? i.hora.slice(0, 5) : '')}</div>
+  const t = first(i, 'tipo') || 'otro', st = first(i, 'estado'), files = i.archivos || [];
+  const pend = esPend(i), np = modo === 'np';
+  const acts = [
+    ...files.map((f, k) => `<button class="vi-mini vi-pdf" data-vfile="${k}">📄 ${esc(f.n.replace(/\.pdf$/i, ''))}</button>`),
+    /^https?:\/\//.test(i.enlace || '') ? `<a class="vi-mini" href="${esc(i.enlace)}" target="_blank" rel="noopener">🔗 Enlace</a>` : '',
+    i.nordpass ? npLink(i) : '',
+    opts.check || pend ? `<button class="vi-mini vi-hecho" data-vdone>${st === 'hecho' ? '↺ Desmarcar' : '✓ Hecho'}</button>` : '',
+  ].join('');
+  return `<article class="vi-card t-${esc(t)}${st === 'hecho' ? ' hecho' : ''}" id="vi-${esc(i.id)}" data-vit="${esc(i.id)}">
+    <div class="vi-rail"><b>${esc(hhmm(i))}</b><span class="vi-dot">${ICON[t] || '•'}</span></div>
     <div class="vi-body">
-      <div class="vi-t"><span class="vi-ic">${ICON[t] || '•'}</span><span>${esc(i.nombre || 'Sin nombre')}</span></div>
+      <div class="vi-t">${esc(i.nombre || 'Sin nombre')}${pend ? ` <span class="vi-tag">${esc(tagName('iestado', st))}</span>` : ''}</div>
       ${i.lugar ? `<a class="vi-l" href="${esc(mapa(i.lugar))}" target="_blank" rel="noopener">📍 ${esc(i.lugar)}</a>` : ''}
       ${i.nota ? `<p class="vi-n">${esc(i.nota)}</p>` : ''}
-      <div class="vi-acts">${files.map((f, k) => `<button class="vi-btn vi-pdf" data-vfile="${k}">📄 ${esc(f.n.replace(/\.pdf$/i, ''))}</button>`).join('')}${/^https?:\/\//.test(i.enlace || '') ? `<a class="vi-btn" href="${esc(i.enlace)}" target="_blank" rel="noopener">🔗 Abrir enlace</a>` : ''}${npChip(i)}${opts.check || pend ? `<button class="vi-btn vi-hecho" data-vdone>${st === 'hecho' ? '↺ Desmarcar' : '✓ Hecho'}</button>` : ''}${pend ? `<span class="vi-estado">${esc(tagName('iestado', st))}</span>` : ''}</div>
+      ${np ? `<div class="vi-acts">${npChip(i)}</div>` : ''}
+      ${acts ? `<div class="vi-acts">${acts}</div>` : ''}
     </div></article>`;
+}
+function resumen(v, its, conFecha, dias) {
+  const hoy = new Date().toLocaleDateString('sv-SE'), ahora = hoy + (new Date().toTimeString().slice(0, 5));
+  const hitos = conFecha.filter(i => HITO.includes(first(i, 'tipo')));
+  const prox = hitos.find(i => (i.fecha.slice(0, 10) + (hhmm(i) || '23:59')) >= ahora);
+  const pend = its.filter(esPend).length, npF = its.filter(i => i.nordpass && !i.ennp).length;
+  const n = t => its.filter(i => first(i, 'tipo') === t).length;
+  const pdfs = its.reduce((a, i) => a + (i.archivos || []).length, 0);
+  let h = `<section class="vi-res">`;
+  if (prox) h += `<button class="vi-next" data-vgo="vi-${esc(prox.id)}"><span>Lo próximo</span><b>${ICON[first(prox, 'tipo')] || '•'} ${esc(prox.nombre)}</b><i>${esc(corto(prox.fecha))}${hhmm(prox) ? ' · ' + esc(hhmm(prox)) : ''}</i></button>`;
+  h += `<div class="vi-stats">
+    <div><b>${dias.length}</b><span>días</span></div>
+    <div><b>${n('vuelo') + n('transporte')}</b><span>trayectos</span></div>
+    <div><b>${n('alojamiento')}</b><span>alojamientos</span></div>
+    <div><b>${pdfs}</b><span>billetes y PDF</span></div>
+    <button data-vmodo="pend" class="${pend ? 'warn' : ''}"><b>${pend}</b><span>pendientes</span></button>
+    <button data-vmodo="np" class="${npF ? 'warn' : ''}"><b>${npF}</b><span>a NordPass</span></button></div>`;
+  if (hitos.length) h += `<h3>Hitos del viaje</h3><ol class="vi-hitos">${hitos.map(i => `<li><button data-vgo="vi-${esc(i.id)}" class="t-${esc(first(i, 'tipo'))}${i === prox ? ' prox' : ''}${(i.fecha.slice(0, 10) + (hhmm(i) || '23:59')) < ahora ? ' pasado' : ''}"><span class="vi-hd">${esc(corto(i.fecha))}<small>${esc(hhmm(i))}</small></span><span class="vi-hi">${ICON[first(i, 'tipo')] || '•'}</span><span class="vi-hn">${esc(i.nombre)}</span>${esPend(i) ? '<span class="vi-tag">falta</span>' : ''}${(i.archivos || []).length ? '<span class="vi-hp">📄</span>' : ''}</button></li>`).join('')}</ol>`;
+  h += `<div class="vi-days">${dias.map(d => `<button data-vgo="dia-${d}" class="${d === hoy ? 'hoy' : ''}"><small>${esc(fmtCorto.format(day(d)).split(' ')[0].replace('.', ''))}</small><b>${day(d).getDate()}</b></button>`).join('')}</div>`;
+  return h + `</section>`;
 }
 function iti() {
   const box = $('#viaIti', root), v = col.index.get(cur); if (!v) return;
@@ -208,32 +248,39 @@ function iti() {
   let h = '';
   if (modo === 'iti') {
     const conFecha = its.filter(i => i.fecha && first(i, 'estado') !== 'idea').sort(ordenHora);
-    const dias = [...new Set(conFecha.map(i => i.fecha.slice(0, 10)))];
+    const set = new Set(conFecha.map(i => i.fecha.slice(0, 10)));
+    if (v.ida && v.vuelta) for (let d = day(v.ida), fin = day(v.vuelta), n = 0; d <= fin && n < 120; d.setDate(d.getDate() + 1), n++) set.add(d.toLocaleDateString('sv-SE')); // por día de calendario (sin saltos por cambio de hora)
+    const dias = [...set].sort();
     const hoy = new Date().toLocaleDateString('sv-SE');
-    h += dias.map(d => `<section class="vi-dia${d === hoy ? ' hoy' : ''}"><h2>${esc(fmtDia.format(day(d)))}${d === hoy ? ' <em>Hoy</em>' : ''}</h2>${conFecha.filter(i => i.fecha.slice(0, 10) === d).map(i => card(i)).join('')}</section>`).join('');
+    if (its.length) h += resumen(v, its, conFecha, dias);
+    h += dias.map((d, k) => {
+      const del = conFecha.filter(i => i.fecha.slice(0, 10) === d), dd = day(d);
+      return `<section class="vi-dia${d === hoy ? ' hoy' : ''}${d < hoy ? ' pasado' : ''}" id="dia-${d}"><h2><span class="vi-cal"><small>${esc(fmtMes.format(dd).replace('.', ''))}</small><b>${dd.getDate()}</b></span><span>${esc(fmtDia.format(dd).split(',')[0].replace(/^./, c => c.toUpperCase()))}<small>Día ${k + 1}${d === hoy ? ' · hoy' : ''}</small></span></h2>${del.length ? del.map(i => card(i)).join('') : '<p class="vi-libre">Sin planes todavía</p>'}</section>`;
+    }).join('');
     const sin = its.filter(i => !i.fecha && first(i, 'estado') !== 'idea');
-    if (sin.length) h += `<section class="vi-dia"><h2>Sin fecha</h2>${sin.map(i => card(i)).join('')}</section>`;
+    if (sin.length) h += `<section class="vi-dia" id="dia-docs"><h2><span class="vi-cal doc"><b>📎</b></span><span>Documentos y otros<small>Sin fecha</small></span></h2>${sin.map(i => card(i)).join('')}</section>`;
     const ideas = its.filter(i => first(i, 'estado') === 'idea');
-    if (ideas.length) h += `<section class="vi-dia"><h2>Ideas</h2>${ideas.map(i => card(i)).join('')}</section>`;
+    if (ideas.length) h += `<section class="vi-dia"><h2><span class="vi-cal doc"><b>💡</b></span><span>Ideas</span></h2>${ideas.map(i => card(i)).join('')}</section>`;
     if (!its.length) h += `<p class="vi-vacio">Este viaje está vacío. Pulsa «+ Añadir» o «+ Lista básica».</p>`;
   } else if (modo === 'pend') {
     const p = its.filter(esPend).sort(ordenHora);
-    h += p.length ? `<section class="vi-dia"><h2>Por hacer o reservar</h2>${p.map(i => card(i, { check: true })).join('')}</section>` : `<p class="vi-vacio">Nada pendiente. 🎉</p>`;
+    h += p.length ? `<section class="vi-dia"><h2 class="vi-h2s">Por hacer o reservar (${p.length})</h2>${p.map(i => card(i, { check: true })).join('')}</section>` : `<p class="vi-vacio">Nada pendiente. 🎉</p>`;
     const hechos = its.filter(i => first(i, 'estado') === 'hecho');
-    if (hechos.length) h += `<section class="vi-dia"><h2>Hecho</h2>${hechos.map(i => card(i, { check: true })).join('')}</section>`;
+    if (hechos.length) h += `<section class="vi-dia"><h2 class="vi-h2s">Hecho (${hechos.length})</h2>${hechos.map(i => card(i, { check: true })).join('')}</section>`;
   } else if (modo === 'np') {
     const np = its.filter(i => i.nordpass), falta = np.filter(i => !i.ennp), ok = np.filter(i => i.ennp);
-    h += `<p class="vi-ayuda">Solo lo delicado (pasaportes, ESTA, datos de USCIS, título de familia numerosa, seguro). Billetes y reservas no hace falta: ya están aquí con su PDF. Cuando guardes algo en NordPass, pulsa «Falta guardar» y se pone en verde.</p>`;
-    if (falta.length) h += `<section class="vi-dia"><h2>Falta guardar en NordPass (${falta.length})</h2>${falta.map(i => card(i)).join('')}</section>`;
-    if (ok.length) h += `<section class="vi-dia"><h2>Ya en NordPass (${ok.length})</h2>${ok.map(i => card(i)).join('')}</section>`;
+    h += `<p class="vi-ayuda">Aquí solo lo delicado (pasaportes, ESTA, datos de USCIS, título de familia numerosa, seguro). Los billetes y reservas no hace falta: ya están en el Plan con su PDF. Cuando guardes algo en NordPass, toca «Falta guardar» y se pone en verde.</p>`;
+    if (falta.length) h += `<section class="vi-dia"><h2 class="vi-h2s">Falta guardar (${falta.length})</h2>${falta.map(i => card(i)).join('')}</section>`;
+    if (ok.length) h += `<section class="vi-dia"><h2 class="vi-h2s">Ya en NordPass (${ok.length})</h2>${ok.map(i => card(i)).join('')}</section>`;
     if (!np.length) h += `<p class="vi-vacio">Nada de este viaje va a NordPass.</p>`;
   }
-  box.innerHTML = h + `<button class="vi-add" data-vadd>+ Añadir</button>`;
+  box.innerHTML = h + `<button class="vi-add" data-vadd>+ Añadir al viaje</button>`;
 }
 function itiClick(e) {
   const t = e.target;
-  const m = t.closest('[data-vmodo]'); if (m) { modo = m.dataset.vmodo; try { localStorage.setItem('via-modo', modo); } catch {} render(); window.scrollTo?.(0, 0); return; }
+  const m = t.closest('[data-vmodo]'); if (m) { modo = m.dataset.vmodo; try { localStorage.setItem('via-modo', modo); } catch {} render(); $('.fin.via', root)?.scrollTo?.(0, 0); return; }
   if (t.closest('[data-vadd]')) return newItem();
+  const go = t.closest('[data-vgo]'); if (go) { const el = document.getElementById(go.dataset.vgo); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('vi-flash'); setTimeout(() => el.classList.remove('vi-flash'), 1400); } return; }
   const c = t.closest('[data-vit]'); if (!c) return;
   const r = col.index.get(c.dataset.vit); if (!r) return;
   const cp = t.closest('a[data-copy]'); if (cp) { navigator.clipboard?.writeText(cp.dataset.copy).catch(() => {}); flash('Copiado «' + cp.dataset.copy + '»: pégalo en la búsqueda de NordPass'); return; }
