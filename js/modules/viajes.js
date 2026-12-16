@@ -4,6 +4,7 @@ import { collection, tags, files, on } from '../store.js';
 import { createTable } from '../tabla.js';
 import { plainClick } from '../ui.js';
 import { verArchivo, esPdf, esImg } from '../visor.js';
+import { leaflet, geo, arco, TILE, ATTR } from './viajes-mapa.js';
 
 const col = collection('viajes');
 const $ = (s, r = document) => r.querySelector(s);
@@ -70,9 +71,11 @@ const NP_WEB = 'https://app.nordpass.com/';
 const esAndroid = () => /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
 const NP_PKG = 'com.nordpass.android.app.password.manager';
 // Dentro de la app Android de PABE: intent explícito al lanzador de NordPass (la app lo abre con startActivity).
-// En Chrome/PWA de Android: Google Play abre la app instalada con «market://launch». En el ordenador: la web.
+// En Chrome/PWA de Android: «market://launch» forzado al Play Store (no a la tienda de Xiaomi), que abre la app. En el ordenador: la web.
 const enApp = () => /PABEApp/.test(navigator.userAgent) || !!window.PabeApp;
-const npUrl = () => enApp() ? `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;launchFlags=0x10000000;package=${NP_PKG};S.browser_fallback_url=${encodeURIComponent('market://details?id=' + NP_PKG)};end` : esAndroid() ? 'market://launch?id=' + NP_PKG : NP_WEB;
+const npUrl = () => enApp()
+  ? `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;launchFlags=0x10000000;package=${NP_PKG};S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=' + NP_PKG)};end`
+  : esAndroid() ? `intent://launch?id=${NP_PKG}#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=' + NP_PKG)};end` : NP_WEB;
 
 /* ---------- interfaz ---------- */
 let root, cur = null, tV, tI, flashT;
@@ -171,9 +174,8 @@ function buildItems(el) {
 function header() {
   const h = $('.via-head', root), v = cur && col.index.get(cur);
   if (!v || v.deleted) {
-    const prox = viajes().filter(x => x.ida && day(x.vuelta || x.ida) >= hoyD()).sort((a, b) => a.ida.localeCompare(b.ida))[0];
-    h.innerHTML = `<div class="fin-title"><h1>Viajes</h1><p class="via-sub">Cada viaje con sus vuelos, alojamiento, coche, documentos y cosas que hacer. Lo delicado, a NordPass.</p></div>
-      <div class="fin-kpis">${prox ? `<div class="fin-k"><span>Próximo · ${esc(prox.nombre)}</span><b>${esc(cuenta(prox))}</b></div>` : ''}<div class="fin-k"><span>Viajes</span><b>${viajes().length}</b></div></div>`;
+    h.innerHTML = `<div class="vi-hero"><div class="vi-hero-top"><h1>Viajes</h1></div><p class="vi-hero-sub">Cada viaje con su mapa, billetes y planes.</p></div>
+      <nav class="vi-tabs vi-tabs2"><button class="vi-tab" data-vlmodo="cards" aria-pressed="${lmodo !== 'tabla'}">Viajes</button><button class="vi-tab" data-vlmodo="tabla" aria-pressed="${lmodo === 'tabla'}">Tabla</button></nav>`;
     return;
   }
   const its = items(v.id), pend = its.filter(esPend).length, np = its.filter(i => i.nordpass), npFalta = np.filter(i => !i.ennp).length;
@@ -212,98 +214,198 @@ function card(i, opts = {}) {
     i.nordpass ? npLink(i) : '',
     opts.check || pend ? `<button class="vi-mini vi-hecho" data-vdone>${st === 'hecho' ? '↺ Desmarcar' : '✓ Hecho'}</button>` : '',
   ].join('');
-  return `<article class="vi-card t-${esc(t)}${st === 'hecho' ? ' hecho' : ''}" id="vi-${esc(i.id)}" data-vit="${esc(i.id)}">
+  if (opts.noche) return `<article class="vi-card vi-noche t-${esc(t)}" data-vit="${esc(i.id)}"><div class="vi-rail"><span class="vi-dot">🌙</span></div><div class="vi-body"><div class="vi-t">Noche en ${esc(i.nombre || '')}</div>${i.lugar ? `<span class="vi-l">📍 ${esc(i.lugar)}</span>` : ''}</div></article>`;
+  return `<article class="vi-card t-${esc(t)}${st === 'hecho' ? ' hecho' : ''}${i.id === selItem ? ' sel' : ''}" id="vi-${esc(i.id)}" data-vit="${esc(i.id)}">
     <div class="vi-rail"><b>${esc(hhmm(i))}</b><span class="vi-dot">${ICON[t] || '•'}</span></div>
     <div class="vi-body">
+      <button class="vi-edi" data-vedi aria-label="Editar">✏️</button>
       <div class="vi-t">${esc(i.nombre || 'Sin nombre')}${pend ? ` <span class="vi-tag">${esc(tagName('iestado', st))}</span>` : ''}</div>
-      ${i.lugar ? `<a class="vi-l" href="${esc(mapa(i.lugar))}" target="_blank" rel="noopener">📍 ${esc(i.lugar)}</a>` : ''}
+      ${i.lugar ? `<span class="vi-l">📍 ${esc(i.lugar)}${modo === 'iti' && i.geo?.a ? ' <em>ver en el mapa</em>' : ''}</span>` : ''}
       ${i.nota ? `<p class="vi-n">${esc(i.nota)}</p>` : ''}
       ${np ? `<div class="vi-acts">${npChip(i)}</div>` : ''}
       ${acts ? `<div class="vi-acts">${acts}</div>` : ''}
     </div></article>`;
 }
-function resumen(v, its, conFecha, dias) {
-  const hoy = new Date().toLocaleDateString('sv-SE'), ahora = hoy + (new Date().toTimeString().slice(0, 5));
-  const hitos = conFecha.filter(i => HITO.includes(first(i, 'tipo')));
-  const prox = hitos.find(i => (i.fecha.slice(0, 10) + (hhmm(i) || '23:59')) >= ahora);
-  const pend = its.filter(esPend).length, npF = its.filter(i => i.nordpass && !i.ennp).length;
-  const n = t => its.filter(i => first(i, 'tipo') === t).length;
-  const pdfs = its.reduce((a, i) => a + (i.archivos || []).length, 0);
-  let h = `<section class="vi-res">`;
-  if (prox) h += `<button class="vi-next" data-vgo="vi-${esc(prox.id)}"><span>Lo próximo</span><b>${ICON[first(prox, 'tipo')] || '•'} ${esc(prox.nombre)}</b><i>${esc(corto(prox.fecha))}${hhmm(prox) ? ' · ' + esc(hhmm(prox)) : ''}</i></button>`;
-  h += `<div class="vi-stats">
-    <div><b>${dias.length}</b><span>días</span></div>
-    <div><b>${n('vuelo') + n('transporte')}</b><span>trayectos</span></div>
-    <div><b>${n('alojamiento')}</b><span>alojamientos</span></div>
-    <div><b>${pdfs}</b><span>billetes y PDF</span></div>
-    <button data-vmodo="pend" class="${pend ? 'warn' : ''}"><b>${pend}</b><span>pendientes</span></button>
-    <button data-vmodo="np" class="${npF ? 'warn' : ''}"><b>${npF}</b><span>a NordPass</span></button></div>`;
-  if (hitos.length) h += `<h3>Hitos del viaje</h3><ol class="vi-hitos">${hitos.map(i => `<li><button data-vgo="vi-${esc(i.id)}" class="t-${esc(first(i, 'tipo'))}${i === prox ? ' prox' : ''}${(i.fecha.slice(0, 10) + (hhmm(i) || '23:59')) < ahora ? ' pasado' : ''}"><span class="vi-hd">${esc(corto(i.fecha))}<small>${esc(hhmm(i))}</small></span><span class="vi-hi">${ICON[first(i, 'tipo')] || '•'}</span><span class="vi-hn">${esc(i.nombre)}</span>${esPend(i) ? '<span class="vi-tag">falta</span>' : ''}${(i.archivos || []).length ? '<span class="vi-hp">📄</span>' : ''}</button></li>`).join('')}</ol>`;
-  h += `<div class="vi-days">${dias.map(d => `<button data-vgo="dia-${d}" class="${d === hoy ? 'hoy' : ''}"><small>${esc(fmtCorto.format(day(d)).split(' ')[0].replace('.', ''))}</small><b>${day(d).getDate()}</b></button>`).join('')}</div>`;
-  return h + `</section>`;
+/* ---------- plan del viaje alrededor del mapa ---------- */
+let turno = 0, foco = false, selDia = null, selItem = null, mapa_ = null, capa = null, encuadre = '', mapaListo = null, buscando = new Set();
+const hoyS = () => new Date().toLocaleDateString('sv-SE');
+const enDia = (i, d) => { const f = (i.fecha || '').slice(0, 10); if (f === d) return true; return first(i, 'tipo') === 'alojamiento' && f && i.hasta && f < d && d < String(i.hasta).slice(0, 10); };
+function diasDe(v, its) {
+  const set = new Set(its.filter(i => i.fecha && first(i, 'estado') !== 'idea').map(i => i.fecha.slice(0, 10)));
+  if (v.ida && v.vuelta) for (let d = day(v.ida), fin = day(v.vuelta), n = 0; d <= fin && n < 120; d.setDate(d.getDate() + 1), n++) set.add(d.toLocaleDateString('sv-SE')); // por día de calendario
+  return [...set].sort();
+}
+function proximo(its) {
+  const ahora = hoyS() + new Date().toTimeString().slice(0, 5);
+  return its.filter(i => i.fecha && HITO.includes(first(i, 'tipo')) && first(i, 'estado') !== 'idea').sort(ordenHora).find(i => (i.fecha.slice(0, 10) + (hhmm(i) || '23:59')) >= ahora);
+}
+function tarjetaMapa(r) {
+  const t = first(r, 'tipo') || 'otro', g = r.geo, dest = g?.b || g?.a;
+  const ir = dest ? `https://www.google.com/maps/dir/?api=1&destination=${dest[0]},${dest[1]}` : '';
+  return `<button class="vm-x" data-vmx aria-label="Cerrar">✕</button>
+    <div class="vm-ct"><span class="vi-dot t-${esc(t)}">${ICON[t] || '•'}</span><div><b>${esc(r.nombre || '')}</b><small>${esc([r.fecha ? corto(r.fecha) : '', hhmm(r)].filter(Boolean).join(' · '))}${r.hasta && t === 'alojamiento' ? ` → ${esc(corto(r.hasta))}` : ''}</small></div></div>
+    ${r.lugar ? `<p class="vm-l">📍 ${esc(r.lugar)}</p>` : ''}
+    <div class="vi-acts" data-vit="${esc(r.id)}">${(r.archivos || []).map((f, k) => `<button class="vi-mini vi-pdf" data-vfile="${k}">📄 ${esc(f.n.replace(/\.pdf$/i, ''))}</button>`).join('')}${ir ? `<a class="vi-mini" href="${esc(ir)}" target="_blank" rel="noopener">🧭 Cómo llegar</a>` : ''}<button class="vi-mini" data-vedi>✏️ Editar</button></div>`;
+}
+async function pintaMapa(v, its) {
+  const box = $('#viaMapa', root); if (!box) return;
+  const L = await (mapaListo || (mapaListo = leaflet()));
+  if (!mapa_ || !box.contains(mapa_.getContainer())) {
+    mapa_ = L.map($('.vm-map', box), { zoomControl: false, attributionControl: true, worldCopyJump: true, tap: true });
+    L.tileLayer(TILE, { attribution: ATTR, subdomains: 'abcd', maxZoom: 19, detectRetina: true }).addTo(mapa_);
+    capa = L.layerGroup().addTo(mapa_); encuadre = ''; 
+  }
+  mapa_.invalidateSize({ animate: false });
+  if (!mapa_.getSize().y) { encuadre = ''; return; } // mapa oculto: se pinta al volver a verlo
+  capa.clearLayers();
+  turno++;
+  const todo = selDia === 'todo', pts = [], usados = new Map();
+  const desv = ll => { const k = ll.map(x => x.toFixed(3)).join(','), n = usados.get(k) || 0; usados.set(k, n + 1); return n; }; // varias cosas en el mismo sitio: se ponen en fila
+  const lista = its.filter(i => i.lugar && (todo ? true : enDia(i, selDia)) && (todo || first(i, 'estado') !== 'idea'));
+  const pin = (ll, i, label, extra = '') => {
+    const t = first(i, 'tipo') || 'otro', idea = first(i, 'estado') === 'idea';
+    const n = desv(ll), dx = n ? (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 40 : 0;
+    const m = L.marker(ll, { icon: L.divIcon({ className: `vm-pin t-${t}${idea ? ' idea' : ''}${i.id === selItem ? ' sel' : ''}${extra}`, html: `<b>${ICON[t] || '•'}</b>${label ? `<i>${esc(label)}</i>` : ''}`, iconSize: [36, 36], iconAnchor: [18 - dx, 18] }), riseOnHover: true, zIndexOffset: i.id === selItem ? 1000 : idea ? -100 : 0 });
+    m.on('click', () => selecciona(i.id, false)); capa.addLayer(m); pts.push(ll);
+  };
+  for (const i of lista) {
+    if (!i.geo || i.geo.q !== String(i.lugar).trim()) { if (!buscando.has(i.id)) { buscando.add(i.id); geo(i, save).finally(() => buscando.delete(i.id)); } continue; }
+    const g = i.geo, t = first(i, 'tipo'); if (!g.a) continue;
+    if (g.b) {
+      const vuelo = t === 'vuelo', linea = vuelo ? arco(g.a, g.b) : [g.a, g.b];
+      capa.addLayer(L.polyline(linea, { color: vuelo ? '#0d74ce' : '#12a594', weight: 3, opacity: .9, dashArray: vuelo ? '2 8' : null, lineCap: 'round' }));
+      const cods = (String(i.lugar).match(/\(([A-Z]{3})\)/g) || []).map(x => x.slice(1, 4));
+      pin(g.a, i, hhmm(i) || cods[0] || '');
+      const n2 = desv(g.b), dx2 = n2 ? (n2 % 2 ? 1 : -1) * Math.ceil(n2 / 2) * 40 : 0;
+      const fin = L.marker(g.b, { icon: L.divIcon({ className: `vm-pin fin t-${t}`, html: `<b>${vuelo ? '🛬' : '🏁'}</b>${cods[1] ? `<i>${cods[1]}</i>` : ''}`, iconSize: [30, 30], iconAnchor: [15 - dx2, 15] }) });
+      fin.on('click', () => selecciona(i.id, false)); capa.addLayer(fin); pts.push(g.b);
+      if (vuelo) pts.push(...linea.filter((_, k) => k % 12 === 0));
+    } else pin(g.a, i, hhmm(i));
+  }
+  const clave = selDia + '|' + pts.map(p => p.join(',')).join(';');
+  if (clave !== encuadre) {
+    encuadre = clave;
+    if (pts.length === 1) mapa_.setView(pts[0], 14, { animate: false });
+    else if (pts.length) mapa_.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [72, 100], paddingBottomRight: [72, 48], maxZoom: 15, animate: false });
+    else if (buscando.size) encuadre = ''; // aún se están buscando sitios: se encuadra cuando lleguen
+    else if (v.destino) { const yo = ++turno; geo({ lugar: v.destino }).then(g0 => { if (yo === turno && g0?.a) mapa_.setView(g0.a, 9, { animate: false }); }); }
+    else mapa_.setView([30, -30], 2, { animate: false });
+  }
+  const r = selItem && col.index.get(selItem), card = $('.vm-card', box);
+  card.hidden = !r; if (r) card.innerHTML = tarjetaMapa(r);
+  if (r && foco && r.geo?.a) { // centrar lo elegido en el hueco que deja la ficha de abajo
+    foco = false;
+    const ch = card.offsetHeight + 20, g = r.geo;
+    if (g.b) mapa_.fitBounds(L.latLngBounds(g.b && first(r, 'tipo') === 'vuelo' ? arco(g.a, g.b) : [g.a, g.b]), { paddingTopLeft: [60, 100], paddingBottomRight: [60, ch], maxZoom: 13, animate: false });
+    else { const z = Math.max(mapa_.getZoom(), 14), H = mapa_.getSize().y, off = H / 2 - (96 + (H - ch)) / 2; mapa_.setView(mapa_.unproject(mapa_.project(L.latLng(g.a), z).add([0, off]), z), z, { animate: false }); }
+  }
+  $('.vm-vacio', box).hidden = pts.length > 0 || buscando.size > 0;
+}
+function selecciona(id, volar = true) {
+  selItem = id; foco = true; const r = col.index.get(id);
+  if (r && selDia !== 'todo' && !enDia(r, selDia)) selDia = r.fecha ? r.fecha.slice(0, 10) : 'todo';
+  iti();
+  if (volar) $('#viaMapa', root)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
 }
 function iti() {
   const box = $('#viaIti', root), v = col.index.get(cur); if (!v) return;
   const its = items(cur).filter(vivo);
+  const top = $('#viaTop', box), lst = $('#viaLst', box), mb = $('#viaMapa', box);
   let h = '';
+  mb.hidden = modo !== 'iti';
   if (modo === 'iti') {
+    const dias = diasDe(v, its), hoy = hoyS();
+    if (selDia == null || (selDia !== 'todo' && !dias.includes(selDia))) selDia = dias.includes(hoy) ? hoy : 'todo';
+    const prox = proximo(its);
+    top.innerHTML = prox ? `<button class="vi-next" data-vsel="${esc(prox.id)}"><span>Lo próximo</span><b>${ICON[first(prox, 'tipo')] || '•'} ${esc(prox.nombre)}</b><i>${esc(corto(prox.fecha))}${hhmm(prox) ? ' · ' + esc(hhmm(prox)) : ''}${(prox.archivos || []).length ? ' · 📄 billete' : ''}</i></button>` : '';
+    $('.vm-days', mb).innerHTML = `<button data-vdia="todo" class="${selDia === 'todo' ? 'on' : ''}"><b>Todo</b></button>` + dias.map((d, k) => `<button data-vdia="${d}" class="${d === selDia ? 'on' : ''}${d === hoy ? ' hoy' : ''}"><small>${esc(fmtCorto.format(day(d)).split(' ')[0].replace('.', ''))}</small><b>${day(d).getDate()}</b></button>`).join('');
     const conFecha = its.filter(i => i.fecha && first(i, 'estado') !== 'idea').sort(ordenHora);
-    const set = new Set(conFecha.map(i => i.fecha.slice(0, 10)));
-    if (v.ida && v.vuelta) for (let d = day(v.ida), fin = day(v.vuelta), n = 0; d <= fin && n < 120; d.setDate(d.getDate() + 1), n++) set.add(d.toLocaleDateString('sv-SE')); // por día de calendario (sin saltos por cambio de hora)
-    const dias = [...set].sort();
-    const hoy = new Date().toLocaleDateString('sv-SE');
-    if (its.length) h += resumen(v, its, conFecha, dias);
-    h += dias.map((d, k) => {
-      const del = conFecha.filter(i => i.fecha.slice(0, 10) === d), dd = day(d);
-      return `<section class="vi-dia${d === hoy ? ' hoy' : ''}${d < hoy ? ' pasado' : ''}" id="dia-${d}"><h2><span class="vi-cal"><small>${esc(fmtMes.format(dd).replace('.', ''))}</small><b>${dd.getDate()}</b></span><span>${esc(fmtDia.format(dd).split(',')[0].replace(/^./, c => c.toUpperCase()))}<small>Día ${k + 1}${d === hoy ? ' · hoy' : ''}</small></span></h2>${del.length ? del.map(i => card(i)).join('') : '<p class="vi-libre">Sin planes todavía</p>'}</section>`;
+    const verDias = selDia === 'todo' ? dias : [selDia];
+    h += verDias.map(d => {
+      const del = conFecha.filter(i => enDia(i, d)), dd = day(d), k = dias.indexOf(d);
+      return `<section class="vi-dia${d === hoy ? ' hoy' : ''}${d < hoy ? ' pasado' : ''}" id="dia-${d}"><h2><span class="vi-cal"><small>${esc(fmtMes.format(dd).replace('.', ''))}</small><b>${dd.getDate()}</b></span><span>${esc(fmtDia.format(dd).split(',')[0].replace(/^./, c => c.toUpperCase()))}<small>Día ${k + 1}${d === hoy ? ' · hoy' : ''}</small></span></h2>${del.length ? del.map(i => card(i, { noche: i.fecha.slice(0, 10) !== d })).join('') : '<p class="vi-libre">Sin planes todavía</p>'}</section>`;
     }).join('');
-    const sin = its.filter(i => !i.fecha && first(i, 'estado') !== 'idea');
-    if (sin.length) h += `<section class="vi-dia" id="dia-docs"><h2><span class="vi-cal doc"><b>📎</b></span><span>Documentos y otros<small>Sin fecha</small></span></h2>${sin.map(i => card(i)).join('')}</section>`;
-    const ideas = its.filter(i => first(i, 'estado') === 'idea');
-    if (ideas.length) h += `<section class="vi-dia"><h2><span class="vi-cal doc"><b>💡</b></span><span>Ideas</span></h2>${ideas.map(i => card(i)).join('')}</section>`;
+    if (selDia === 'todo') {
+      const sin = its.filter(i => !i.fecha && first(i, 'estado') !== 'idea');
+      if (sin.length) h += `<section class="vi-dia"><h2><span class="vi-cal doc"><b>📎</b></span><span>Documentos y otros<small>Sin fecha</small></span></h2>${sin.map(i => card(i)).join('')}</section>`;
+      const ideas = its.filter(i => first(i, 'estado') === 'idea');
+      if (ideas.length) h += `<section class="vi-dia"><h2><span class="vi-cal doc"><b>💡</b></span><span>Ideas<small>Salen en el mapa con borde gris</small></span></h2>${ideas.map(i => card(i)).join('')}</section>`;
+    }
     if (!its.length) h += `<p class="vi-vacio">Este viaje está vacío. Pulsa «+ Añadir» o «+ Lista básica».</p>`;
+    pintaMapa(v, its);
   } else if (modo === 'pend') {
+    top.innerHTML = '';
     const p = its.filter(esPend).sort(ordenHora);
     h += p.length ? `<section class="vi-dia"><h2 class="vi-h2s">Por hacer o reservar (${p.length})</h2>${p.map(i => card(i, { check: true })).join('')}</section>` : `<p class="vi-vacio">Nada pendiente. 🎉</p>`;
     const hechos = its.filter(i => first(i, 'estado') === 'hecho');
     if (hechos.length) h += `<section class="vi-dia"><h2 class="vi-h2s">Hecho (${hechos.length})</h2>${hechos.map(i => card(i, { check: true })).join('')}</section>`;
   } else if (modo === 'np') {
+    top.innerHTML = '';
     const np = its.filter(i => i.nordpass), falta = np.filter(i => !i.ennp), ok = np.filter(i => i.ennp);
     h += `<p class="vi-ayuda">Aquí solo lo delicado (pasaportes, ESTA, datos de USCIS, título de familia numerosa, seguro). Los billetes y reservas no hace falta: ya están en el Plan con su PDF. Cuando guardes algo en NordPass, toca «Falta guardar» y se pone en verde.</p>`;
     if (falta.length) h += `<section class="vi-dia"><h2 class="vi-h2s">Falta guardar (${falta.length})</h2>${falta.map(i => card(i)).join('')}</section>`;
     if (ok.length) h += `<section class="vi-dia"><h2 class="vi-h2s">Ya en NordPass (${ok.length})</h2>${ok.map(i => card(i)).join('')}</section>`;
     if (!np.length) h += `<p class="vi-vacio">Nada de este viaje va a NordPass.</p>`;
   }
-  box.innerHTML = h + `<button class="vi-add" data-vadd>+ Añadir al viaje</button>`;
+  lst.innerHTML = h + `<button class="vi-add" data-vadd>+ Añadir al viaje</button>`;
 }
 function itiClick(e) {
   const t = e.target;
   const m = t.closest('[data-vmodo]'); if (m) { modo = m.dataset.vmodo; try { localStorage.setItem('via-modo', modo); } catch {} render(); $('.fin.via', root)?.scrollTo?.(0, 0); return; }
   if (t.closest('[data-vadd]')) return newItem();
-  const go = t.closest('[data-vgo]'); if (go) { const el = document.getElementById(go.dataset.vgo); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('vi-flash'); setTimeout(() => el.classList.remove('vi-flash'), 1400); } return; }
-  const c = t.closest('[data-vit]'); if (!c) return;
+  const dd = t.closest('[data-vdia]'); if (dd) { selDia = dd.dataset.vdia; selItem = null; encuadre = ''; iti(); return; }
+  if (t.closest('[data-vfit]')) { encuadre = ''; selItem = null; iti(); return; }
+  if (t.closest('[data-vmx]')) { selItem = null; iti(); return; }
+  const sl = t.closest('[data-vsel]'); if (sl) return selecciona(sl.dataset.vsel);
+  if (t.closest('.leaflet-container') && !t.closest('.vm-card')) return; // toques sobre el mapa los lleva Leaflet
+  const c = t.closest('[data-vit]') || (t.closest('.vm-card') && selItem && { dataset: { vit: selItem } }); if (!c) return;
   const r = col.index.get(c.dataset.vit); if (!r) return;
   const cp = t.closest('a[data-copy]'); if (cp) { navigator.clipboard?.writeText(cp.dataset.copy).catch(() => {}); flash('Copiado «' + cp.dataset.copy + '»: pégalo en la búsqueda de NordPass'); return; }
-  if (t.closest('a')) return; // mapa, enlace: se abren solos
+  if (t.closest('a')) return; // enlaces: se abren solos
   const f = t.closest('[data-vfile]'); if (f) return openFile(r, (r.archivos || [])[+f.dataset.vfile]);
   if (t.closest('[data-vnp]')) { r.ennp = !r.ennp; save(r); flash(r.ennp ? 'Marcado como guardado en NordPass' : 'Marcado como pendiente de guardar'); return; }
   if (t.closest('[data-vdone]')) { r.estado = [first(r, 'estado') === 'hecho' ? 'porhacer' : 'hecho']; save(r); return; }
-  tI.open?.(r.id); // tocar la tarjeta: editar
+  if (t.closest('[data-vedi]')) return tI.open?.(r.id);
+  if (modo === 'iti' && r.lugar && !t.closest('.vm-card')) return selecciona(r.id); // tocar la tarjeta: verla en el mapa
+  tI.open?.(r.id);
 }
 
+let lmodo = (() => { try { return localStorage.getItem('via-lmodo') || 'cards'; } catch { return 'cards'; } })();
+const GRAD = ['#0d74ce,#12a594', '#8e4ec6,#e5484d', '#f76b15,#ffc53d', '#12a594,#30a46c', '#3e63dd,#8e4ec6', '#e5484d,#f76b15'];
+function tarjetasViajes() {
+  const box = $('#viaCards', root), hoy = hoyD();
+  const vs = viajes().sort((a, b) => (a.ida || '9999').localeCompare(b.ida || '9999'));
+  const pasado = v => (v.vuelta || v.ida) && day(v.vuelta || v.ida) < hoy || first(v, 'estado') === 'hecho';
+  const tarjeta = v => {
+    const its = items(v.id).filter(vivo), n = t => its.filter(i => first(i, 'tipo') === t).length, pend = its.filter(esPend).length;
+    const hash = [...(v.id || '')].reduce((a, c) => a + c.charCodeAt(0), 0), g = GRAD[hash % GRAD.length];
+    const datos = [n('vuelo') && `✈️ ${n('vuelo')}`, n('alojamiento') && `🏨 ${n('alojamiento')}`, n('cita') && `⭐ ${n('cita')}`, pend && `⏳ ${pend} pendientes`].filter(Boolean).join(' · ');
+    return `<a class="vt" href="#viajes/${esc(v.id)}" data-vopen="${esc(v.id)}" style="--g:linear-gradient(135deg,${g})">
+      <div class="vt-cover"><span class="vt-dest">${esc(v.destino || '')}</span>${cuenta(v) && !pasado(v) ? `<span class="vt-cuenta">${esc(cuenta(v))}</span>` : ''}</div>
+      <div class="vt-b"><b>${esc(v.nombre || 'Viaje')}</b><small>${esc(fechas(v) || 'Sin fechas')}</small>${datos ? `<span>${esc(datos)}</span>` : ''}</div></a>`;
+  };
+  const prox = vs.filter(v => !pasado(v)), past = vs.filter(pasado).reverse();
+  box.innerHTML = (prox.length ? `<h2 class="vt-h">Próximos</h2><div class="vt-grid">${prox.map(tarjeta).join('')}</div>` : '')
+    + (past.length ? `<h2 class="vt-h">Hechos</h2><div class="vt-grid pasados">${past.map(tarjeta).join('')}</div>` : '')
+    + `<button class="vi-add" data-vnuevo>+ Nuevo viaje</button>`;
+}
 function render() {
   if (!root) return;
   const v = cur && col.index.get(cur); if (cur && (!v || v.deleted)) cur = null;
   header();
   const tabla = cur && modo === 'tabla';
+  const cards = !cur && lmodo !== 'tabla';
   $('#viaLista', root).hidden = !!cur; $('#viaPlan', root).hidden = !cur;
+  $('#viaLista', root).classList.toggle('via-solo-ficha', cards); // la ficha «Editar viaje» sigue funcionando sobre las tarjetas
+  $('#viaCards', root).hidden = !cards; if (cards) tarjetasViajes();
   $('#viaPlan', root).classList.toggle('via-solo-ficha', !!cur && !tabla); // la ficha de edición sigue funcionando sobre el itinerario
   $('#viaIti', root).hidden = !cur || tabla;
-  $('.fin.via', root).classList.toggle('via-iti', !!cur && !tabla); // en la vista sencilla se desplaza toda la página (cabecera incluida)
+  $('.fin.via', root).classList.toggle('via-iti', (!!cur && !tabla) || cards); // en la vista sencilla se desplaza toda la página (cabecera incluida)
   (cur ? tI : tV)?.render();
   if (cur && !tabla) iti();
 }
-function abrir(id) { cur = id; render(); if (location.hash !== '#viajes/' + id) history.replaceState(null, '', '#viajes/' + id); }
+function abrir(id) { if (cur !== id) { selDia = null; selItem = null; encuadre = ''; } cur = id; render(); if (location.hash !== '#viajes/' + id) history.replaceState(null, '', '#viajes/' + id); }
 function lista() { cur = null; render(); if (location.hash !== '#viajes') history.replaceState(null, '', '#viajes'); }
 function listaBasica(id) {
   for (const [nombre, t, e, np] of BASICA) col.put({ id: gid(), kind: 'item', viaje: id, nombre, tipo: [t], estado: [e], nordpass: np, created: Date.now(), valores: {} }, {});
@@ -312,10 +414,16 @@ function listaBasica(id) {
 
 export async function mount(el) {
   root = el;
-  el.innerHTML = `<div class="fin via"><header class="fin-head via-head"></header><div class="tb-host" id="viaLista"></div><div class="vi" id="viaIti" hidden></div><div class="tb-host" id="viaPlan" hidden></div></div>`;
+  el.innerHTML = `<div class="fin via"><header class="fin-head via-head"></header><div class="vt-wrap" id="viaCards" hidden></div><div class="tb-host" id="viaLista"></div><div class="vi" id="viaIti" hidden><div id="viaTop"></div><div class="vm" id="viaMapa"><div class="vm-map"></div><div class="vm-days"></div><p class="vm-vacio" hidden>Añade un lugar a las cosas del plan y saldrán aquí.</p><button class="vm-fit" data-vfit aria-label="Ver todo">⤢</button><div class="vm-card" hidden></div></div><div id="viaLst"></div></div><div class="tb-host" id="viaPlan" hidden></div></div>`;
   await col.init(); await tags.init(); seedTags();
   tV = buildViajes($('#viaLista', el)); tI = buildItems($('#viaPlan', el));
   el.addEventListener('click', e => { if (cur) itiClick(e); });
+  el.addEventListener('click', e => {
+    if (cur) return;
+    const lm = e.target.closest('[data-vlmodo]'); if (lm) { lmodo = lm.dataset.vlmodo; try { localStorage.setItem('via-lmodo', lmodo); } catch {} render(); return; }
+    if (e.target.closest('[data-vnuevo]')) return newItem();
+    const o = e.target.closest('[data-vopen]'); if (o && plainClick(e)) { e.preventDefault(); abrir(o.dataset.vopen); }
+  });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-vedit],[data-vbasica],.via-back'); if (!b) return;
     if (b.classList.contains('via-back')) { if (!plainClick(e)) return; e.preventDefault(); return lista(); }

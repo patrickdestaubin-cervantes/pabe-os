@@ -713,10 +713,6 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .vi-hd{font-weight:700;font-size:13px;line-height:1.15;display:grid}.vi-hd small{font-weight:500;color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
 .vi-hi{font-size:18px;text-align:center}.vi-hn{font-weight:600;line-height:1.25;min-width:0}.vi-hp{font-size:14px}
 .vi-tag{display:inline-block;font-size:11px;font-weight:700;color:#b2470d;background:light-dark(#fff3e8,#33230f);border-radius:6px;padding:1px 6px;vertical-align:2px;white-space:nowrap}
-.vi-days{display:flex;gap:6px;overflow-x:auto;margin-top:14px;padding-bottom:2px;scrollbar-width:none}
-.vi-days button{flex:none;display:grid;place-items:center;width:46px;height:54px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);line-height:1.1}
-.vi-days small{font-size:11px;color:var(--mut);text-transform:capitalize}.vi-days b{font-size:17px}
-.vi-days .hoy{background:#F76B15;border-color:#F76B15;color:#fff}.vi-days .hoy small{color:#fff}
 /* días */
 .vi-dia{scroll-margin-top:8px}
 .vi-dia h2{display:flex;align-items:center;gap:12px;margin:26px 0 10px;font-size:17px;font-weight:700}
@@ -760,3 +756,52 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .vz-b{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 0 calc(24px + env(safe-area-inset-bottom));--vz:1}
 .vz-p{display:block;width:calc(100% * var(--vz) - 16px);max-width:calc(900px * var(--vz));height:auto;margin:0 auto 12px;background:#fff;border-radius:4px;box-shadow:0 2px 10px rgba(0,0,0,.4)}
 .vz-msg{text-align:center;color:#bbb;margin:40px 20px}
+
+/* Viajes · mapa del viaje */
+.vm{position:relative;margin:14px 0 4px;border-radius:22px;overflow:hidden;border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.08);background:#e8eef3;isolation:isolate}
+.vm[hidden]{display:none}
+.vm-map{height:clamp(320px,52vh,560px);width:100%;background:#e8eef3}
+.vm .leaflet-control-attribution{font-size:9px;background:rgba(255,255,255,.7)}
+.vm-days{position:absolute;z-index:500;top:10px;left:10px;right:10px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.vm-days::-webkit-scrollbar{display:none}
+.vm-days button{flex:none;display:grid;place-items:center;min-width:44px;height:48px;padding:0 10px;border-radius:14px;border:0;background:rgba(255,255,255,.92);color:#1c2024;box-shadow:0 2px 8px rgba(0,0,0,.15);line-height:1.1;backdrop-filter:blur(6px)}
+.vm-days small{font-size:10.5px;color:#60646c;text-transform:capitalize}.vm-days b{font-size:16px}
+.vm-days .hoy small{color:#f76b15;font-weight:700}
+.vm-days .on{background:#1c2024;color:#fff}.vm-days .on small{color:#ddd}
+.vm-fit{position:absolute;z-index:500;right:10px;bottom:22px;width:42px;height:42px;border-radius:12px;border:0;background:rgba(255,255,255,.95);color:#1c2024;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.vm-vacio{position:absolute;z-index:500;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.92);color:#1c2024;font-size:14px;text-align:center;width:min(80%,320px)}
+.vm-card{position:absolute;z-index:600;left:10px;right:10px;bottom:10px;padding:14px 14px 12px;border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.25);animation:vmup .18s ease-out}
+@keyframes vmup{from{transform:translateY(20px);opacity:0}}
+.vm-x{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:999px;border:0;background:var(--soft);color:var(--ink);font-size:14px}
+.vm-ct{display:flex;gap:10px;align-items:center;padding-right:36px}.vm-ct div{display:grid;min-width:0}.vm-ct b{font-size:16px;line-height:1.25}.vm-ct small{color:var(--mut);font-size:13px}
+.vm-ct .vi-dot{flex:none}
+.vm-l{margin:8px 0 0;font-size:13.5px;color:var(--mut)}
+.vm-card .vi-acts{margin-top:10px}
+.vm-pin{display:grid!important;place-items:center;--c:#8b8d98}
+.vm-pin b{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#fff;border:3px solid var(--c);box-shadow:0 3px 10px rgba(0,0,0,.25);font-size:17px;line-height:1;transition:transform .15s}
+.vm-pin i{position:absolute;top:36px;left:50%;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;color:#fff;background:var(--c);padding:1px 6px;border-radius:6px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.vm-pin.fin b{width:30px;height:30px;font-size:14px;border-width:2px}
+.vm-pin.fin i{top:30px}
+.vm-pin.idea b{border-style:dashed;opacity:.8;width:30px;height:30px;font-size:14px}
+.vm-pin.sel b{transform:scale(1.25);box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 30%,transparent),0 4px 14px rgba(0,0,0,.3)}
+.vm-pin.t-vuelo{--c:#0d74ce}.vm-pin.t-transporte{--c:#12a594}.vm-pin.t-alojamiento{--c:#8e4ec6}.vm-pin.t-cita{--c:#e5484d}.vm-pin.t-coche{--c:#f76b15}.vm-pin.t-actividad,.vm-pin.t-comida{--c:#30a46c}
+.vi-dot.t-vuelo{--c:#0d74ce}.vi-dot.t-transporte{--c:#12a594}.vi-dot.t-alojamiento{--c:#8e4ec6}.vi-dot.t-cita{--c:#e5484d}.vi-dot.t-coche{--c:#f76b15}
+.vi-next{margin-top:14px}
+.vi-card.sel{box-shadow:0 0 0 2px var(--c)}
+.vi-body{position:relative}
+.vi-edi{position:absolute;top:-6px;right:-4px;width:34px;height:34px;border:0;border-radius:10px;background:none;font-size:15px;opacity:.55}
+.vi-t{padding-right:30px}
+.vi-l em{font-style:normal;color:#0d74ce;font-weight:600;margin-left:4px;white-space:nowrap}
+.vi-noche{padding-top:10px;padding-bottom:10px;opacity:.85}.vi-noche .vi-t{font-size:14.5px;font-weight:600}
+/* lista de viajes en tarjetas */
+.vt-wrap{max-width:900px;padding:0 0 140px}
+.vi-tabs2{max-width:260px}
+.vt-h{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:22px 0 10px}
+.vt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.vt{display:block;border-radius:20px;overflow:hidden;background:var(--bg);border:1px solid var(--line);color:var(--ink);text-decoration:none;box-shadow:0 4px 16px rgba(0,0,0,.06)}
+.vt-cover{position:relative;height:110px;background:var(--g);display:flex;align-items:flex-end;justify-content:space-between;padding:12px 14px;color:#fff}
+.vt-cover::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 85% 10%,rgba(255,255,255,.35),transparent 55%)}
+.vt-dest{position:relative;z-index:1;font-size:13px;font-weight:600;opacity:.95;text-shadow:0 1px 3px rgba(0,0,0,.25)}
+.vt-cuenta{position:relative;z-index:1;font-size:12.5px;font-weight:700;background:rgba(0,0,0,.28);padding:4px 10px;border-radius:999px;backdrop-filter:blur(4px)}
+.vt-b{display:grid;gap:2px;padding:12px 14px 14px}.vt-b b{font-size:17px;line-height:1.25}.vt-b small{color:var(--mut);font-size:13.5px}.vt-b span{font-size:13px;margin-top:4px}
+.vt-grid.pasados .vt{opacity:.7}.vt-grid.pasados .vt-cover{height:70px;filter:saturate(.5)}
