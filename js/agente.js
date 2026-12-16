@@ -3,6 +3,7 @@
 import { supa } from './supa.js';
 import { space } from './space.js';
 import { drive } from './drive.js';
+import { registrar, bloqueo } from './uso.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const L = { get(k, d) { try { const v = localStorage.getItem('pabe:ag:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('pabe:ag:' + k, JSON.stringify(v)); } catch (e) {} } };
@@ -50,21 +51,28 @@ export const agente = {
   register(id, def) { modules[id] = def; },
   setCurrent(fn) { currentModule = fn; },
   hasKey: () => !!L.get('key', ''),
+  // Modelo del asistente (lo cambia también el módulo Ajustes) y qué claves hay puestas (sin enseñarlas)
+  models: MODELS,
+  getModel: () => L.get('model', MODELS[0][0]),
+  setModel: async m => { L.set('model', m); await pushSettings(); },
+  keys: () => ({ claude: !!L.get('key', ''), openai: !!L.get('oai', '') }),
   // Clave de OpenAI (Whisper) para transcribir grabaciones de clase. Se guarda como la de Claude (zona privada del Drive).
   openaiKey: async () => { if (!L.get('oai', '')) await pullSettings(); return L.get('oai', ''); },
   // Abre el asistente con sus ajustes (p. ej. para pegar una clave que falta)
   settings: msg => { $('#agPanel').hidden = false; renderLog(); openSettings(msg || ''); },
   ensureKey: async () => { if (!L.get('key', '')) await pullSettings(); if (!L.get('key', '')) await sharedKey(); return !!L.get('key', ''); },
   // Una sola petición a Claude (sin herramientas), p. ej. para leer letra a mano en una imagen
-  async once({ content, system = '', max_tokens = 2000, model }) {
+  async once({ content, system = '', max_tokens = 2000, model, tipo = 'Otros' }) {
     const key = L.get('key', ''); if (!key) throw new Error('sin-clave');
+    const lim = await bloqueo('claude'); if (lim) throw Object.assign(new Error(lim), { code: 'limite' });
+    model = model || L.get('model', MODELS[0][0]);
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: model || L.get('model', MODELS[0][0]), max_tokens, ...(system ? { system } : {}), messages: [{ role: 'user', content }] })
+      body: JSON.stringify({ model, max_tokens, ...(system ? { system } : {}), messages: [{ role: 'user', content }] })
     });
     if (!r.ok) throw new Error('api-' + r.status);
-    const j = await r.json(); return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
+    const j = await r.json(); await registrar('claude', tipo, { model, usage: j.usage }); return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
   },
 };
 
@@ -93,13 +101,17 @@ async function callClaude() {
   const system = systemPrompt(); // el mismo contexto durante toda la respuesta (también entre herramientas)
   const start = msgs.length;
   for (let step = 0; step < 8; step++) {
+    // el límite del mes se comprueba antes de cada petición (también entre pasos con herramientas)
+    const lim = await bloqueo('claude');
+    if (lim && !step) throw Object.assign(new Error('limite'), { status: 'limite', body: lim });
+    if (lim) return 'Me he parado a medias: ' + lim;
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
       body: JSON.stringify({ model: L.get('model', MODELS[0][0]), max_tokens: 4096, system, tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.input_schema })), messages: repair(msgs) })
     });
     if (!r.ok) { const t = await r.text().catch(() => ''); throw Object.assign(new Error('api'), { status: r.status, body: t }); }
-    const j = await r.json();
+    const j = await r.json(); await registrar('claude', 'Preguntas al asistente', { model: L.get('model', MODELS[0][0]), usage: j.usage });
     msgs.push({ role: 'assistant', content: j.content });
     // los turnos anteriores a esta pregunta no llevan razonamiento interno
     for (let k = 0; k < start; k++) { const m = msgs[k]; if (Array.isArray(m.content)) m.content = m.content.filter(c => c.type !== 'thinking' && c.type !== 'redacted_thinking'); }
@@ -147,7 +159,7 @@ async function send(text, byVoice) {
     stepEl?.remove(); stepEl = null;
     msgs.length = before; // si falla, se deshace toda la pregunta (también los pasos con herramientas a medias)
     const s = e.status;
-    bubble('err', s === 401 ? 'La clave de la API no es válida. Revísala en ajustes (⚙).' : s === 429 ? 'Demasiadas peticiones o sin saldo en la cuenta de la API. Prueba en un momento.' : s === 400 && /credit/i.test(e.body || '') ? 'La cuenta de la API no tiene saldo. Añade crédito en console.anthropic.com.' : navigator.onLine === false ? 'Sin conexión.' : 'No pude contestar (' + (s || 'error') + ')' + (() => { try { const m = JSON.parse(e.body || '{}').error?.message; return m ? ': ' + m : '.'; } catch (_) { return '.'; } })());
+    bubble('err', s === 'limite' ? e.body : s === 401 ? 'La clave de la API no es válida. Revísala en ajustes (⚙).' : s === 429 ? 'Demasiadas peticiones o sin saldo en la cuenta de la API. Prueba en un momento.' : s === 400 && /credit/i.test(e.body || '') ? 'La cuenta de la API no tiene saldo. Añade crédito en console.anthropic.com.' : navigator.onLine === false ? 'Sin conexión.' : 'No pude contestar (' + (s || 'error') + ')' + (() => { try { const m = JSON.parse(e.body || '{}').error?.message; return m ? ': ' + m : '.'; } catch (_) { return '.'; } })());
   }
   msgs = repair(clean(msgs)).slice(-40); while (msgs.length && (msgs[0].role !== 'user' || typeof msgs[0].content !== 'string')) msgs.shift();
   L.set('msgs', msgs); busy = false; $('#agPanel').classList.remove('busy');

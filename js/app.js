@@ -9,6 +9,7 @@ import * as calendario from './modules/calendario.js';
 import * as dia from './modules/dia.js';
 import * as natural from './modules/natural.js';
 import * as viajes from './modules/viajes.js';
+import * as ajustes from './modules/ajustes.js';
 import { agente, mountAgent, pullSettings } from './agente.js';
 import { plainClick } from './ui.js';
 import { OWNER_EMAIL, space } from './space.js';
@@ -23,6 +24,7 @@ const MODULOS = [
   { id: 'finanzas', nombre: 'Finanzas', descripcion: 'Movimientos, cuentas y patrimonio', mod: finanzas },
   { id: 'natural', nombre: 'Método Natural', descripcion: 'Gráficas sintotérmicas de Berna y Patrick', mod: natural },
   { id: 'viajes', nombre: 'Viajes', descripcion: 'Vuelos, alojamiento, coche, documentos y cosas que hacer de cada viaje', mod: viajes },
+  { id: 'ajustes', nombre: 'Ajustes', descripcion: 'Gasto en APIs, suscripciones, límites y saldos', mod: ajustes },
 ];
 const MODS = Object.fromEntries(MODULOS.map(m => [m.id, m]));
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -116,7 +118,7 @@ async function boot() {
   // el permiso de Google (Drive + Calendar) se pide ya, en segundo plano: así el calendario no espera a nadie
   if (supa.signedIn) drive.load().catch(() => {});
   // Dentro de la app Android: módulo Bloqueo (nativo) en la barra
-  if (window.PabeApp?.abrirBloqueo) $('#rail').insertAdjacentHTML('beforeend', '<a class="mod" data-m="bloqueo" href="#" title="Bloqueo" aria-label="Bloqueo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></a>');
+  if (window.PabeApp?.abrirBloqueo) $('#rail [data-m=ajustes]').insertAdjacentHTML('beforebegin', '<a class="mod" data-m="bloqueo" href="#" title="Bloqueo" aria-label="Bloqueo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></a>');
   $('#rail').addEventListener('click', e => { const b = e.target.closest('.mod'); if (!b || !plainClick(e)) return; e.preventDefault(); if (b.dataset.m === 'bloqueo') return window.PabeApp.abrirBloqueo(); go(b.dataset.m); });
   // «+»: en Calendario crea un evento; en el resto, una nota nueva (clic derecho → abrirlo en otra pestaña)
   $('#plus').onclick = e => { if (!plainClick(e)) return; e.preventDefault(); if (current && MODS[current].mod && !mounted.has(current)) return; if (current === 'calendario') return calendario.newEvent(); if (current === 'dia') return dia.newItem(); if (current === 'natural') return natural.newItem(); if (current === 'viajes') return viajes.newItem(); if (current !== 'notas') go('notas'); else notas.enter(); };
@@ -142,9 +144,9 @@ async function boot() {
     const be = JSON.parse(localStorage.getItem('pabe:bootErr') || 'null');
     if (be) { localStorage.removeItem('pabe:bootErr'); import('./store.js').then(({ uiPrefs }) => { const cur = uiPrefs.get('app-error') || {}; uiPrefs.set('app-error', { ...cur, lista: [...(cur.lista || []), { tipo: 'web-arranque', ...be }].slice(-20) }); }); }
   } catch (_) {}
-  const MOUNT = { calendario, notas, dia, finanzas, natural, viajes };
+  const MOUNT = { calendario, notas, dia, finanzas, natural, viajes, ajustes };
   const first = Object.keys(MOUNT).includes(current) ? current : null;
-  for (const id of [first, 'natural', 'calendario', 'notas', 'dia', 'finanzas', 'viajes'].filter((x, i, a) => x && a.indexOf(x) === i)) {
+  for (const id of [first, 'natural', 'calendario', 'notas', 'dia', 'finanzas', 'viajes', 'ajustes'].filter((x, i, a) => x && a.indexOf(x) === i)) {
     try { await MOUNT[id].mount(document.querySelector(`[data-view=${id}]`)); } catch (e) { console.error(e); }
     markMounted(id);
   }
@@ -153,6 +155,7 @@ async function boot() {
   agente.register('dia', dia.agentDef);
   agente.register('natural', natural.agentDef);
   agente.register('viajes', viajes.agentDef);
+  agente.register('ajustes', ajustes.agentDef);
   agente.register('notas', notas.agentDef); agente.setCurrent(() => current || 'notas'); mountAgent();
 
   on('sync', paintSync); supa.onAuth(paintSync);

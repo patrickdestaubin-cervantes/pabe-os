@@ -310,7 +310,7 @@ async function leer(g, { auto = false } = {}) {
           const content = [];
           for (const p of pend.slice(0, 90)) { content.push({ type: 'text', text: p.z === 'notas' ? 'notas:' : `${p.z === 'cerv' ? 'cervix' : p.z} · columna ${p.c}:` }); content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: await recorte(p.list.map(o => o.s), p.b, p.z === 'notas' ? 1.5 : 4) } }); }
           content.push({ type: 'text', text: 'Lee estas casillas y responde solo con el JSON.' });
-          const out = await agente.once({ system: LEER_SYS, content, max_tokens: 2000 });
+          const out = await agente.once({ system: LEER_SYS, content, max_tokens: 2000, tipo: 'Leer gráficas (Método Natural)' });
           leidos = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
         } catch (e) { console.warn('leer hoja', e); if (!auto) flash('No he podido leer la letra (' + (String(e.message || e).startsWith('api-') ? 'Claude: ' + e.message : 'sin conexión') + '). Las temperaturas sí.'); }
       } else if (!auto) flash('Para leer las horas y el moco, pon tu clave de Claude en el asistente (✦ → ⚙). Las temperaturas ya están.');
