@@ -143,6 +143,7 @@ function buildItems(el) {
       // la hora entra en la fecha solo para ordenar (la celda muestra el día)
       { id: 'fecha', nombre: 'Fecha', tipo: 'date', basica: true, get: r => r.fecha ? r.fecha + (r.hora ? 'T' + r.hora : '') : '', set: (r, v) => { r.fecha = v ? String(v).slice(0, 10) : ''; } },
       field('hora', 'Hora', 'text'),
+      field('llega', 'Hora de llegada', 'text'),
       field('hasta', 'Hasta', 'date'),
       tagProp('estado', 'Estado', 'iestado', { single: true }),
       field('lugar', 'Lugar / dirección', 'text'),
@@ -200,6 +201,9 @@ const fmtMes = new Intl.DateTimeFormat('es-ES', { month: 'short' });
 const corto = d => fmtCorto.format(day(d)).replace('.', '').replace(/^./, c => c.toUpperCase());
 const HITO = ['vuelo', 'transporte', 'alojamiento', 'cita', 'coche'];
 const hhmm = i => i.hora ? i.hora.slice(0, 5) : '';
+const esHotel = i => first(i, 'tipo') === 'alojamiento';
+// en el plan del día el hotel va al final: su hora es «desde», no una cita
+const ordenPlan = (a, b) => ((a.fecha || '').slice(0, 10) + (esHotel(a) ? '98' : a.hora || '99')).localeCompare((b.fecha || '').slice(0, 10) + (esHotel(b) ? '98' : b.hora || '99'));
 const npLink = i => `<a class="vi-mini vi-npa" href="${esc(npUrl())}" ${/^(market|intent):/.test(npUrl()) ? '' : 'target="_blank" '}rel="noopener" data-copy="${esc(i.nombre || '')}">🔑 NordPass</a>`;
 function npChip(i) {
   if (!i.nordpass) return '';
@@ -217,7 +221,7 @@ function card(i, opts = {}) {
   ].join('');
   if (opts.noche) return `<article class="vi-card vi-noche t-${esc(t)}" data-vit="${esc(i.id)}"><div class="vi-rail"><span class="vi-dot">🌙</span></div><div class="vi-body"><div class="vi-t">Noche en ${esc(i.nombre || '')}</div>${i.lugar ? `<span class="vi-l">📍 ${esc(i.lugar)}</span>` : ''}</div></article>`;
   return `<article class="vi-card t-${esc(t)}${st === 'hecho' ? ' hecho' : ''}${i.id === selItem ? ' sel' : ''}" id="vi-${esc(i.id)}" data-vit="${esc(i.id)}">
-    <div class="vi-rail"><b>${esc(hhmm(i))}</b><span class="vi-dot">${ICON[t] || '•'}</span></div>
+    <div class="vi-rail">${t === 'alojamiento' && hhmm(i) ? '<small>desde</small>' : ''}<b>${esc(hhmm(i))}</b><span class="vi-dot">${ICON[t] || '•'}</span>${i.llega ? `<small>llega</small><b>${esc(String(i.llega).slice(0, 5))}</b>` : ''}</div>
     <div class="vi-body">
       <button class="vi-edi" data-vedi aria-label="Editar">✏️</button>
       <div class="vi-t">${esc(i.nombre || 'Sin nombre')}${pend ? ` <span class="vi-tag">${esc(tagName('iestado', st))}</span>` : ''}</div>
@@ -322,11 +326,12 @@ async function pintaMapa(v, its) {
       capa.addLayer(L.polyline(linea, { color: vuelo ? '#0d74ce' : '#12a594', weight: 3, opacity: .9, dashArray: vuelo ? '2 8' : null, lineCap: 'round' }));
       const cods = (String(i.lugar).match(/\(([A-Z]{3})\)/g) || []).map(x => x.slice(1, 4));
       pin(g.a, i, hhmm(i) || cods[0] || '');
+      const llega = i.llega ? String(i.llega).slice(0, 5) : cods[1] || '';
       const n2 = desv(g.b), dx2 = n2 ? (n2 % 2 ? 1 : -1) * Math.ceil(n2 / 2) * 40 : 0;
-      const fin = L.marker(g.b, { icon: L.divIcon({ className: `vm-pin fin t-${t}`, html: `<b>${vuelo ? '🛬' : '🏁'}</b>${cods[1] ? `<i>${cods[1]}</i>` : ''}`, iconSize: [30, 30], iconAnchor: [15 - dx2, 15] }) });
+      const fin = L.marker(g.b, { icon: L.divIcon({ className: `vm-pin fin t-${t}`, html: `<b>${vuelo ? '🛬' : '🏁'}</b>${llega ? `<i>${esc(llega)}</i>` : ''}`, iconSize: [30, 30], iconAnchor: [15 - dx2, 15] }) });
       fin.on('click', () => selecciona(i.id, false)); capa.addLayer(fin); pts.push(g.b);
       if (vuelo) pts.push(...linea.filter((_, k) => k % 12 === 0));
-    } else { pin(g.a, i, hhmm(i)); if (first(i, 'estado') !== 'idea') nucleo.push(g.a); }
+    } else { pin(g.a, i, t === 'alojamiento' ? '' : hhmm(i)); if (first(i, 'estado') !== 'idea') nucleo.push(g.a); }
   }
   // «Todo»: se encuadra el destino (hoteles, citas…); los vuelos y trayectos se ven al alejar o al tocar su día
   const enc = todo && nucleo.length >= 2 && distintos(nucleo) ? nucleo : pts;
@@ -334,7 +339,7 @@ async function pintaMapa(v, its) {
   if (clave !== encuadre) {
     encuadre = clave;
     if (enc.length === 1) mapa_.setView(enc[0], 14, { animate: false });
-    else if (enc.length) mapa_.fitBounds(L.latLngBounds(enc), { paddingTopLeft: [72, 100], paddingBottomRight: [72, 48], maxZoom: 15, animate: false });
+    else if (enc.length) mapa_.fitBounds(L.latLngBounds(enc), { paddingTopLeft: [56, 48], paddingBottomRight: [72, 48], maxZoom: 15, animate: false });
     else if (buscando.size) encuadre = ''; // aún se están buscando sitios: se encuadra cuando lleguen
     else if (v.destino) { const yo = ++turno; geo({ lugar: v.destino }).then(g0 => { if (yo === turno && g0?.a) mapa_.setView(g0.a, 9, { animate: false }); }); }
     else mapa_.setView([30, -30], 2, { animate: false });
@@ -344,8 +349,8 @@ async function pintaMapa(v, its) {
   if (r && foco && r.geo?.a) { // centrar lo elegido en el hueco que deja la ficha de abajo
     foco = false;
     const ch = card.offsetHeight + 20, g = r.geo;
-    if (g.b) mapa_.fitBounds(L.latLngBounds(g.b && first(r, 'tipo') === 'vuelo' ? arco(g.a, g.b) : [g.a, g.b]), { paddingTopLeft: [60, 100], paddingBottomRight: [60, ch], maxZoom: 13, animate: false });
-    else { const z = Math.max(mapa_.getZoom(), 14), H = mapa_.getSize().y, off = H / 2 - (96 + (H - ch)) / 2; mapa_.setView(mapa_.unproject(mapa_.project(L.latLng(g.a), z).add([0, off]), z), z, { animate: false }); }
+    if (g.b) mapa_.fitBounds(L.latLngBounds(g.b && first(r, 'tipo') === 'vuelo' ? arco(g.a, g.b) : [g.a, g.b]), { paddingTopLeft: [60, 40], paddingBottomRight: [60, ch], maxZoom: 13, animate: false });
+    else { const z = Math.max(mapa_.getZoom(), 14), H = mapa_.getSize().y, off = H / 2 - (20 + (H - ch)) / 2; mapa_.setView(mapa_.unproject(mapa_.project(L.latLng(g.a), z).add([0, off]), z), z, { animate: false }); }
   }
   $('.vm-vacio', box).hidden = pts.length > 0 || buscando.size > 0;
 }
@@ -368,7 +373,7 @@ function iti() {
     const prox = proximo(its);
     top.innerHTML = ckViaje(v) + (prox ? `<button class="vi-next" data-vsel="${esc(prox.id)}"><span>Lo próximo</span><b>${ICON[first(prox, 'tipo')] || '•'} ${esc(prox.nombre)}</b><i>${esc(corto(prox.fecha))}${hhmm(prox) ? ' · ' + esc(hhmm(prox)) : ''}${(prox.archivos || []).length ? ' · 📄 billete' : ''}</i></button>` : '');
     $('.vm-days', mb).innerHTML = `<button data-vdia="todo" class="${selDia === 'todo' ? 'on' : ''}"><b>Todo</b></button>` + dias.map((d, k) => `<button data-vdia="${d}" class="${d === selDia ? 'on' : ''}${d === hoy ? ' hoy' : ''}"><small>${esc(fmtCorto.format(day(d)).split(' ')[0].replace('.', ''))}</small><b>${day(d).getDate()}</b></button>`).join('');
-    const conFecha = its.filter(i => i.fecha && first(i, 'estado') !== 'idea').sort(ordenHora);
+    const conFecha = its.filter(i => i.fecha && first(i, 'estado') !== 'idea').sort(ordenPlan);
     const verDias = selDia === 'todo' ? dias : [selDia];
     h += verDias.map(d => {
       const del = conFecha.filter(i => enDia(i, d)), dd = day(d), k = dias.indexOf(d);
@@ -408,7 +413,7 @@ function itiClick(e) {
   if (t.closest('.ck-row,.ck-add')) return; // marcar y escribir: lo llevan 'change' y 'submit'
   const dd = t.closest('[data-vdia]'); if (dd) { selDia = dd.dataset.vdia; selItem = null; encuadre = ''; iti(); return; }
   if (t.closest('[data-vfit]')) { encuadre = ''; selItem = null; iti(); return; }
-  if (t.closest('[data-vmx]')) { selItem = null; iti(); return; }
+  if (t.closest('[data-vmx]')) { selItem = null; encuadre = ''; iti(); return; }
   const sl = t.closest('[data-vsel]'); if (sl) return selecciona(sl.dataset.vsel);
   if (t.closest('.leaflet-container') && !t.closest('.vm-card')) return; // toques sobre el mapa los lleva Leaflet
   const c = t.closest('[data-vit]') || (t.closest('.vm-card') && selItem && { dataset: { vit: selItem } }); if (!c) return;
@@ -468,7 +473,7 @@ function listaBasica(id) {
 
 export async function mount(el) {
   root = el;
-  el.innerHTML = `<div class="fin via"><header class="fin-head via-head"></header><div class="vt-wrap" id="viaCards" hidden></div><div class="tb-host" id="viaLista"></div><div class="vi" id="viaIti" hidden><div id="viaTop"></div><div class="vm" id="viaMapa"><div class="vm-map"></div><div class="vm-days"></div><p class="vm-vacio" hidden>Añade un lugar a las cosas del plan y saldrán aquí.</p><button class="vm-fit" data-vfit aria-label="Ver todo">⤢</button><div class="vm-card" hidden></div></div><div id="viaLst"></div></div><div class="tb-host" id="viaPlan" hidden></div></div>`;
+  el.innerHTML = `<div class="fin via"><header class="fin-head via-head"></header><div class="vt-wrap" id="viaCards" hidden></div><div class="tb-host" id="viaLista"></div><div class="vi" id="viaIti" hidden><div id="viaTop"></div><div class="vm" id="viaMapa"><div class="vm-in"><div class="vm-map"></div><p class="vm-vacio" hidden>Añade un lugar a las cosas del plan y saldrán aquí.</p><button class="vm-fit" data-vfit aria-label="Ver todo">⤢</button><div class="vm-card" hidden></div></div><div class="vm-days"></div></div><div id="viaLst"></div></div><div class="tb-host" id="viaPlan" hidden></div></div>`;
   await col.init(); await tags.init(); seedTags();
   tV = buildViajes($('#viaLista', el)); tI = buildItems($('#viaPlan', el));
   el.addEventListener('click', e => { if (cur) itiClick(e); });
