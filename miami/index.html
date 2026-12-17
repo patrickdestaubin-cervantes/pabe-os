@@ -194,11 +194,22 @@ function render() {
   m.textContent = '';
   if (!K) {
     const lp = el('div', { class: 'lockpage' });
-    lp.appendChild(el('p', {}, 'Para ver el plan, mantén pulsado el enlace que te ha pasado Patrick, cópialo y pégalo aquí.'));
-    const inp = el('input', { type: 'text', placeholder: 'Pega aquí el enlace', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', style: 'width:100%;max-width:420px;padding:12px;font:inherit;border:1px solid var(--line);border-radius:12px;margin:8px 0' });
-    const ok = el('button', { type: 'button', class: 'btn' }, 'Abrir el plan');
-    ok.onclick = () => { const k = sacaK(inp.value); if (!k) { toast('Ese enlace no lleva la clave'); return; } K = k; localStorage.setItem('miami-k', K); render(); load(); };
-    lp.appendChild(inp); lp.appendChild(el('br')); lp.appendChild(ok); m.appendChild(lp); return;
+    lp.appendChild(el('p', { style: 'font-size:18px;color:var(--ink,inherit)' }, 'Escribe el PIN de 4 números que te ha dado Patrick'));
+    const inp = el('input', { type: 'tel', inputmode: 'numeric', maxlength: '4', placeholder: '····', autocomplete: 'off', style: 'width:160px;padding:14px;font:inherit;font-size:28px;letter-spacing:.4em;text-align:center;border:1px solid var(--line);border-radius:14px;margin:8px 0' });
+    const ok = el('button', { type: 'button', class: 'btn' }, 'Entrar');
+    const entrar = async () => {
+      const v = inp.value.trim(); let k = sacaK(v);
+      if (!k) {
+        if (!/^\d{4}$/.test(v)) { toast('Son 4 números'); return; }
+        ok.disabled = true;
+        try { const r = await fetch(SB.replace('/viaje_web', '/rpc/viaje_web_entrar'), { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: v }) }); k = r.ok ? sacaK(await r.json()) : ''; if (!k) toast(r.ok ? 'PIN incorrecto' : 'No se pudo comprobar. Prueba otra vez.'); }
+        catch (e) { toast('Sin conexión. Prueba otra vez.'); }
+        ok.disabled = false; if (!k) { inp.value = ''; inp.focus(); return; }
+      }
+      K = k; localStorage.setItem('miami-k', K); render(); load();
+    };
+    ok.onclick = entrar; inp.oninput = () => { if (/^\d{4}$/.test(inp.value.trim())) entrar(); };
+    lp.appendChild(inp); lp.appendChild(el('br')); lp.appendChild(ok); m.appendChild(lp); setTimeout(() => inp.focus(), 50); return;
   }
   const who = el('div', { class: 'who' });
   ['Patrick', 'Gracia'].forEach(n => { const b = el('button', { type: 'button', 'aria-pressed': String(me === n) }, n); b.onclick = () => { me = n; localStorage.setItem('miami-yo', n); render(); }; who.appendChild(b); });
