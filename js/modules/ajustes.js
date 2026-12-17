@@ -22,6 +22,7 @@ const num = v => v === '' || v == null || isNaN(+v) ? '' : +v;
 const SYS = {
   periodo: ['aj-periodo', 'Periodicidad (Ajustes)', [['uso', 'Por uso', '#0090FF'], ['mensual', 'Mensual', '#3E63DD'], ['trimestral', 'Trimestral', '#8E4EC6'], ['semestral', 'Semestral', '#D6409F'], ['anual', 'Anual', '#F76B15'], ['gratis', 'Gratis', '#8B8B94']]],
   estado: ['aj-estado', 'Estado (Ajustes)', [['activa', 'Activa', '#46A758'], ['revisar', 'Revisar', '#E2A400'], ['cancelar', 'Cancelar', '#E5484D'], ['cancelada', 'Cancelada', '#8B8B94']]],
+  paga: ['aj-paga', 'Quién lo paga (Ajustes)', [['personal', 'Cuenta personal', '#3E63DD'], ['empresa', 'Empresa', '#F76B15']]],
   tipo: ['aj-tipo', 'Para qué (Ajustes)', [['pabe', 'PABE', '#12A594'], ['personal', 'Personal', '#3E63DD'], ['familia', 'Familia', '#D6409F']]],
 };
 function seedTags() {
@@ -66,7 +67,7 @@ function mensual(r) {
 function resumen() {
   const t = totales(), cb = cambio(), hoy = new Date(), dias = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate(), d = hoy.getDate();
   const api = (t.claude.usd + t.openai.usd) * cb, ritmo = api / d * dias;
-  const fijos = subs().filter(r => !r.auto).reduce((s, r) => s + mensual(r), 0);
+  const fijos = subs().filter(r => !r.auto && first(r, 'paga') !== 'empresa').reduce((s, r) => s + mensual(r), 0); /* lo que paga la empresa no cuenta en tu gasto */
   const prev = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1), tp = totales(mesDe(prev));
   return { t, api, ritmo, fijos, total: api + fijos, prevision: ritmo + fijos, prevApi: (tp.claude.usd + tp.openai.usd) * cb, presupuesto: +cfg().presupuesto || 0, dias, d };
 }
@@ -90,7 +91,7 @@ function paintResumen() {
    <div class="aj-kpis">
     <div class="aj-k"><span>Gasto previsto en ${esc(mes)}</span><b>${eur.format(r.prevision)}</b><small>${r.presupuesto ? 'de ' + eur.format(r.presupuesto) + ' de presupuesto' : 'sin presupuesto'}</small></div>
     <div class="aj-k"><span>APIs de PABE (hasta hoy)</span><b>${eur.format(r.api)}</b><small>a este ritmo ≈ ${eur.format(r.ritmo)} a fin de mes</small></div>
-    <div class="aj-k"><span>Suscripciones y servicios</span><b>${eur.format(r.fijos)}</b><small>al mes · ${subs().filter(s => !s.auto && mensual(s) > 0).length} de pago</small></div>
+    <div class="aj-k"><span>Suscripciones y servicios</span><b>${eur.format(r.fijos)}</b><small>al mes, cuenta personal · ${subs().filter(s => !s.auto && mensual(s) > 0 && first(s, 'paga') !== 'empresa').length} de pago${(() => { const e = subs().filter(s => first(s, 'paga') === 'empresa').reduce((a, s) => a + mensual(s), 0); return e ? ' · empresa ' + eur.format(e) : ''; })()}</small></div>
    </div>
    ${r.presupuesto ? `<div class="aj-bar ${cls}"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}
    <p class="aj-msg ${cls}">${esc(estado)}</p>
@@ -176,16 +177,19 @@ const field = (id, nombre, tipo, extra = {}) => ({ id, nombre, tipo, basica: tru
 function buildTabla(el) {
   return createTable(el, {
     key: 'aj-subs', newLabel: 'Nuevo servicio', newRow: 'Añadir una suscripción o servicio', empty: 'Aún no hay servicios.',
-    defaultSort: { id: 'mensual', dir: -1 }, defaultHidden: ['creado'], cardProps: ['mensual', 'periodo', 'estado', 'proximo'],
+    defaultSort: { id: 'mensual', dir: -1 }, defaultHidden: ['creado'], cardProps: ['mensual', 'paga', 'periodo', 'estado', 'proximo'],
     views: [
       { id: 'activas', nombre: 'Activas', filter: r => first(r, 'estado') !== 'cancelada' },
       { id: 'pago', nombre: 'De pago', filter: r => mensual(r) > 0 || (r.auto && first(r, 'estado') !== 'cancelada') },
+      { id: 'personal', nombre: 'Cuenta personal', filter: r => first(r, 'paga') !== 'empresa' && first(r, 'estado') !== 'cancelada' },
+      { id: 'empresa', nombre: 'Empresa', filter: r => first(r, 'paga') === 'empresa' },
       { id: 'revisar', nombre: 'Revisar', filter: r => ['revisar', 'cancelar'].includes(first(r, 'estado')) },
       { id: 'all', nombre: 'Todas' },
     ],
     props: () => [
       field('nombre', 'Servicio', 'title'),
       { id: 'importe', nombre: 'Importe', tipo: 'money', basica: true, get: r => r.auto ? '' : r.importe, set: (r, v) => { if (!r.auto) r.importe = v; } },
+      tagProp('paga', 'Lo paga', 'paga', { single: true }),
       tagProp('periodo', 'Periodicidad', 'periodo', { single: true }),
       { id: 'mensual', nombre: 'Al mes', tipo: 'money', basica: true, readonly: true, get: r => Math.round(mensual(r) * 100) / 100 },
       field('proximo', 'Próximo cobro', 'date'),
@@ -197,7 +201,7 @@ function buildTabla(el) {
     ],
     custom: () => cfg().propsSub || [], saveCustom: arr => col.setCfg({ ...cfg(), propsSub: arr }),
     rows: subs, save,
-    create: nombre => { const r = { id: gid(), kind: 'sub', nombre, periodo: ['mensual'], estado: ['activa'], tipo: ['personal'], importe: '', created: Date.now(), valores: {} }; col.put(r, {}); return col.index.get(r.id); },
+    create: nombre => { const r = { id: gid(), kind: 'sub', nombre, paga: ['personal'], periodo: ['mensual'], estado: ['activa'], tipo: ['personal'], importe: '', created: Date.now(), valores: {} }; col.put(r, {}); return col.index.get(r.id); },
     remove: r => col.remove(r.id),
     duplicate: r => col.put({ ...JSON.parse(JSON.stringify(r)), id: gid(), nombre: r.nombre + ' (copia)', auto: undefined, created: Date.now() }, {}),
     rowActions: [{ label: 'Marcar para cancelar', run: r => { r.estado = ['cancelar']; save(r); } }, { label: 'Marcar como cancelada', run: r => { r.estado = ['cancelada']; save(r); } }],

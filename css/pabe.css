@@ -865,3 +865,9 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 @media (min-width:701px){.aj{padding-right:calc(clamp(16px,3vw,36px) + 52px)}}
 .aj-btns button{white-space:nowrap}
 @media (max-width:700px){.aj-uso b{font-size:18px}.aj-uso em{display:block;font-size:12px}.aj-t th:nth-child(3),.aj-t td:nth-child(3),.aj-t th:nth-child(4),.aj-t td:nth-child(4){display:none}.aj-btns button{flex:1;padding:0 10px}}
+/* Suscripciones y gastos (antes «Ajustes») dentro de Finanzas */
+.fin .fin-aj{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+.fin .fin-aj[hidden]{display:none}
+.fin-aj .aj{position:static;inset:auto;overflow:visible;padding:4px 0 96px}
+.fin-aj .aj-head{display:none}
+@media (max-width:700px){.fin-aj .aj{padding:4px 0 96px}}

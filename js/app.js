@@ -24,7 +24,6 @@ const MODULOS = [
   { id: 'finanzas', nombre: 'Finanzas', descripcion: 'Movimientos, cuentas y patrimonio', mod: finanzas },
   { id: 'natural', nombre: 'Método Natural', descripcion: 'Gráficas sintotérmicas de Berna y Patrick', mod: natural },
   { id: 'viajes', nombre: 'Viajes', descripcion: 'Vuelos, alojamiento, coche, documentos y cosas que hacer de cada viaje', mod: viajes },
-  { id: 'ajustes', nombre: 'Ajustes', descripcion: 'Gasto en APIs, suscripciones, límites y saldos', mod: ajustes },
 ];
 const MODS = Object.fromEntries(MODULOS.map(m => [m.id, m]));
 const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,6 +39,7 @@ const PLUS = { calendario: ['#calendario/nuevo', 'Evento nuevo'], dia: ['#dia/nu
 // Módulos ya montados. Si se pulsa uno antes de que termine de montarse, se muestra en cuanto esté (sin esperar al resto).
 const mounted = new Set(); let pending = null;
 function go(m, keep, sub) {
+  if (m === 'ajustes') { m = 'finanzas'; sub = 'aj'; } /* Ajustes es ahora una pestaña de Finanzas */
   if (!MODS[m]) m = 'notas';
   if (current && current !== m && mounted.has(current)) MODS[current].mod?.leave?.();
   const entering = current !== m; current = m;
@@ -118,7 +118,7 @@ async function boot() {
   // el permiso de Google (Drive + Calendar) se pide ya, en segundo plano: así el calendario no espera a nadie
   if (supa.signedIn) drive.load().catch(() => {});
   // Dentro de la app Android: módulo Bloqueo (nativo) en la barra
-  if (window.PabeApp?.abrirBloqueo) $('#rail [data-m=ajustes]').insertAdjacentHTML('beforebegin', '<a class="mod" data-m="bloqueo" href="#" title="Bloqueo" aria-label="Bloqueo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></a>');
+  if (window.PabeApp?.abrirBloqueo) $('#rail [data-m=viajes]').insertAdjacentHTML('afterend', '<a class="mod" data-m="bloqueo" href="#" title="Bloqueo" aria-label="Bloqueo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></a>');
   $('#rail').addEventListener('click', e => { const b = e.target.closest('.mod'); if (!b || !plainClick(e)) return; e.preventDefault(); if (b.dataset.m === 'bloqueo') return window.PabeApp.abrirBloqueo(); go(b.dataset.m); });
   // «+»: en Calendario crea un evento; en el resto, una nota nueva (clic derecho → abrirlo en otra pestaña)
   $('#plus').onclick = e => { if (!plainClick(e)) return; e.preventDefault(); if (current && MODS[current].mod && !mounted.has(current)) return; if (current === 'calendario') return calendario.newEvent(); if (current === 'dia') return dia.newItem(); if (current === 'natural') return natural.newItem(); if (current === 'viajes') return viajes.newItem(); if (current !== 'notas') go('notas'); else notas.enter(); };
@@ -144,9 +144,9 @@ async function boot() {
     const be = JSON.parse(localStorage.getItem('pabe:bootErr') || 'null');
     if (be) { localStorage.removeItem('pabe:bootErr'); import('./store.js').then(({ uiPrefs }) => { const cur = uiPrefs.get('app-error') || {}; uiPrefs.set('app-error', { ...cur, lista: [...(cur.lista || []), { tipo: 'web-arranque', ...be }].slice(-20) }); }); }
   } catch (_) {}
-  const MOUNT = { calendario, notas, dia, finanzas, natural, viajes, ajustes };
+  const MOUNT = { calendario, notas, dia, finanzas, natural, viajes }; /* Ajustes vive dentro de Finanzas (pestaña «Suscripciones») */
   const first = Object.keys(MOUNT).includes(current) ? current : null;
-  for (const id of [first, 'natural', 'calendario', 'notas', 'dia', 'finanzas', 'viajes', 'ajustes'].filter((x, i, a) => x && a.indexOf(x) === i)) {
+  for (const id of [first, 'natural', 'calendario', 'notas', 'dia', 'finanzas', 'viajes'].filter((x, i, a) => x && a.indexOf(x) === i)) {
     try { await MOUNT[id].mount(document.querySelector(`[data-view=${id}]`)); } catch (e) { console.error(e); }
     markMounted(id);
   }
