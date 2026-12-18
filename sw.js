@@ -1,5 +1,5 @@
 // PABE OS — con conexión usa siempre la última versión; sin conexión, la copia guardada
-const C = 'pabe-v126'
+const C = 'pabe-v127'
 const MAPA = 'pabe-mapa'; // trozos de mapa ya vistos: se guardan para verlos sin conexión
 const SHARE = 'pabe-share'; // lo compartido desde otras apps espera aquí hasta que Notas lo convierte en nota
 const SHELL = ['./', 'index.html', 'css/pabe.css', 'css/calendario.css', 'js/app.js', 'js/ui.js', 'js/handfont.js', 'js/space.js', 'js/config.js', 'js/drive.js', 'js/supa.js', 'js/store.js', 'js/tabla.js', 'js/visor.js', 'js/hoja.js', 'js/agente.js', 'js/modules/notas.js', 'js/modules/finanzas.js', 'js/modules/calendario.js', 'js/modules/dia.js', 'js/modules/natural.js', 'js/modules/viajes.js', 'js/modules/viajes-mapa.js', 'js/modules/ajustes.js', 'js/uso.js', 'js/vendor/leaflet/leaflet-src.esm.js', 'js/vendor/leaflet/leaflet.css', 'js/vendor/pdf.min.mjs', 'js/vendor/pdf.worker.min.mjs', 'js/ot-plantilla.js', 'js/mn-plantilla.js', 'js/mano.js', 'js/gcal.js', 'js/clase.js', 'icon.svg', 'manifest.webmanifest'];

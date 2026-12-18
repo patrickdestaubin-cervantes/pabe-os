@@ -222,7 +222,7 @@ const icono = i => { const m = String(i.nombre || '').match(/^\p{Extended_Pictog
 const sinIcono = i => String(i.nombre || '').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
 const esIdea = i => first(i, 'estado') === 'idea';
 // vistas del mapa que no son un día: «ideas» (todas) o «ico:🛍» (solo las ideas con ese icono, p. ej. compras)
-const NOM_ICO = { '🛍': 'Compras', '🛍️': 'Compras', '🍽️': 'Comer', '🏖️': 'Playas' };
+const NOM_ICO = { '🛍': 'Compras', '🛍️': 'Compras', '🍽': 'Comer en el súper', '🍽️': 'Comer en el súper', '🛒': 'Supermercados', '💊': 'Farmacias', '🏖️': 'Playas' };
 const vIdeas = s => s === 'ideas' || String(s || '').startsWith('ico:');
 const enVista = (i, s) => esIdea(i) && (s === 'ideas' || icono(i) === String(s).slice(4));
 const hhmm = i => i.hora ? i.hora.slice(0, 5) : '';
