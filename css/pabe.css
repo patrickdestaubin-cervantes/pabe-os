@@ -773,6 +773,11 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .vm-days .hoy small{color:#f76b15;font-weight:700}
 .vm-days .on{background:var(--ink);color:var(--bg)}.vm-days .on small{color:inherit;opacity:.75}
 .vm-fit{position:absolute;z-index:500;right:10px;bottom:22px;width:42px;height:42px;border-radius:12px;border:0;background:rgba(255,255,255,.95);color:#1c2024;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.vm-fs{position:absolute;z-index:500;right:10px;top:10px;width:42px;height:42px;border-radius:12px;border:0;background:rgba(255,255,255,.95);color:#1c2024;font-size:19px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.vm.full{position:fixed;inset:0;z-index:5000;margin:0;border-radius:0;border:0;display:flex;flex-direction:column;background:var(--bg)}
+.vm.full .vm-in{flex:1;min-height:0}.vm.full .vm-map{height:100%}
+.vm.full .vm-fs{top:calc(10px + env(safe-area-inset-top))}
+.vm.full .vm-days{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 .vm-vacio{position:absolute;z-index:500;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.92);color:#1c2024;font-size:14px;text-align:center;width:min(80%,320px)}
 .vm-card{position:absolute;z-index:600;left:10px;right:10px;bottom:10px;padding:14px 14px 12px;border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.25);animation:vmup .18s ease-out}
 @keyframes vmup{from{transform:translateY(20px);opacity:0}}
@@ -787,6 +792,7 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .vm-pin.fin b{width:30px;height:30px;font-size:14px;border-width:2px}
 .vm-pin.fin i{top:30px}
 .vm-pin.idea b{border-style:dashed;opacity:.8;width:30px;height:30px;font-size:14px}
+.vm-pin.nom{--c:#d6409f}.vm-pin.nom i{font-size:11.5px;max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .vm-pin.sel b{transform:scale(1.25);box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 30%,transparent),0 4px 14px rgba(0,0,0,.3)}
 .vm-pin.t-vuelo{--c:#0d74ce}.vm-pin.t-transporte{--c:#12a594}.vm-pin.t-alojamiento{--c:#8e4ec6}.vm-pin.t-cita{--c:#e5484d}.vm-pin.t-coche{--c:#f76b15}.vm-pin.t-actividad,.vm-pin.t-comida{--c:#30a46c}
 .vi-dot.t-vuelo{--c:#0d74ce}.vi-dot.t-transporte{--c:#12a594}.vi-dot.t-alojamiento{--c:#8e4ec6}.vi-dot.t-cita{--c:#e5484d}.vi-dot.t-coche{--c:#f76b15}
