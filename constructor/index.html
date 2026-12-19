@@ -83,6 +83,12 @@ h2{font-size:clamp(24px,4.4vw,34px);line-height:1.1;margin:18px 0 6px;font-weigh
 .prog i{display:block;height:100%;background:var(--green)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 [hidden]{display:none!important}
+.gear{background:none;border:0;font-size:24px;color:#1b1f2a;opacity:.55;cursor:pointer;padding:6px;margin-left:4px}
+#homeBtn:not([hidden])+.gear{margin-left:4px}
+#homeBtn[hidden]+.gear{margin-left:auto}
+.ovl{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.setp{max-width:460px;width:100%}
+.setp input{width:100%;font:500 17px Fredoka,sans-serif;padding:12px;border:3px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
 html{-webkit-tap-highlight-color:transparent}
 body{user-select:none;-webkit-user-select:none;overscroll-behavior-y:contain}
 input{user-select:text}
@@ -94,8 +100,16 @@ input{user-select:text}
   <svg class="logo" id="logo" viewBox="0 0 46 46"></svg>
   <h1>Constructor de Pedro</h1>
   <button class="home" id="homeBtn" hidden>Inicio</button>
+  <button class="gear" id="gearBtn" aria-label="Ajustes para mayores">⚙</button>
 </div></header>
 <main class="wrap" id="app"></main>
+<div class="ovl" id="ovl" hidden><form class="panel setp" id="setF">
+ <h3>Ajustes (para mayores)</h3>
+ <p class="sub">Para que Pedro pueda inventar construcciones nuevas, pega aquí la clave de la API de Claude (la misma que usa PABE). Se guarda solo en esta tablet.</p>
+ <input id="keyIn" type="password" autocomplete="off" placeholder="sk-ant-…">
+ <p class="sub" id="keyMsg"></p>
+ <div class="bar" style="position:static"><button type="button" class="btn white" id="keyClose">Cerrar</button><button class="btn green">Guardar</button></div>
+</form></div>
 
 <script>
 {
@@ -445,7 +459,7 @@ function homeV(){
  document.getElementById('askF').onsubmit=e=>{e.preventDefault();const q=document.getElementById('q').value.trim();if(q)search(q)};
  setupMic();
 }
-function search(q){const t=q.toLowerCase();if(/grande|muñec|interior/.test(t))bigMode=true;const cat=CATS.find(c=>c.k.some(k=>t.includes(k))||t.includes(c.name.toLowerCase()));go({v:'list',cat:cat?cat.id:null,q})}
+function search(q){const t=q.toLowerCase();if(/grande|muñec|interior/.test(t))bigMode=true;const cat=CATS.find(c=>c.k.some(k=>t.includes(k))||t.includes(c.name.toLowerCase()));go({v:'list',cat:cat?cat.id:null,q,auto:!cat})}
 function listV(){
  const c=CATS.find(x=>x.id===view.cat);const list=view.cat==='mios'?saved:c?MODELS.filter(m=>inCat(m,c.id)).sort((a,b)=>(b.big?1:0)-(a.big?1:0)):[];
  const title=view.cat==='mios'?'Mis inventos':view.q?'“'+esc(view.q)+'”':c.name;
@@ -460,7 +474,8 @@ function listV(){
  if(view.cat!=='mios'){
   const what=view.q||(c?c.name.toLowerCase():'');
   if(sample){const b=document.createElement('button');b.className='btn green';b.textContent=(view.gen?'Inventar otros '+what:'Inventar '+(list.length?'más ':'')+what+' nuevos')+(bigMode||view.cat==='grandes'?' (grandes)':'');b.onclick=()=>generate(what,g,b);g.appendChild(b)}
-  else if(!list.length)g.innerHTML+='<div class="msg">Todavía no tengo ese modelo. Prueba con algo grande con interior, barcos, coches, aviones, casas o cohetes.</div>';
+  if(sample&&view.auto){view.auto=false;const b=g.querySelector('button.btn.green');if(b)generate(what,g,b)}
+  else if(!list.length)g.innerHTML+='<div class="msg">Todavía no tengo ese modelo. Para inventar cosas nuevas, un mayor tiene que poner la clave en ⚙. Mientras, prueba con algo grande con interior, barcos, coches, aviones, casas o cohetes.</div>';
  }
 }
 const thinkHTML=t=>'<div class="msg think">'+svgOf([{id:0,x:0,y:0,w:2,d:2,z:0,c:'amarillo'},{id:1,x:0,y:0,w:2,d:1,z:1,c:'rojo'},{id:2,x:0,y:1,w:2,d:1,z:1,c:'azul'}],{pad:.2})+'<span>'+t+'</span></div>';
@@ -479,7 +494,7 @@ async function generate(what,box,btn){
   mods.forEach(m=>{m.id='ia-'+Date.now()+'-'+Math.random().toString(36).slice(2,6);m.cat='mios';if(big)m.big=true});
   saved=[...saved,...mods].slice(-24);try{localStorage.setItem('pedro-modelos',JSON.stringify(saved))}catch(e){}
   view.gen=mods;listV();
- }catch(e){st.innerHTML='<div class="msg">'+(e&&e.code==='not_granted'?'Hace falta permitir que la página use Claude.':e&&e.code==='rate_limited'?'Demasiadas peticiones, espera un poco y vuelve a probar.':'No me ha salido bien. Prueba otra vez o con otras palabras.')+'</div>';btn.disabled=false}
+ }catch(e){st.innerHTML='<div class="msg">'+(e&&e.code==='not_granted'?'Falta la clave de Claude (⚙ arriba).':e&&e.code==='bad_key'?'La clave de Claude no vale. Revísala en ⚙.':e&&e.code==='no_credit'?'La cuenta de la API de Claude no tiene saldo.':e&&e.code==='network'?'No hay internet.':e&&e.code==='rate_limited'?'Demasiadas peticiones, espera un poco y vuelve a probar.':'No me ha salido bien. Prueba otra vez o con otras palabras.')+'</div>';btn.disabled=false}
 }
 function clean(m){
  if(m&&Array.isArray(m.ops)){const ops=[];for(const o of m.ops.slice(0,400)){if(!Array.isArray(o))continue;const t=o[0];if(!['rect','ring','erase'].includes(t))continue;const n=o.slice(1,7).map(v=>Math.round(+v));if(n.some(v=>!isFinite(v)))continue;let [z0,z1,x,y,W,D]=n;z0=Math.max(0,Math.min(20,z0));z1=Math.max(z0,Math.min(20,z1));if(x<-6||y<-6||x>40||y>40||W<1||D<1||W>40||D>40)continue;
@@ -536,6 +551,24 @@ function setupMic(){
  dict.onState(({state})=>{on=state==='listening';const m=window.__mic;if(m)m.mic.classList.toggle('on',on)});
 }
 draw();
+
+(()=>{const KEY='constructor:key';
+ const getKey=()=>{try{const k=localStorage.getItem(KEY);if(k==='off')return'';if(k)return k;const p=localStorage.getItem('pabe:ag:key');return p?JSON.parse(p):''}catch(e){return''}};
+ function makeSample(){const f=async(input,o={})=>{const key=getKey();if(!key)throw{code:'not_granted'};
+   let r;try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:o.modelTier==='complex'?32000:12000,stream:true,messages:[{role:'user',content:String(input)}]})})}catch(e){throw{code:'network'}}
+   if(!r.ok){const t=await r.text().catch(()=>'');throw{code:r.status===401?'bad_key':r.status===429?'rate_limited':/credit/i.test(t)?'no_credit':'api_'+r.status}}
+   const rd=r.body.getReader(),dec=new TextDecoder();let buf='',text='';
+   for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line.startsWith('data:'))continue;try{const ev=JSON.parse(line.slice(5));if(ev.type==='content_block_delta'&&ev.delta&&ev.delta.type==='text_delta')text+=ev.delta.text;if(ev.type==='error')throw{code:'api_error'}}catch(e){if(e&&e.code)throw e}}}
+   return{text,truncated:false}};
+  f.json=async(input,o)=>{const {text}=await f(input,o);const a=text.indexOf('{'),b=text.lastIndexOf('}');if(a<0||b<a)throw{code:'bad_json'};return JSON.parse(text.slice(a,b+1))};
+  return f}
+ const ovl=document.getElementById('ovl'),keyIn=document.getElementById('keyIn'),keyMsg=document.getElementById('keyMsg');
+ document.getElementById('gearBtn').onclick=()=>{keyIn.value='';keyMsg.textContent=getKey()?'Ya hay una clave guardada. Pega otra para cambiarla, o deja vacío y pulsa Guardar para quitarla.':'No hay clave guardada.';ovl.hidden=false};
+ document.getElementById('keyClose').onclick=()=>{ovl.hidden=true};
+ document.getElementById('setF').onsubmit=e=>{e.preventDefault();const v=keyIn.value.trim();try{localStorage.setItem(KEY,v||'off')}catch(err){}sample=getKey()?makeSample():null;ovl.hidden=true;draw()};
+ if(getKey()){sample=makeSample();draw()}
+})();
 (()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
  const h={p:[],f:[],s:[]};let rec=null;
  dict={start(){return new Promise((ok,ko)=>{try{rec=new SR();rec.lang='es-ES';rec.interimResults=true;rec.continuous=false;
