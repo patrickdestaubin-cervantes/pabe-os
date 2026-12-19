@@ -374,6 +374,7 @@ function render() {
   $('#finCaja', root).hidden = section !== 'caja'; $('#finMv', root).hidden = section !== 'movs';
   $('#finMov', root).hidden = !(section === 'movs' && FC.isTable()); $('#finCta', root).hidden = section !== 'ctas'; $('#finCf', root).hidden = section !== 'cf'; $('#finHis', root).hidden = section !== 'his'; $('#finAj', root).hidden = section !== 'aj';
   if (section === 'aj') return showAjustes();
+  if (section === 'caja' || section === 'movs') FC.refresh();
   if (section === 'caja') return FC.renderCaja($('#finCaja', root));
   if (section === 'movs') { FC.renderMovs($('#finMv', root), $('#finMov', root)); if (FC.isTable()) tMov?.render(); return; }
   if (section === 'cf') return renderCashflow($('#finCf', root));

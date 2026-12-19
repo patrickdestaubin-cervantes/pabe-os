@@ -1,8 +1,10 @@
 // Finanzas · Caja y Movimientos: copia exacta de la caja personal (caja-personal.html / web de Lovable).
-// Datos: kvs «ui:finc-caja» (data.json) y «ui:finc-movs» (movs.json), los sube cada día la tarea «Caja personal diaria».
+// Datos: la tarea diaria «Caja personal diaria» deja «PABE caja personal (datos).json» en el Drive personal (junto a la hoja).
+// El primer aparato que lo ve más nuevo lo copia a la nube (kvs «ui:finc-caja» y «ui:finc-movs») y llega a todos los demás.
 // Así el móvil, la tablet y el ordenador ven siempre lo mismo que la web.
 import { uiPrefs, tags, on } from '../store.js';
 import { fitPop } from '../ui.js';
+import { drive } from '../drive.js';
 
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'], MESL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'], DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
@@ -203,3 +205,21 @@ function editTags(anchor, ev) {
   ic.focus();
 }
 on('ui', d => { if (['finc-caja', 'finc-movs', 'fin-ovr'].includes(d.key)) H.go?.(null); });
+
+/* ---------- traer los datos del Drive (como mucho cada 5 minutos) ---------- */
+const FILE = 'PABE caja personal (datos).json';
+let lastTry = 0, busy = false;
+export async function refresh(force) {
+  if (busy || (!force && Date.now() - lastTry < 5 * 60e3)) return; lastTry = Date.now(); busy = true;
+  try {
+    if (!drive.ready && !(await drive.ensure())) return;
+    const q = encodeURIComponent(`name='${FILE}' and trashed=false`);
+    const j = await (await drive.req(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime%20desc`)).json();
+    const f = j.files?.[0]; if (!f) return;
+    const have = uiPrefs.get('finc-movs')?.gen || '';
+    if (have && have >= f.modifiedTime) return;
+    const d = await drive.readJSON(f.id); if (!d?.caja || !d?.movs || (have && d.gen <= have)) return;
+    uiPrefs.set('finc-caja', { ...d.caja, gen: d.gen }); uiPrefs.set('finc-movs', { ...d.movs, gen: d.gen });
+    H.go?.(null);
+  } catch (e) { console.warn('caja personal', e); } finally { busy = false; }
+}
