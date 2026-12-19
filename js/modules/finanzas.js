@@ -3,6 +3,7 @@ import { plainClick } from '../ui.js';
 // Módulo 2 — Finanzas (fase 1): Movimientos y Cuentas y patrimonio, con la Tabla PABE común
 import { collection, tags, files, on } from '../store.js';
 import { createTable } from '../tabla.js';
+import * as FC from './fincaja.js';
 
 const col = collection('finanzas');
 const $ = (s, r = document) => r.querySelector(s);
@@ -63,7 +64,7 @@ const movs = () => col.list().filter(m => m.kind === 'mov');
 const ctas = () => col.list().filter(m => m.kind === 'cta');
 
 /* ---------- interfaz ---------- */
-let root, section = 'movs', tMov, tCta, flashT;
+let root, section = 'caja', tMov, tCta, flashT;
 function flash(t) { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(flashT); flashT = setTimeout(() => el.classList.remove('on'), 2400); }
 function save(r) { col.put(r); }
 function addFiles(r, p, list) {
@@ -352,6 +353,8 @@ async function showAjustes() {
 }
 function summary() {
   if (section === 'aj') return '';
+  if (section === 'caja') return FC.cajaKpis();
+  if (section === 'movs') return '';
   if (section === 'his') { const h = historico(); if (!h) return ''; const G = merge(Object.values(h.ag.gas).map(c => c.m)), I = merge(Object.values(h.ag.ing).map(c => c.m)); const g = hisStats(G, h), i = hisStats(I, h); return h.years.slice(-2).map(y => `<div class="fin-k"><span>Gasto medio/mes ${y}</span><b class="neg">${eur0.format(g[y].med)}</b></div>`).join('') + `<div class="fin-k"><span>Ahorro medio/mes ${h.cy}</span><b class="${i[h.cy].med - g[h.cy].med < 0 ? 'neg' : 'pos'}">${eur0.format(i[h.cy].med - g[h.cy].med)}</b></div>`; }
   if (section === 'cf') { const d = cashflow(); const last = d.fin[d.fin.length - 1]; return `<div class="fin-k"><span>Caja hoy</span><b>${eur.format(d.caja)}</b></div><div class="fin-k"><span>Caja en ${esc(mesCorto(d.meses[d.meses.length - 1]))}</span><b class="${last < 0 ? 'neg' : ''}">${eur.format(last)}</b></div><div class="fin-k"><span>Mes más bajo</span><b class="${Math.min(...d.fin) < 0 ? 'neg' : ''}">${eur.format(Math.min(...d.fin))}</b></div>`; }
   if (section === 'movs') {
@@ -368,8 +371,11 @@ function render() {
   if (!root) return;
   root.querySelectorAll('.fin-tab').forEach(b => b.classList.toggle('on', b.dataset.sec === section));
   $('#finKpis', root).innerHTML = summary();
-  $('#finMov', root).hidden = section !== 'movs'; $('#finCta', root).hidden = section !== 'ctas'; $('#finCf', root).hidden = section !== 'cf'; $('#finHis', root).hidden = section !== 'his'; $('#finAj', root).hidden = section !== 'aj';
+  $('#finCaja', root).hidden = section !== 'caja'; $('#finMv', root).hidden = section !== 'movs';
+  $('#finMov', root).hidden = !(section === 'movs' && FC.isTable()); $('#finCta', root).hidden = section !== 'ctas'; $('#finCf', root).hidden = section !== 'cf'; $('#finHis', root).hidden = section !== 'his'; $('#finAj', root).hidden = section !== 'aj';
   if (section === 'aj') return showAjustes();
+  if (section === 'caja') return FC.renderCaja($('#finCaja', root));
+  if (section === 'movs') { FC.renderMovs($('#finMv', root), $('#finMov', root)); if (FC.isTable()) tMov?.render(); return; }
   if (section === 'cf') return renderCashflow($('#finCf', root));
   if (section === 'his') return renderHistorico($('#finHis', root));
   (section === 'movs' ? tMov : tCta)?.render();
@@ -378,8 +384,8 @@ function render() {
 export async function mount(el) {
   root = el;
   el.innerHTML = `<div class="fin">
-   <header class="fin-head"><div class="fin-title"><h1>Finanzas</h1><nav class="fin-tabs"><a class="fin-tab" data-sec="movs" href="#finanzas/movs">Movimientos</a><a class="fin-tab" data-sec="ctas" href="#finanzas/ctas">Cuentas y patrimonio</a><a class="fin-tab" data-sec="cf" href="#finanzas/cf">Cashflow</a><a class="fin-tab" data-sec="his" href="#finanzas/his">Histórico</a><a class="fin-tab" data-sec="aj" href="#finanzas/aj">Suscripciones y gastos</a></nav></div><div class="fin-kpis" id="finKpis"></div></header>
-   <div class="tb-host" id="finMov"></div><div class="tb-host" id="finCta" hidden></div><div class="cf-host" id="finCf" hidden></div><div class="cf-host" id="finHis" hidden></div><div class="fin-aj" id="finAj" hidden></div></div>`;
+   <header class="fin-head"><div class="fin-title"><h1>Finanzas</h1><nav class="fin-tabs"><a class="fin-tab" data-sec="caja" href="#finanzas/caja">Caja</a><a class="fin-tab" data-sec="movs" href="#finanzas/movs">Movimientos</a><a class="fin-tab" data-sec="ctas" href="#finanzas/ctas">Cuentas y patrimonio</a><a class="fin-tab" data-sec="cf" href="#finanzas/cf">Cashflow</a><a class="fin-tab" data-sec="his" href="#finanzas/his">Histórico</a><a class="fin-tab" data-sec="aj" href="#finanzas/aj">Suscripciones y gastos</a></nav></div><div class="fin-kpis" id="finKpis"></div></header>
+   <div class="cf-host fcj-host" id="finCaja"></div><div class="cf-host fcj-host" id="finMv" hidden></div><div class="tb-host" id="finMov" hidden></div><div class="tb-host" id="finCta" hidden></div><div class="cf-host" id="finCf" hidden></div><div class="cf-host" id="finHis" hidden></div><div class="fin-aj" id="finAj" hidden></div></div>`;
   await col.init(); await tags.init(); seedTags();
   // importación inicial desde la hoja «Finanzas_Personales_v2» (lo que había en la web de Finanzas)
   if (space.isOwner && !col.cfg?.importado && !movs().length) {
@@ -388,6 +394,13 @@ export async function mount(el) {
   }
   // propuesta inicial (una vez): sueldos previstos y gastos previstos con la media real de 12 meses
   if (space.isOwner && !col.cfg?.propuesta1 && movs().length > 50) { sembrarSueldos(); aplicarPropuesta(historico(), true); col.setCfg({ ...(col.cfg || {}), propuesta1: true }); }
+  FC.setup({
+    ensureTag,
+    oldMovs: () => movs().filter(m => first(m, 'estado') === 'real' && m.fecha && +m.importe).map(m => { const c = tagName('cat', first(m, 'cat')) || 'Sin clasificar', s = tagName('sub', first(m, 'sub')) || c, v = (first(m, 'tipo') === 'ingreso' ? 1 : -1) * Math.abs(+m.importe); return { d: m.fecha, t: m.nombre || '', v, c, s, r: true, f: 'pabe', id: m.id, k: (m.nombre || '') + '|' + Math.round(v), q: 0 }; }),
+    saveOld: (id, c, s) => { const r = col.index.get(id); if (!r) return; r.cat = c === 'Sin clasificar' ? [] : [ensureTag('cat', c)]; r.sub = s === c ? [] : [ensureTag('sub', s)]; save(r); },
+    go: (sec, keep) => { if (sec) { section = sec; syncHash(); } const q = keep && document.activeElement?.id === 'fcjQ' ? document.activeElement.selectionStart : null; render(); if (q != null) { const i = $('#fcjQ', root); i?.focus(); i?.setSelectionRange(q, q); } },
+  });
+  FC.bind($('#finCaja', el), 'caja'); FC.bind($('#finMv', el), 'movs');
   tMov = buildMov($('#finMov', el)); tCta = buildCta($('#finCta', el));
   $('#finCf', el).addEventListener('click', e => { const b = e.target.closest('[data-cf],[data-cfm]'); if (!b) return; if (b.dataset.cfm) cfMeses = +b.dataset.cfm; else cfOpen.has(b.dataset.cf) ? cfOpen.delete(b.dataset.cf) : cfOpen.add(b.dataset.cf); render(); });
   $('#finHis', el).addEventListener('click', e => {
@@ -406,14 +419,16 @@ export async function mount(el) {
 }
 export function enter() { render(); }
 // #finanzas/movs · #finanzas/ctas · #finanzas/cf · #finanzas/his (se pueden abrir en otra pestaña)
-export function route(sub) { if (!['movs', 'ctas', 'cf', 'his', 'aj'].includes(sub)) return; section = sub; render(); if (location.hash.startsWith('#finanzas')) history.replaceState(null, '', '#finanzas/' + sub); }
+export function route(sub) { const [s, qs] = String(sub || '').split('?'); if (!['caja', 'movs', 'ctas', 'cf', 'his', 'aj'].includes(s)) return; section = s; if (s === 'movs' && qs !== undefined) FC.setQuery(qs); render(); syncHash(); }
+// la dirección guarda la pestaña y los filtros de Movimientos (#finanzas/movs?r=real&c=…)
+function syncHash() { if (!location.hash.startsWith('#finanzas')) return; const q = section === 'movs' ? FC.query() : ''; const h = '#finanzas/' + section + (q ? '?' + q : ''); if (location.hash !== h) history.replaceState(null, '', h); }
 export function leave() {}
 
 /* ---------- herramientas para el asistente ---------- */
 const desc = m => ({ id: m.id, nombre: m.nombre || '', tipo: tagName('tipo', first(m, 'tipo')), fecha: m.fecha, repeticion: tagName('rep', first(m, 'rep')), hasta: m.hasta || '', importe: +m.importe || 0, categoria: tagName('cat', first(m, 'cat')), subcategoria: tagName('sub', first(m, 'sub')), estado: tagName('estado', first(m, 'estado')), cuenta: tagName('cuenta', first(m, 'cuenta')), nota: m.nota || '' });
 export const agentDef = {
   nombre: 'Finanzas',
-  context: () => `Sección abierta: ${({ movs: 'Movimientos', ctas: 'Cuentas y patrimonio', cf: 'Cashflow', his: 'Histórico', aj: 'Suscripciones y gastos' })[section]}. ${movs().length} movimientos y ${ctas().length} cuentas.`,
+  context: () => `Sección abierta: ${({ caja: 'Caja', movs: 'Movimientos', ctas: 'Cuentas y patrimonio', cf: 'Cashflow', his: 'Histórico', aj: 'Suscripciones y gastos' })[section]}. ${movs().length} movimientos y ${ctas().length} cuentas.`,
   tools: [
     { name: 'buscar_movimientos', label: 'Buscando movimientos', description: 'Busca movimientos (ingresos y gastos) por texto, categoría, tipo, estado y rango de fechas. Devuelve hasta 50 y los totales. Los recurrentes se listan una vez con su repetición.',
       input_schema: { type: 'object', properties: { texto: { type: 'string' }, categoria: { type: 'string' }, tipo: { type: 'string', enum: ['Ingreso', 'Egreso'] }, estado: { type: 'string', enum: ['Previsto', 'Real', 'No contar'] }, desde: { type: 'string', description: 'AAAA-MM-DD' }, hasta: { type: 'string', description: 'AAAA-MM-DD' } } },
