@@ -137,7 +137,7 @@ function flags(list, ev) {
       if (!cnt.has(lm) && cnt.has(pm) && +lastReal.slice(8) >= Math.min(...es.map(e => +e.d.slice(8))) && day) add(lm, 'Falta (todavía sin cargo): ' + es[0].t + ' (' + eur(es[0].v) + ')'); } });
   return out;
 }
-const fd = d => { const [y, m, dd] = d.split('-'); return [+dd + ' ' + MES[m - 1], y]; };
+const fd = d => { const [y, m, dd] = d.split('-'); return [+dd + ' ' + MES[m - 1], esc(y)]; };
 // resultado de los filtros (también lo usa la comparación con la web)
 export function filtered() {
   const M = movsData(); if (!M) return null; const ev = allEv(M), q = norm(F.q);
@@ -228,13 +228,13 @@ function editTags(anchor, ev) {
 on('ui', d => { if (['finc-caja', 'finc-movs', 'fin-ovr'].includes(d.key)) H.go?.(null); });
 
 /* ---------- traer los datos del Drive (como mucho cada 5 minutos) ---------- */
-const FILE = 'PABE caja personal (datos).json';
+const FILE = 'PABE caja personal (datos).json'; // solo el propio: uno compartido por otra persona con el mismo nombre no vale
 let lastTry = 0, busy = false;
 export async function refresh(force) {
   if (busy || (!force && Date.now() - lastTry < 5 * 60e3)) return; lastTry = Date.now(); busy = true;
   try {
     if (!drive.ready && !(await drive.ensure())) return;
-    const q = encodeURIComponent(`name='${FILE}' and trashed=false`);
+    const q = encodeURIComponent(`name='${FILE}' and 'me' in owners and trashed=false`);
     const j = await (await drive.req(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime%20desc`)).json();
     const f = j.files?.[0]; if (!f) return;
     const have = uiPrefs.get('finc-movs')?.gen || '';

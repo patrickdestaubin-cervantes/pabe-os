@@ -2,12 +2,12 @@
 // Pestaña «Año»: gasto total por categoría y subcategoría (no medias). Igual en la página, la web y PABE.
 // Cuenta: movimientos reales de movs.json. Tarjeta, pendiente y previsto: anual.json.
 export function renderAnio(container, M, A) {
-  const box = container.querySelector("#vAnio");
+  const box = container.querySelector("#vAnio"); // todo lo que viene de los datos se escapa antes de pintarlo
   if (!box) return () => {};
   const nf = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" });
   const eur = v => (Math.abs(v) < 0.5 ? "–" : nf.format(Math.round(v)) + " €");
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const fd = d => d.split("-").reverse().join("/");
+  const fd = d => esc(String(d).split("-").reverse().join("/"));
   const hoy = M.hoy || "";
   const enPrevisto = hoy.slice(0, 4) >= A.anioPrevisto;
   const cats = new Map();
@@ -42,19 +42,20 @@ export function renderAnio(container, M, A) {
   })).filter(f => f.subs.length).sort((a, b) => b.t.real - a.t.real || b.t.prev - a.t.prev);
   const T = suma(filas.map(f => f.t));
   const celdas = o => "<td>" + eur(o.real) + "</td><td>" + eur(enPrevisto ? o.real2 : o.pend) + "</td><td>" + eur(o.prev) + "</td>";
+  const aR = esc(A.anio), aP = esc(A.anioPrevisto);
   box.innerHTML =
     '<p class="sub">Gasto total del año por categoría y subcategoría. Son totales, no medias.</p>' +
-    '<div class="sum"><div><small>Gastado en ' + A.anio + "</small><b>" + eur(T.real) + "</b></div><div><small>" +
-    (enPrevisto ? "Gastado en " + A.anioPrevisto + " (cuenta)" : "Pendiente de " + A.anio) + "</small><b>" + eur(enPrevisto ? T.real2 : T.pend) +
-    "</b></div><div><small>Previsto " + A.anioPrevisto + "</small><b>" + eur(T.prev) + "</b></div></div>" +
-    '<table class="anio"><thead><tr><th>Categoría</th><th>Real ' + A.anio + "</th><th>" + (enPrevisto ? "Real " + A.anioPrevisto : "Pendiente") +
-    "</th><th>Previsto " + A.anioPrevisto + "</th></tr></thead><tbody>" +
+    '<div class="sum"><div><small>Gastado en ' + aR + "</small><b>" + eur(T.real) + "</b></div><div><small>" +
+    (enPrevisto ? "Gastado en " + aP + " (cuenta)" : "Pendiente de " + aR) + "</small><b>" + eur(enPrevisto ? T.real2 : T.pend) +
+    "</b></div><div><small>Previsto " + aP + "</small><b>" + eur(T.prev) + "</b></div></div>" +
+    '<table class="anio"><thead><tr><th>Categoría</th><th>Real ' + aR + "</th><th>" + (enPrevisto ? "Real " + aP : "Pendiente") +
+    "</th><th>Previsto " + aP + "</th></tr></thead><tbody>" +
     filas.map(f => '<tr class="cat"><td>' + esc(f.c) + "</td>" + celdas(f.t) + "</tr>" +
       f.subs.map(([s, o]) => '<tr class="subc"><td>' + esc(s) + "</td>" + celdas(o) + "</tr>").join("")).join("") +
     '<tr class="cat tt"><td>Total</td>' + celdas(T) + "</tr></tbody></table>" +
-    '<p class="note">Real ' + A.anio + ": la cuenta de Santander está completa desde el " + fd(A.cuentaDesde) + ". " +
+    '<p class="note">Real ' + aR + ": la cuenta de Santander está completa desde el " + fd(A.cuentaDesde) + ". " +
     "Las compras con tarjeta llegan hasta el " + fd(A.tarjetaHasta) + " (último extracto). El cargo mensual de la tarjeta no se suma, para no duplicar. " +
-    "El previsto de la tarjeta está repartido como las compras de " + A.anio + ".</p>";
+    "El previsto de la tarjeta está repartido como las compras de " + aR + ".</p>";
   return () => { box.innerHTML = ""; };
 }
 // Pestaña «Nóminas»: lo pagado (banco) contra lo presupuestado, mes a mes. Igual en la página, la web y PABE.
@@ -76,18 +77,19 @@ export function renderNominas(container, D) {
     const sum = (k, f) => A.meses.filter(f || (() => true)).reduce((t, m) => t + m[k], 0);
     const pres = sum("pres"), pag = sum("pag"), pend = sum("pend"), dif = pag + pend - pres;
     const corto = MES.map(m => m.slice(0, 3).toLowerCase());
+    const Y = esc(y);
     box.innerHTML =
       '<p class="sub">Lo que nos hemos pagado de nómina (Patrick y Berna, líquido) contra lo presupuestado. Pagado = lo que ha entrado en el banco.</p>' +
-      '<div class="mv-f"><div class="seg" data-k="anio-nom">' + N.map(a => '<button data-nom-y="' + a.y + '" class="' + (a.y === y ? "on" : "") + '">' + a.y + "</button>").join("") + "</div></div>" +
-      '<div class="sum"><div><small>Presupuestado ' + y + "</small><b>" + eur(pres) + "</b></div><div><small>Pagado</small><b>" + eur(pag) +
+      '<div class="mv-f"><div class="seg" data-k="anio-nom">' + N.map(a => '<button data-nom-y="' + esc(a.y) + '" class="' + (a.y === y ? "on" : "") + '">' + esc(a.y) + "</button>").join("") + "</div></div>" +
+      '<div class="sum"><div><small>Presupuestado ' + Y + "</small><b>" + eur(pres) + "</b></div><div><small>Pagado</small><b>" + eur(pag) +
       "</b></div><div><small>Pendiente de cobrar</small><b>" + eur(pend) + "</b></div></div>" +
       '<p class="sub"><b>' + (Math.abs(dif) < 1 ? "El año cierra justo en lo presupuestado." : "El año cierra en " + eur(pag + pend) + ": " + eur(Math.abs(dif)) + (dif > 0 ? " más" : " menos") + " de lo presupuestado.") + "</b></p>" +
       '<div class="scroll"><table class="anio nom"><thead><tr><th>Mes</th><th>Presup.</th><th>Pagado</th><th>Pendiente</th><th>Diferencia</th></tr></thead><tbody>' +
       A.meses.map(m => { const d = m.pag + m.pend - m.pres;
         return "<tr" + (m.m === hoy.slice(0, 7) ? ' class="cat"' : "") + "><td>" + MES[+m.m.slice(5) - 1] + "</td><td>" + o(m.pres) + "</td><td>" + o(m.pag) + "</td><td>" + o(m.pend) + '</td><td class="' + cls(d) + '">' + (Math.abs(d) < 0.5 ? "–" : eur(d, 1)) + "</td></tr>"; }).join("") +
       '<tr class="cat tt"><td>Total</td><td>' + eur(pres) + "</td><td>" + eur(pag) + "</td><td>" + eur(pend) + '</td><td class="' + cls(dif) + '">' + (Math.abs(dif) < 0.5 ? "–" : eur(dif, 1)) + "</td></tr></tbody></table></div>" +
-      "<h3>Pagos de " + y + "</h3>" +
-      [...A.pagos].reverse().map(p => '<div class="mv' + (p.r ? "" : " p") + '"><div class="dt">' + +p.d.slice(8) + " " + corto[+p.d.slice(5, 7) - 1] + "<span>" + y + '</span></div><div><div class="tt">' + esc(p.t) + (p.r ? "" : '<span class="bdg">previsto</span>') + '</div></div><div class="am pos">' + eur(p.v, 1) + "</div></div>").join("") +
+      "<h3>Pagos de " + Y + "</h3>" +
+      [...A.pagos].reverse().map(p => '<div class="mv' + (p.r ? "" : " p") + '"><div class="dt">' + +p.d.slice(8) + " " + corto[+p.d.slice(5, 7) - 1] + "<span>" + Y + '</span></div><div><div class="tt">' + esc(p.t) + (p.r ? "" : '<span class="bdg">previsto</span>') + '</div></div><div class="am pos">' + eur(p.v, 1) + "</div></div>").join("") +
       '<p class="note">Regla: 85.000 € netos al año entre los dos; en junio y diciembre, un 50 % más que un mes normal. En 2026 los pagos fueron irregulares: el presupuesto por mes es un reparto teórico y lo que cuenta es el total. ' +
       "En 2027, 2.500 € de la extra de junio se adelantan a febrero. La nómina extraordinaria para el capital de la Constructora no se cuenta: entra y sale.</p>";
   };
