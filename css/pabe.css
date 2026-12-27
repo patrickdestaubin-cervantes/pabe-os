@@ -805,7 +805,7 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .vi-noche{padding-top:10px;padding-bottom:10px;opacity:.85}.vi-noche .vi-t{font-size:14.5px;font-weight:600}
 /* lista de viajes en tarjetas */
 .vt-wrap{max-width:900px;padding:0 0 140px}
-.vi-tabs2{max-width:260px}
+.vi-tabs2{max-width:400px}
 .vt-h{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:22px 0 10px}
 .vt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
 .vt{display:block;border-radius:20px;overflow:hidden;background:var(--bg);border:1px solid var(--line);color:var(--ink);text-decoration:none;box-shadow:0 4px 16px rgba(0,0,0,.06)}

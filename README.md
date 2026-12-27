@@ -7,6 +7,7 @@ Sistema operativo personal de Patrick, organizado por módulos. Web estática (G
 - **Tabla PABE** (`js/tabla.js`): tabla tipo Notion compartida por todos los módulos. Un cambio aquí cambia la tabla en todos.
 - **Módulos**: `js/modules/` (Notas, Finanzas, Calendario, Orden del día, Método Natural y Viajes).
 - **Viajes** (`js/modules/viajes.js`): lista de viajes y, dentro de cada uno, su plan (vuelos, alojamiento, coche, transporte, citas, documentos, cosas que hacer y pendientes) con vistas Reservas, Documentos, Qué hacer, Pendientes y NordPass. Nada delicado en PABE: localizadores, pasaportes, ESTA, pólizas y cuentas van a NordPass (casillas «Va en NordPass» / «Ya en NordPass»).
+- **Espectáculos** (`js/espectaculos.js`): pestaña dentro de Viajes (Año y Tabla PABE), filas `kind: 'esp'` de la colección `viajes`. En Calendario → Año se ven encima con el interruptor «Espectáculos» (apagado por defecto).
 - **Método Natural** (`js/modules/natural.js` + `js/mn-plantilla.js`): gráficas sintotérmicas de Berna y Patrick, una por ciclo. La hoja se escribe en el lienzo de Notas (sin puntos) con la gráfica de fondo; «Pasar a limpio» lee temperaturas (por su casilla), franja, días remarcados y, con Claude, horas y moco. Histórico por años y Normas. Datos en la colección `natural` (compartida con Berna); nada personal en este repositorio.
 - **Calendario (en pruebas)**: `calendario.html` — conectado a Google Calendar de la cuenta personal (`js/gcal.js`), vistas día/semana/mes y Tabla PABE.
 

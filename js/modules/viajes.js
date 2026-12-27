@@ -4,6 +4,8 @@ import { collection, tags, files, on } from '../store.js';
 import { createTable } from '../tabla.js';
 import { plainClick } from '../ui.js';
 import { verArchivo, esPdf, esImg } from '../visor.js';
+import { ESYS, seedEsp, cargaCatalogo, espList, espDiaHTML, filtroClick, precio, cuando } from '../espectaculos.js';
+import { yearGrid } from './calendario.js';
 import { leaflet, geo, arco, TILE, ATTR } from './viajes-mapa.js';
 
 const col = collection('viajes');
@@ -175,8 +177,8 @@ function buildItems(el) {
 function header() {
   const h = $('.via-head', root), v = cur && col.index.get(cur);
   if (!v || v.deleted) {
-    h.innerHTML = `<div class="vi-hero"><div class="vi-hero-top"><h1>Viajes</h1></div><p class="vi-hero-sub">Cada viaje con su mapa, billetes y planes.</p></div>
-      <nav class="vi-tabs vi-tabs2"><button class="vi-tab" data-vlmodo="cards" aria-pressed="${lmodo !== 'tabla'}">Viajes</button><button class="vi-tab" data-vlmodo="tabla" aria-pressed="${lmodo === 'tabla'}">Tabla</button></nav>`;
+    h.innerHTML = `<div class="vi-hero"><div class="vi-hero-top"><h1>${lmodo === 'esp' ? 'Espectáculos' : 'Viajes'}</h1></div>${lmodo === 'esp' ? '' : '<p class="vi-hero-sub">Cada viaje con su mapa, billetes y planes.</p>'}</div>
+      <nav class="vi-tabs vi-tabs2"><button class="vi-tab" data-vlmodo="cards" aria-pressed="${lmodo === 'cards'}">Viajes</button><button class="vi-tab" data-vlmodo="tabla" aria-pressed="${lmodo === 'tabla'}">Tabla</button><button class="vi-tab" data-vlmodo="esp" aria-pressed="${lmodo === 'esp'}">Espectáculos</button></nav>`;
     return;
   }
   const its = items(v.id), pend = its.filter(esPend).length, np = its.filter(i => i.nordpass), npFalta = np.filter(i => !i.ennp).length;
@@ -490,13 +492,14 @@ function render() {
   const v = cur && col.index.get(cur); if (cur && (!v || v.deleted)) cur = null;
   header();
   const tabla = cur && modo === 'tabla';
-  const cards = !cur && lmodo !== 'tabla';
-  $('#viaLista', root).hidden = !!cur; $('#viaPlan', root).hidden = !cur;
+  const cards = !cur && lmodo === 'cards', esp = !cur && lmodo === 'esp';
+  $('#viaLista', root).hidden = !!cur || esp; $('#viaEsp', root).hidden = !esp; $('#viaPlan', root).hidden = !cur;
   $('#viaLista', root).classList.toggle('via-solo-ficha', cards); // la ficha «Editar viaje» sigue funcionando sobre las tarjetas
   $('#viaCards', root).hidden = !cards; if (cards) tarjetasViajes();
   $('#viaPlan', root).classList.toggle('via-solo-ficha', !!cur && !tabla); // la ficha de edición sigue funcionando sobre el itinerario
   $('#viaIti', root).hidden = !cur || tabla;
   $('.fin.via', root).classList.toggle('via-iti', (!!cur && !tabla) || cards); // en la vista sencilla se desplaza toda la página (cabecera incluida)
+  if (esp) { pintaEsp(); return; }
   (cur ? tI : tV)?.render();
   if (cur && !tabla) iti();
   if (ckAbierto) ckPanel();
@@ -508,17 +511,63 @@ function listaBasica(id) {
   flash('Lista básica añadida: borra o cambia lo que no haga falta');
 }
 
+/* ---------- espectáculos: año (misma rejilla que el Calendario, solo espectáculos) y Tabla PABE ---------- */
+let tE, espV = (() => { try { return localStorage.getItem('via-espv') || 'anio'; } catch { return 'anio'; } })(), espY = null;
+const nuevoEsp = nombre => { const r = { id: 'esp-' + gid(), kind: 'esp', nombre, ciudad: [], genero: [], created: Date.now(), valores: {} }; col.put(r, {}); return col.index.get(r.id); };
+function pintaEsp() {
+  if (espY == null) { const h = new Date(); espY = h.getMonth() === 11 ? h.getFullYear() + 1 : h.getFullYear(); } // en diciembre se abre ya el año que viene
+  const a = espV === 'anio'; $('#espY', root).textContent = espY; $('.esp-nav', root).hidden = !a;
+  root.querySelectorAll('[data-espv]').forEach(b => b.classList.toggle('on', b.dataset.espv === espV));
+  $('#espAnio', root).hidden = !a; $('#espTabla', root).classList.toggle('via-solo-ficha', a);
+  const y0 = root.querySelector('#espAnio .cal-year')?.scrollTop || 0;
+  if (a) { $('#espAnio', root).innerHTML = yearGrid(espY, new Map(), true, true); $('#espAnio .cal-year', root).scrollTop = y0; }
+  tE.render();
+}
+function espClick(e) {
+  const v = e.target.closest('[data-espv]'); if (v) { espV = v.dataset.espv; try { localStorage.setItem('via-espv', espV); } catch {} render(); return true; }
+  const yb = e.target.closest('[data-espy]'); if (yb) { espY += +yb.dataset.espy; render(); return true; }
+  if (e.target.closest('#espDay')) { if (e.target.closest('[data-dx]')) $('#espDay', root).remove(); return true; }
+  if (filtroClick(e)) { render(); return true; }
+  const d = e.target.closest('[data-yday]'); if (!d) return false;
+  const t = fmtDia.format(+d.dataset.yday), h = espDiaHTML(+d.dataset.yday);
+  $('#espDay', root)?.remove();
+  root.insertAdjacentHTML('beforeend', `<div class="cal-day" id="espDay"><div class="cal-dbg" data-dx></div><div class="cal-dbox" role="dialog" aria-label="${esc(t)}"><div class="cal-dhd"><b>${esc(t.charAt(0).toUpperCase() + t.slice(1))}</b><button class="ico" data-dx aria-label="Cerrar">×</button></div><div class="cal-dls">${h || '<p class="cal-dno">Ningún espectáculo este día.</p>'}</div></div></div>`);
+  return true;
+}
+function buildEsp(el) {
+  const g = (...t) => r => t.includes(first(r, 'genero')), tg = (id, nombre) => ({ id, nombre, tipo: 'tags', basica: true, single: true, sistema: ESYS[id][0], get: r => r[id] || [], set: (r, v) => { r[id] = v; } });
+  const vig = r => !r.desde || day(r.hasta || r.desde) >= hoyD();
+  return createTable(el, {
+    key: 'via-esp', newLabel: 'Nuevo espectáculo', newRow: 'Añadir espectáculo', empty: 'Aún no hay espectáculos.',
+    defaultSort: { id: 'desde', dir: 1 }, defaultHidden: ['nota', 'creado'], cardProps: ['desde', 'ciudad', 'genero', 'pmin', 'pmax', 'como'], defaultPins: [{ id: 'ciudad' }, { id: 'genero' }],
+    views: [{ id: 'prox', nombre: 'Próximos', filter: vig }, { id: 'me', nombre: '♥ Me interesa', filter: r => !!r.interes }, { id: 'mus', nombre: 'Musicales y tributos', filter: r => vig(r) && g('musical', 'tributo')(r) }, { id: 'baile', nombre: 'Baile y flamenco', filter: r => vig(r) && g('ballet', 'flamenco')(r) }, { id: 'cla', nombre: 'Clásica y ópera', filter: r => vig(r) && g('clasica', 'opera')(r) }, { id: 'all', nombre: 'Todos' }],
+    props: () => [
+      field('nombre', 'Nombre', 'title'), field('desde', 'Desde', 'date'), field('hasta', 'Hasta', 'date'), tg('ciudad', 'Ciudad'), tg('genero', 'Tipo'),
+      field('pmin', 'Precio desde', 'money'), field('pmax', 'Precio hasta', 'money'), field('interes', 'Me interesa', 'check'),
+      field('como', 'Cómo pagar menos', 'text'), field('recinto', 'Lugar', 'text'), field('hora', 'Hora', 'text'), field('enlace', 'Entradas', 'url'), field('nota', 'Nota', 'text'),
+      { id: 'creado', nombre: 'Fecha de creación', tipo: 'date', basica: true, readonly: true, get: r => r.created },
+    ],
+    custom: () => col.cfg?.propsEsp || [], saveCustom: arr => col.setCfg({ ...(col.cfg || {}), propsEsp: arr }),
+    rows: espList, save: r => { if (r.dias?.length && (r.desde !== r.dias[0] || (r.hasta || r.desde) !== r.dias[r.dias.length - 1])) delete r.dias; save(r); }, // si se cambian las fechas a mano, mandan
+    create: nuevoEsp, remove: r => col.remove(r.id),
+    duplicate: r => { col.put({ ...JSON.parse(JSON.stringify(r)), id: 'esp-' + gid(), nombre: r.nombre + ' (copia)', created: Date.now() }, {}); },
+    rowActions: [{ label: '♥ Me interesa', run: r => { r.interes = !r.interes; save(r); } }],
+    addFiles, openFile,
+  });
+}
+
 export async function mount(el) {
   root = el;
-  el.innerHTML = `<div class="fin via"><header class="fin-head via-head"></header><div class="vt-wrap" id="viaCards" hidden></div><div class="tb-host" id="viaLista"></div><div class="vi" id="viaIti" hidden><div id="viaTop"></div><div class="vm" id="viaMapa"><div class="vm-in"><div class="vm-map"></div><p class="vm-vacio" hidden>Añade un lugar a las cosas del plan y saldrán aquí.</p><button class="vm-fit" data-vfit aria-label="Ver todo">⤢</button><button class="vm-fs" data-vfull aria-label="Pantalla completa">⛶</button><div class="vm-card" hidden></div></div><div class="vm-days"></div></div><div id="viaLst"></div></div><div class="tb-host" id="viaPlan" hidden></div></div>`;
-  await col.init(); await tags.init(); seedTags();
-  tV = buildViajes($('#viaLista', el)); tI = buildItems($('#viaPlan', el));
+  el.innerHTML = `<div class="fin via"><header class="fin-head via-head"></header><div class="vt-wrap" id="viaCards" hidden></div><div class="tb-host" id="viaLista"></div><div class="esp" id="viaEsp" hidden><div class="esp-top"><div class="cal-seg"><button data-espv="anio">Año</button><button data-espv="tabla">Tabla</button></div><div class="esp-nav"><button class="cal-i" data-espy="-1" aria-label="Año anterior">‹</button><b id="espY"></b><button class="cal-i" data-espy="1" aria-label="Año siguiente">›</button></div></div><div class="esp-anio" id="espAnio"></div><div class="tb-host" id="espTabla"></div></div><div class="vi" id="viaIti" hidden><div id="viaTop"></div><div class="vm" id="viaMapa"><div class="vm-in"><div class="vm-map"></div><p class="vm-vacio" hidden>Añade un lugar a las cosas del plan y saldrán aquí.</p><button class="vm-fit" data-vfit aria-label="Ver todo">⤢</button><button class="vm-fs" data-vfull aria-label="Pantalla completa">⛶</button><div class="vm-card" hidden></div></div><div class="vm-days"></div></div><div id="viaLst"></div></div><div class="tb-host" id="viaPlan" hidden></div></div>`;
+  await col.init(); await tags.init(); seedTags(); seedEsp(); cargaCatalogo();
+  tE = buildEsp($('#espTabla', el)); tV = buildViajes($('#viaLista', el)); tI = buildItems($('#viaPlan', el));
   el.addEventListener('click', e => { if (cur) itiClick(e); });
   el.addEventListener('change', e => { if (cur) ckCambio(e); });
   el.addEventListener('submit', e => { if (cur) ckEnviar(e); });
   el.addEventListener('click', e => {
     if (cur) return;
     const lm = e.target.closest('[data-vlmodo]'); if (lm) { lmodo = lm.dataset.vlmodo; try { localStorage.setItem('via-lmodo', lmodo); } catch {} render(); return; }
+    if (lmodo === 'esp' && espClick(e)) return;
     if (e.target.closest('[data-vnuevo]')) return newItem();
     const o = e.target.closest('[data-vopen]'); if (o && plainClick(e)) { e.preventDefault(); abrir(o.dataset.vopen); }
   });
@@ -540,11 +589,12 @@ export async function mount(el) {
 }
 export function enter() { render(); if (cur && location.hash.startsWith('#viajes') && location.hash !== '#viajes/' + cur) history.replaceState(null, '', '#viajes/' + cur); }
 // #viajes · #viajes/<id del viaje> (se puede abrir en otra pestaña)
-export function route(sub) { if (!sub || sub === 'nuevo') { if (sub === 'nuevo') return newItem(); return lista(); } if (col.index.get(sub)) abrir(sub); }
+export function route(sub) { if (sub === 'espectaculos') { cur = null; lmodo = 'esp'; render(); return; } if (!sub || sub === 'nuevo') { if (sub === 'nuevo') return newItem(); return lista(); } if (col.index.get(sub)) abrir(sub); }
 export function leave() {}
 // «+»: dentro de un viaje, algo nuevo en su plan; en la lista, un viaje nuevo
 export function newItem() {
   if (cur) { const r = { id: gid(), kind: 'item', viaje: cur, nombre: '', estado: ['porhacer'], created: Date.now(), valores: {} }; col.put(r, {}); render(); tI.open?.(r.id); return; }
+  if (lmodo === 'esp') { const r = nuevoEsp(''); render(); tE.open?.(r.id); return; }
   const r = { id: gid(), kind: 'viaje', nombre: 'Viaje nuevo', estado: ['idea'], created: Date.now(), valores: {} }; col.put(r, {}); listaBasica(r.id); lista(); tV.open?.(r.id);
 }
 
@@ -562,6 +612,9 @@ export const agentDef = {
     { name: 'ver_viaje', label: 'Abriendo el viaje', description: 'Devuelve un viaje y todo su plan (vuelos, alojamiento, coche, documentos, cosas que hacer, pendientes). Sin nombre: el viaje abierto.',
       input_schema: { type: 'object', properties: { viaje: { type: 'string', description: 'Nombre, destino o id' } } },
       run: ({ viaje }) => { const v = findV(viaje); if (!v) return { error: 'No encuentro ese viaje' }; return { viaje: descV(v), plan: items(v.id).map(descI).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora)) }; } },
+    { name: 'listar_espectaculos', label: 'Mirando los espectáculos', description: 'Lista los espectáculos guardados (musicales, tributos, flamenco, ballet, clásica…) con ciudad, fechas, precios y cómo pagar menos. Se puede limitar a unas fechas.',
+      input_schema: { type: 'object', properties: { desde: { type: 'string', description: 'AAAA-MM-DD' }, hasta: { type: 'string', description: 'AAAA-MM-DD' }, texto: { type: 'string', description: 'Nombre, ciudad o tipo' } } },
+      run: i => { const nm = (k, r) => tags.get(ESYS[k][0], first(r, k))?.nombre || ''; return { espectaculos: espList().filter(r => (!i.desde || (r.hasta || r.desde || '') >= i.desde) && (!i.hasta || (r.desde || '9') <= i.hasta)).map(r => ({ nombre: r.nombre, ciudad: nm('ciudad', r), tipo: nm('genero', r), fechas: cuando(r), hora: r.hora || '', lugar: r.recinto || '', precio: precio(r), como_pagar_menos: r.como || '', me_interesa: !!r.interes })).filter(x => !i.texto || nrm(x.nombre + ' ' + x.ciudad + ' ' + x.tipo).includes(nrm(i.texto))) }; } },
     { name: 'crear_viaje', label: 'Creando el viaje', description: 'Crea un viaje (y opcionalmente la lista básica de reservas y documentos).',
       input_schema: { type: 'object', properties: { nombre: { type: 'string' }, destino: { type: 'string' }, ida: { type: 'string', description: 'AAAA-MM-DD' }, vuelta: { type: 'string', description: 'AAAA-MM-DD' }, viajeros: { type: 'array', items: { type: 'string' } }, lista_basica: { type: 'boolean' }, nota: { type: 'string' } }, required: ['nombre'] },
       run: i => { const r = { id: gid(), kind: 'viaje', nombre: i.nombre, destino: i.destino || '', ida: i.ida || '', vuelta: i.vuelta || '', estado: ['planificando'], quien: (i.viajeros || []).map(n => tagId('quien', n)), nota: i.nota || '', created: Date.now(), valores: {} }; col.put(r, {}); if (i.lista_basica) listaBasica(r.id); return { ok: true, viaje: descV(r) }; } },
