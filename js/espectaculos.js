@@ -62,9 +62,12 @@ export function cuando(r) {
 const url = r => /^https?:\/\//.test(r.enlace || '') ? r.enlace : '';
 const fila = r => { const u = url(r), t = u ? 'a' : 'div'; return `<${t} class="cal-dit y-esp"${u ? ` href="${esc(u)}" target="_blank" rel="noopener"` : ''}><i></i><span><b>${r.interes ? '♥ ' : ''}${esc(r.nombre)} · ${esc(precio(r))}</b><small>${esc([nom('ciudad', r), r.recinto, larga(r) ? 'en cartel ' + cuando(r) + ', mira qué días hay función' : r.hora].filter(Boolean).join(' · '))}</small>${r.como ? `<small>${esc(r.como)}</small>` : ''}</span></${t}>`; };
 export const espDiaHTML = d => espDia(d).map(fila).join('');
-export function espLista(y, today) {
+const fW = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+// M: tus fechas (festivos, vacaciones, cumpleaños, viajes…): se dice con qué coincide cada espectáculo
+export function espLista(y, today, M = new Map()) {
+  const junto = r => larga(r) ? '' : [...new Set(dias(r).flatMap(d => (M.get(d) || []).map(x => x.n)))].join(', ');
   const l = espFiltrados().filter(r => r.desde && D(hasta(r)) >= new Date(y, 0, 1).getTime() && D(r.desde) < new Date(y + 1, 0, 1).getTime()).sort((a, b) => a.desde.localeCompare(b.desde));
-  const it = r => `<button class="cal-yi y-esp${D(hasta(r)) < today ? ' past' : ''}" data-yday="${Math.max(D(r.desde), new Date(y, 0, 1).getTime())}"><i></i><span>${fS.format(D(r.desde))}${hasta(r) !== r.desde ? ' – ' + fS.format(D(hasta(r))) : ''}</span><b>${r.interes ? '♥ ' : ''}${esc(r.nombre)}<small>${esc([nom('ciudad', r), precio(r)].filter(Boolean).join(' · '))}</small></b></button>`;
+  const it = r => `<button class="cal-yi y-esp${D(hasta(r)) < today ? ' past' : ''}" data-yday="${Math.max(D(r.desde), new Date(y, 0, 1).getTime())}"><i></i><span>${hasta(r) !== r.desde ? fS.format(D(r.desde)) + ' – ' + fS.format(D(hasta(r))) : fW.format(D(r.desde)).replace(',', '')}</span><b>${r.interes ? '♥ ' : ''}${esc(r.nombre)}<small>${esc([nom('ciudad', r), precio(r)].filter(Boolean).join(' · '))}</small>${junto(r) ? `<small class="esp-j">Coincide con: ${esc(junto(r))}</small>` : ''}</b></button>`;
   const cortas = l.filter(r => !larga(r)), largas = l.filter(larga);
   return `<h3>Espectáculos</h3>${cortas.map(it).join('') || '<p class="cal-dno">Nada con este filtro.</p>'}${largas.length ? `<h3>En cartel varias semanas</h3>${largas.map(it).join('')}` : ''}`;
 }

@@ -92,7 +92,7 @@ async function fetchRange(a, b) {
     state = e.code === 'auth' ? 'auth' : 'error';
     stateMsg = e.code === 403 && /accessNotConfigured|has not been used|disabled/i.test(e.body || '') ? 'Falta activar la API de Google Calendar' : e.code === 403 ? 'Sin permiso en Google Calendar' : navigator.onLine === false ? 'Sin conexión' : 'No se pudo leer el calendario';
   }
-  loading = false; render();
+  loading = false; render(); dispatchEvent(new Event('pabe:cal'));
 }
 function viewRange() {
   if (view === 'dia') return [cursor, addDays(cursor, 1)];
@@ -434,8 +434,22 @@ function yearMarks(y) {
   return M;
 }
 const MARK = { fest: 'Festivo', vac: 'Vacaciones', camp: 'Campamentos', cum: 'Cumpleaños', imp: 'Fecha importante' };
+// tus fechas del año (las mismas del calendario) más los viajes de PABE: las usa Viajes → Espectáculos para ponerlas debajo
+export function misMarcas(y) {
+  const M = yearMarks(y), a = new Date(y, 0, 1).getTime(), b = new Date(y + 1, 0, 1).getTime();
+  for (const v of espCol.list()) if (v.kind === 'viaje' && v.ida && !(v.estado || []).includes('idea')) {
+    const fin = parseDay(String(v.vuelta || v.ida).slice(0, 10));
+    for (let d = parseDay(String(v.ida).slice(0, 10)), n = 0; d <= fin && n < 120; d = addDays(d, 1), n++) if (d >= a && d < b) { if (!M.has(d)) M.set(d, []); M.get(d).push({ t: 'viaj', n: v.nombre || 'Viaje' }); }
+  }
+  return M;
+}
+// trae de Google el año entero (si el Calendario aún no lo había pedido); avisa con «pabe:cal» al terminar
+const pedido = {};
+export function traeAnio(y) { if (!gcal.ready || Date.now() - (pedido[y] || 0) < 3e5) return; pedido[y] = Date.now(); fetchRange(new Date(y, 0, 1).getTime(), new Date(y + 1, 0, 1).getTime()); }
+export const marcaNombre = t => MARK2[t];
 // espectáculos sobre el año: apagados por defecto; se encienden con el interruptor (cada aparato recuerda el suyo)
 let espOn = L.get('esp', false);
+const MARK2 = { ...MARK, viaj: 'Viaje' };
 function yearHTML() { const y = new Date(cursor).getFullYear(); return yearGrid(y, yearMarks(y), espOn, false); }
 // la misma rejilla la usa Viajes → Espectáculos (solo = true: sin festivos ni cumpleaños)
 export function yearGrid(y, M, conEsp, solo) {
@@ -454,9 +468,9 @@ export function yearGrid(y, M, conEsp, solo) {
   // lista del año: lo importante en orden (los días seguidos de lo mismo, juntos)
   const items = []; [...M.keys()].sort((x, z) => x - z).forEach(d => M.get(d).forEach(x => { const prev = items.find(it => it.t === x.t && it.n === x.n && addDays(it.to, 1) === d); if (prev) prev.to = d; else items.push({ ...x, from: d, to: d }); }));
   const list = items.map(it => `<button class="cal-yi y-${it.t}${it.to < today ? ' past' : ''}" data-yday="${it.from}"><i></i><span>${fShort.format(it.from)}${it.to !== it.from ? ' – ' + fShort.format(it.to) : ''}</span><b>${esc(it.n)}</b></button>`).join('');
-  if (solo) return `<div class="cal-year solo"><div class="cal-ylg">${filtroHTML()}</div><div class="cal-yms">${months}</div><div class="cal-yl">${espLista(y, today)}</div></div>`;
+  if (solo) return `<div class="cal-year${solo.mis ? '' : ' solo'}"><div class="cal-ylg">${solo.mis ? Object.entries(MARK2).map(([t, n]) => `<span class="y-${t}"><i></i>${n}</span>`).join('') + '<span class="y-esp"><i class="pt"></i>Espectáculo</span>' : ''}<button class="cal-sw" role="switch" aria-checked="${!!solo.mis}" data-missw><i></i>Mis fechas</button>${filtroHTML()}</div><div class="cal-yms">${months}</div><div class="cal-yl">${espLista(y, today, M)}${solo.mis ? `<h3>Mis fechas</h3>${list || '<p class="cal-dno">Nada marcado.</p>'}` : ''}</div></div>`;
   return `<div class="cal-year"><div class="cal-ylg">${Object.entries(MARK).map(([t, n]) => `<span class="y-${t}"><i></i>${n}</span>`).join('')}<button class="cal-sw" role="switch" aria-checked="${!!conEsp}" data-espsw><i></i>Espectáculos</button><button class="cal-b" data-fechas>Fechas importantes…</button>${conEsp ? filtroHTML() : ''}</div>
-   <div class="cal-yms">${months}</div><div class="cal-yl"><h3>En ${y}</h3>${list || '<p class="cal-dno">Nada marcado.</p>'}${conEsp ? espLista(y, today) : ''}</div></div>`;
+   <div class="cal-yms">${months}</div><div class="cal-yl"><h3>En ${y}</h3>${list || '<p class="cal-dno">Nada marcado.</p>'}${conEsp ? espLista(y, today, M) : ''}</div></div>`;
 }
 function openFechas() {
   let p = $('#calDay', root);
@@ -917,7 +931,7 @@ export async function mount(el) {
   await col.init(); await espCol.init(); await tags.init(); tags.system(SYS, 'Calendario'); seedEsp(); cargaCatalogo();
   cals = (await kv.get('cal:cals')) || [];
   ((await kv.get('cal:events')) || []).forEach(e => { if (!e.key.startsWith('tmp:')) events.set(e.key, e); });
-  buildTable(); render();
+  buildTable(); render(); dispatchEvent(new Event('pabe:cal'));
   el.addEventListener('click', e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'undo') return stepUndo(-1);
@@ -962,7 +976,7 @@ export async function mount(el) {
   on('change', d => { if (d?.col === 'calendario' && view === 'tabla') table.render(); if (d?.col === 'viajes' && espOn && view === 'anio') render(); });
   on('remote', d => { if (d?.col === 'viajes' && espOn && view === 'anio') render(); });
   on('tags', () => { if (view === 'tabla') table.render(); });
-  gcal.onAuth(ok => { paintState(); if (ok) refresh(); });
+  gcal.onAuth(ok => { paintState(); if (ok) refresh(); dispatchEvent(new Event('pabe:cal')); });
   // se pinta ya con lo guardado en el dispositivo; Google se consulta en segundo plano (sin esperar al permiso)
   if (gcal.ready) refresh(); else gcal.load().catch(() => {});
   // al volver a la pestaña y cada minuto, traer cambios hechos desde Google Calendar

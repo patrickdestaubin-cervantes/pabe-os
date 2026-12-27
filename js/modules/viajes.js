@@ -5,7 +5,7 @@ import { createTable } from '../tabla.js';
 import { plainClick } from '../ui.js';
 import { verArchivo, esPdf, esImg } from '../visor.js';
 import { ESYS, seedEsp, cargaCatalogo, espList, espDiaHTML, filtroClick, precio, cuando } from '../espectaculos.js';
-import { yearGrid } from './calendario.js';
+import { yearGrid, misMarcas, traeAnio, marcaNombre } from './calendario.js';
 import { leaflet, geo, arco, TILE, ATTR } from './viajes-mapa.js';
 
 const col = collection('viajes');
@@ -512,6 +512,7 @@ function listaBasica(id) {
 }
 
 /* ---------- espectáculos: año (misma rejilla que el Calendario, solo espectáculos) y Tabla PABE ---------- */
+let misOn = (() => { try { return localStorage.getItem('via-mis') !== '0'; } catch { return true; } })(); // «Mis fechas» debajo de los espectáculos: encendido por defecto
 let tE, espV = (() => { try { return localStorage.getItem('via-espv') || 'anio'; } catch { return 'anio'; } })(), espY = null;
 const nuevoEsp = nombre => { const r = { id: 'esp-' + gid(), kind: 'esp', nombre, ciudad: [], genero: [], created: Date.now(), valores: {} }; col.put(r, {}); return col.index.get(r.id); };
 function pintaEsp() {
@@ -520,18 +521,21 @@ function pintaEsp() {
   root.querySelectorAll('[data-espv]').forEach(b => b.classList.toggle('on', b.dataset.espv === espV));
   $('#espAnio', root).hidden = !a; $('#espTabla', root).classList.toggle('via-solo-ficha', a);
   const y0 = root.querySelector('#espAnio .cal-year')?.scrollTop || 0;
-  if (a) { $('#espAnio', root).innerHTML = yearGrid(espY, new Map(), true, true); $('#espAnio .cal-year', root).scrollTop = y0; }
+  if (a) { $('#espAnio', root).innerHTML = yearGrid(espY, misOn ? misMarcas(espY) : new Map(), true, { mis: misOn }); $('#espAnio .cal-year', root).scrollTop = y0; }
+  if (a && misOn) traeAnio(espY);
   tE.render();
 }
 function espClick(e) {
   const v = e.target.closest('[data-espv]'); if (v) { espV = v.dataset.espv; try { localStorage.setItem('via-espv', espV); } catch {} render(); return true; }
   const yb = e.target.closest('[data-espy]'); if (yb) { espY += +yb.dataset.espy; render(); return true; }
   if (e.target.closest('#espDay')) { if (e.target.closest('[data-dx]')) $('#espDay', root).remove(); return true; }
+  if (e.target.closest('[data-missw]')) { misOn = !misOn; try { localStorage.setItem('via-mis', misOn ? '1' : '0'); } catch {} render(); return true; }
   if (filtroClick(e)) { render(); return true; }
   const d = e.target.closest('[data-yday]'); if (!d) return false;
   const t = fmtDia.format(+d.dataset.yday), h = espDiaHTML(+d.dataset.yday);
+  const mis = misOn ? (misMarcas(new Date(+d.dataset.yday).getFullYear()).get(+d.dataset.yday) || []).map(x => `<div class="cal-dit y-${x.t}"><i></i><span><b>${esc(x.n)}</b><small>${marcaNombre(x.t)}</small></span></div>`).join('') : '';
   $('#espDay', root)?.remove();
-  root.insertAdjacentHTML('beforeend', `<div class="cal-day" id="espDay"><div class="cal-dbg" data-dx></div><div class="cal-dbox" role="dialog" aria-label="${esc(t)}"><div class="cal-dhd"><b>${esc(t.charAt(0).toUpperCase() + t.slice(1))}</b><button class="ico" data-dx aria-label="Cerrar">×</button></div><div class="cal-dls">${h || '<p class="cal-dno">Ningún espectáculo este día.</p>'}</div></div></div>`);
+  root.insertAdjacentHTML('beforeend', `<div class="cal-day" id="espDay"><div class="cal-dbg" data-dx></div><div class="cal-dbox" role="dialog" aria-label="${esc(t)}"><div class="cal-dhd"><b>${esc(t.charAt(0).toUpperCase() + t.slice(1))}</b><button class="ico" data-dx aria-label="Cerrar">×</button></div><div class="cal-dls">${mis}${mis && h ? '<h4 class="esp-h">Espectáculos</h4>' : ''}${h || '<p class="cal-dno">Ningún espectáculo este día.</p>'}</div></div></div>`);
   return true;
 }
 function buildEsp(el) {
@@ -585,6 +589,7 @@ export async function mount(el) {
   on('remote', d => { if (d.col === 'viajes') render(); });
   on('cfg', d => { if (d.col === 'viajes') render(); });
   on('tags', () => render());
+  addEventListener('pabe:cal', () => { if (!cur && lmodo === 'esp' && !$('#espDay', root) && root.offsetParent) pintaEsp(); });
   render();
 }
 export function enter() { render(); if (cur && location.hash.startsWith('#viajes') && location.hash !== '#viajes/' + cur) history.replaceState(null, '', '#viajes/' + cur); }

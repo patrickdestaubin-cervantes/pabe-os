@@ -300,3 +300,8 @@
 @media (max-width:600px){.esp-fs>div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.esp-f{flex:none}.cal-sw{margin-left:0}}
 .esp>.tb-host.via-solo-ficha{flex:none;height:0;min-height:0;margin:0;padding:0;overflow:visible}
 .cal-yd.has-esp::after{width:5px;height:5px;margin-left:-2.5px;bottom:-2px;box-shadow:none}
+/* viajes de PABE bajo los espectáculos («Mis fechas») */
+.cal-year,.cal-day{--viaj:#0d9488}.y-viaj{--k:var(--viaj)}
+.cal-yd.y-viaj{background:color-mix(in srgb,var(--viaj) 24%,var(--bg));border-radius:4px;font-weight:600}
+.cal-dit.y-viaj i,.cal-dit.y-camp i{background:var(--k)}.cal-ylg i.pt{width:7px;height:7px;border-radius:50%}
+.cal-yi b small.esp-j{color:var(--ink);font-weight:500}
