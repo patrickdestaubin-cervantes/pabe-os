@@ -5,6 +5,7 @@
 import { uiPrefs, tags, on } from '../store.js';
 import { fitPop } from '../ui.js';
 import { drive } from '../drive.js';
+import { renderAnio as pintaAnio, renderNominas as pintaNominas } from './finanio.js';
 
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'], MESL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'], DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
@@ -94,6 +95,20 @@ export function cajaKpis() {
   return `<div class="fin-k"><span>Caja hoy</span><b>${eur(D.caja)}</b></div><div class="fin-k"><span>Mínimo · ${lab(pd(mn.d))}</span><b class="${mn.b < 0 ? 'neg' : ''}">${eur(mn.b)}</b></div><div class="fin-k"><span>Caja el ${lab(pd(D.fin))}</span><b class="${b < 0 ? 'neg' : ''}">${eur(b)}</b></div>`;
 }
 
+/* ================= AÑO Y NÓMINAS (mismo código que la web) ================= */
+const vacio = t => '<div class="fcj"><p class="sub">' + t + '</p></div>';
+let quitaNom = null;
+export function renderAnio(el) {
+  const D = cajaData(), M = movsData();
+  if (!D?.anual || !M) { el.innerHTML = vacio('Aún no han llegado los datos del año. Se cargan solos cada mañana desde tu hoja de Finanzas.'); return; }
+  el.innerHTML = '<div class="fcj"><div id="vAnio"></div></div>'; pintaAnio(el, M, D.anual);
+}
+export function renderNominas(el) {
+  const D = cajaData(); quitaNom?.(); quitaNom = null;
+  if (!D?.nom) { el.innerHTML = vacio('Aún no han llegado los datos de nóminas. Se cargan solos cada mañana desde tu hoja de Finanzas.'); return; }
+  el.innerHTML = '<div class="fcj"><div id="vNom"></div></div>'; quitaNom = pintaNominas(el, D);
+}
+
 /* ================= MOVIMIENTOS ================= */
 const DEF = { r: 'all', dir: 'all', m: 'list', c: '', s: '', q: '', d1: '', d2: '', h: '' };
 let F = { ...DEF };
@@ -122,7 +137,7 @@ function flags(list, ev) {
       if (!cnt.has(lm) && cnt.has(pm) && +lastReal.slice(8) >= Math.min(...es.map(e => +e.d.slice(8))) && day) add(lm, 'Falta (todavía sin cargo): ' + es[0].t + ' (' + eur(es[0].v) + ')'); } });
   return out;
 }
-const fd = d => { const [y, m, dd] = d.split('-'); return [+dd + ' ' + MES[m - 1], y]; };
+const fd = d => { const [y, m, dd] = d.split('-'); return [+dd + ' ' + MES[m - 1], esc(y)]; };
 // resultado de los filtros (también lo usa la comparación con la web)
 export function filtered() {
   const M = movsData(); if (!M) return null; const ev = allEv(M), q = norm(F.q);
@@ -213,13 +228,13 @@ function editTags(anchor, ev) {
 on('ui', d => { if (['finc-caja', 'finc-movs', 'fin-ovr'].includes(d.key)) H.go?.(null); });
 
 /* ---------- traer los datos del Drive (como mucho cada 5 minutos) ---------- */
-const FILE = 'PABE caja personal (datos).json';
+const FILE = 'PABE caja personal (datos).json'; // solo el propio: uno compartido por otra persona con el mismo nombre no vale
 let lastTry = 0, busy = false;
 export async function refresh(force) {
   if (busy || (!force && Date.now() - lastTry < 5 * 60e3)) return; lastTry = Date.now(); busy = true;
   try {
     if (!drive.ready && !(await drive.ensure())) return;
-    const q = encodeURIComponent(`name='${FILE}' and trashed=false`);
+    const q = encodeURIComponent(`name='${FILE}' and 'me' in owners and trashed=false`);
     const j = await (await drive.req(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime%20desc`)).json();
     const f = j.files?.[0]; if (!f) return;
     const have = uiPrefs.get('finc-movs')?.gen || '';
