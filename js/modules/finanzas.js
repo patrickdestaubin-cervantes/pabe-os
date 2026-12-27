@@ -152,6 +152,9 @@ const catName = m => tagName('cat', first(m, 'cat')) || 'Sin categoría';
 // Con los datos de la hoja (los mismos de Caja y Movimientos), el cashflow parte de la caja de hoy y suma solo lo previsto:
 // lo real de este mes ya está dentro del saldo. Sin ellos, se calcula con los movimientos guardados en PABE.
 const hoja = () => { const D = FC.cajaData(), M = D && FC.movsData(); return M?.ev?.length ? { D, M } : null; };
+// Lo apuntado a mano en PABE (asistente o tabla) que aún no está en la hoja. «sp-», «prop-» e «imp-» son cargas antiguas: ya están en la hoja.
+// Cuando el movimiento llega a la hoja (mismo importe y sentido, ±3 días) deja de contar aquí, para que no salga dos veces.
+const propios = Hj => movs().filter(m => !/^(sp|prop|imp)-/.test(m.id) && !((first(m, 'rep') || 'puntual') === 'puntual' && m.fecha && Hj.M.ev.some(e => Math.abs(Math.abs(e.v) - (+m.importe || 0)) < 0.01 && e.v > 0 === (first(m, 'tipo') === 'ingreso') && Math.abs(new Date(e.d) - new Date(m.fecha)) <= 3 * 864e5)));
 function cashflow() {
   const Hj = hoja(); if (Hj && cfMeses > 12) cfMeses = 12; // la hoja prevé 12 meses
   const y0 = Hj ? Hj.M.hoy.slice(0, 7) : ymNow(), meses = Array.from({ length: cfMeses }, (_, i) => addYm(y0, i));
@@ -448,7 +451,7 @@ export const agentDef = {
       input_schema: { type: 'object', properties: { texto: { type: 'string' }, categoria: { type: 'string' }, tipo: { type: 'string', enum: ['Ingreso', 'Egreso'] }, estado: { type: 'string', enum: ['Previsto', 'Real', 'No contar'] }, desde: { type: 'string', description: 'AAAA-MM-DD' }, hasta: { type: 'string', description: 'AAAA-MM-DD' } } },
       run: ({ texto, categoria, tipo, estado, desde, hasta }) => {
         const Hj = hoja(); // lo que está en la hoja (todo el banco y los previstos); si no ha llegado, lo guardado en PABE
-        let a = Hj ? Hj.M.ev.map(e => ({ nombre: e.t, tipo: e.v > 0 ? 'Ingreso' : 'Egreso', fecha: e.d, importe: Math.abs(e.v), categoria: e.c, subcategoria: e.s, estado: e.c === 'Traspasos' ? 'No contar' : e.r ? 'Real' : 'Previsto' })) : movs().map(desc);
+        let a = Hj ? Hj.M.ev.map(e => ({ nombre: e.t, tipo: e.v > 0 ? 'Ingreso' : 'Egreso', fecha: e.d, importe: Math.abs(e.v), categoria: e.c, subcategoria: e.s, estado: e.c === 'Traspasos' ? 'No contar' : e.r ? 'Real' : 'Previsto' })).concat(propios(Hj).map(m => ({ ...desc(m), origen: 'apuntado en PABE, no está en la hoja' }))) : movs().map(desc);
         if (texto) { const w = nrm(texto); a = a.filter(m => nrm([m.nombre, m.nota, m.categoria, m.subcategoria, m.cuenta].join(' ')).includes(w)); }
         if (categoria) a = a.filter(m => nrm(m.categoria).includes(nrm(categoria)) || nrm(m.subcategoria).includes(nrm(categoria)));
         if (tipo) a = a.filter(m => m.tipo === tipo); if (estado) a = a.filter(m => m.estado === estado);
@@ -458,12 +461,12 @@ export const agentDef = {
       } },
     { name: 'resumen_mes', label: 'Calculando el mes', description: 'Ingresos, gastos y neto de un mes (contando repeticiones), con gasto por categoría.',
       input_schema: { type: 'object', properties: { mes: { type: 'string', description: 'AAAA-MM; por defecto el actual' } } },
-      run: ({ mes }) => { const ym = mes || ymNow(), Hj = hoja(); let ing = 0, gas = 0; const porCat = {}; const l = Hj ? Hj.M.ev.filter(e => e.d.slice(0, 7) === ym && e.c !== 'Traspasos').map(e => [e.v, e.c]) : movs().map(m => [inMonth(m, ym), tagName('cat', first(m, 'cat')) || 'Sin categoría']); for (const [v, c] of l) { if (!v) continue; if (v > 0) ing += v; else { gas -= v; porCat[c] = (porCat[c] || 0) - v; } } return { mes: ym, ingresos: ing, gastos: gas, neto: ing - gas, gastos_por_categoria: porCat }; } },
+      run: ({ mes }) => { const ym = mes || ymNow(), Hj = hoja(); let ing = 0, gas = 0; const porCat = {}; const de = a => a.map(m => [inMonth(m, ym), tagName('cat', first(m, 'cat')) || 'Sin categoría']); const l = Hj ? [...Hj.M.ev.filter(e => e.d.slice(0, 7) === ym && e.c !== 'Traspasos').map(e => [e.v, e.c]), ...de(propios(Hj))] : de(movs()); for (const [v, c] of l) { if (!v) continue; if (v > 0) ing += v; else { gas -= v; porCat[c] = (porCat[c] || 0) - v; } } return { mes: ym, ingresos: ing, gastos: gas, neto: ing - gas, gastos_por_categoria: porCat }; } },
     { name: 'crear_movimiento', label: 'Apuntando el movimiento', description: 'Crea un movimiento. Categoría, subcategoría y cuenta por nombre (se crean si no existen).',
       input_schema: { type: 'object', properties: { nombre: { type: 'string' }, importe: { type: 'number' }, tipo: { type: 'string', enum: ['Ingreso', 'Egreso'] }, fecha: { type: 'string', description: 'AAAA-MM-DD; por defecto hoy' }, categoria: { type: 'string' }, subcategoria: { type: 'string' }, cuenta: { type: 'string' }, estado: { type: 'string', enum: ['Previsto', 'Real', 'No contar'] }, repeticion: { type: 'string', enum: ['Puntual', 'Mensual', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'] }, hasta: { type: 'string' }, nota: { type: 'string' } }, required: ['nombre', 'importe'] },
       run: i => {
         const r = { id: gid(), kind: 'mov', nombre: i.nombre, tipo: [i.tipo === 'Ingreso' ? 'ingreso' : 'egreso'], fecha: i.fecha || hoy(), rep: [slug(i.repeticion || 'Puntual')], hasta: i.hasta || '', importe: Math.abs(+i.importe || 0), cat: i.categoria ? [ensureTag('cat', i.categoria)] : [], sub: i.subcategoria ? [ensureTag('sub', i.subcategoria)] : [], cuenta: i.cuenta ? [ensureTag('cuenta', i.cuenta)] : [], estado: [i.estado === 'Real' ? 'real' : i.estado === 'No contar' ? 'nocontar' : 'previsto'], nota: i.nota || '', created: Date.now(), valores: {} };
-        col.put(r, {}); return { ok: true, movimiento: desc(r) };
+        col.put(r, {}); return { ok: true, movimiento: desc(r), ...(hoja() && { aviso: 'Apuntado en PABE (Movimientos › Tabla). La Caja y el Cashflow salen de la hoja de Finanzas: no cambian hasta que esté allí.' }) };
       } },
     { name: 'resumen_historico', label: 'Analizando el histórico', description: 'Gasto e ingreso real por año y categoría: total del año, media mensual (meses cerrados), comparación del año actual con los mismos meses del anterior y media de los últimos 12 meses.',
       input_schema: { type: 'object', properties: { tipo: { type: 'string', enum: ['Ingreso', 'Egreso'] } } },
