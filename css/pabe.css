@@ -924,6 +924,9 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .fcj .mes .h{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,96px);gap:14px;align-items:baseline}
 .fcj .mes .h b{font-size:17px;font-weight:600}.fcj .mes .h span{text-align:right;font-size:14px;white-space:nowrap}.fcj .mes .h span small{display:block;color:var(--mut);font-size:11px}
 .fcj .mes ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--amb)}
+.fcj .anio{table-layout:fixed}.fcj .anio th,.fcj .anio td{padding:7px 4px}.fcj .anio th:first-child{width:40%}.fcj .anio.nom th:first-child{width:26%}
+.fcj .anio .cat td{font-weight:600;background:var(--fill)}.fcj .anio .subc td{font-size:13px}.fcj .anio .subc td:first-child{padding-left:16px;overflow-wrap:anywhere}.fcj .anio .tt td{border-top:1.5px solid var(--ink)}
+@media(max-width:600px){.fcj .anio,.fcj .anio .subc td{font-size:12.5px}.fcj .anio th{font-size:11.5px}.fcj .anio .subc td:first-child{padding-left:8px}}
 .fcj .empty{color:var(--mut);padding:20px 4px}
 .fcj-pop{position:fixed;z-index:60;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:14px;width:300px;max-width:92vw;display:flex;flex-direction:column;gap:10px;font-size:14px}
 .fcj-pop label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}.fcj-pop input{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}

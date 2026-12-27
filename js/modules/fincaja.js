@@ -5,6 +5,7 @@
 import { uiPrefs, tags, on } from '../store.js';
 import { fitPop } from '../ui.js';
 import { drive } from '../drive.js';
+import { renderAnio as pintaAnio, renderNominas as pintaNominas } from './finanio.js';
 
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'], MESL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'], DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
@@ -92,6 +93,20 @@ export function cajaKpis() {
   const D = cajaData(); if (!D) return '';
   let b = D.caja, mn = { b, d: D.hoy }; [...D.ev].sort((a, c) => a.d.localeCompare(c.d)).forEach(e => { b += e.v; if (b < mn.b) mn = { b, d: e.d }; });
   return `<div class="fin-k"><span>Caja hoy</span><b>${eur(D.caja)}</b></div><div class="fin-k"><span>Mínimo · ${lab(pd(mn.d))}</span><b class="${mn.b < 0 ? 'neg' : ''}">${eur(mn.b)}</b></div><div class="fin-k"><span>Caja el ${lab(pd(D.fin))}</span><b class="${b < 0 ? 'neg' : ''}">${eur(b)}</b></div>`;
+}
+
+/* ================= AÑO Y NÓMINAS (mismo código que la web) ================= */
+const vacio = t => '<div class="fcj"><p class="sub">' + t + '</p></div>';
+let quitaNom = null;
+export function renderAnio(el) {
+  const D = cajaData(), M = movsData();
+  if (!D?.anual || !M) { el.innerHTML = vacio('Aún no han llegado los datos del año. Se cargan solos cada mañana desde tu hoja de Finanzas.'); return; }
+  el.innerHTML = '<div class="fcj"><div id="vAnio"></div></div>'; pintaAnio(el, M, D.anual);
+}
+export function renderNominas(el) {
+  const D = cajaData(); quitaNom?.(); quitaNom = null;
+  if (!D?.nom) { el.innerHTML = vacio('Aún no han llegado los datos de nóminas. Se cargan solos cada mañana desde tu hoja de Finanzas.'); return; }
+  el.innerHTML = '<div class="fcj"><div id="vNom"></div></div>'; quitaNom = pintaNominas(el, D);
 }
 
 /* ================= MOVIMIENTOS ================= */
