@@ -297,6 +297,6 @@
 .esp{flex:1;min-height:0;display:flex;flex-direction:column}.esp[hidden],.esp-anio[hidden],.esp-nav[hidden]{display:none}
 .esp-top{display:flex;align-items:center;gap:14px;padding:12px 0 6px}.esp-nav{display:flex;align-items:center;gap:6px}.esp-top .cal-i{width:36px;height:36px;border-radius:8px;font-size:20px}
 .esp-anio{flex:1;min-height:0;display:flex;flex-direction:column}.esp-anio .cal-year{padding-left:0;padding-right:0}
-@media (max-width:600px){.esp-fs>div{flex-wrap:nowrap;overflow-x:auto;margin-right:-8px;padding-bottom:2px}.esp-f{flex:none}.cal-sw{margin-left:0}}
+@media (max-width:600px){.esp-fs>div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.esp-f{flex:none}.cal-sw{margin-left:0}}
 .esp>.tb-host.via-solo-ficha{flex:none;height:0;min-height:0;margin:0;padding:0;overflow:visible}
 .cal-yd.has-esp::after{width:5px;height:5px;margin-left:-2.5px;bottom:-2px;box-shadow:none}
