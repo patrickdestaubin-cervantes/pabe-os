@@ -72,6 +72,20 @@ export function renderNominas(container, D) {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const hoy = D.hoy || "", cls = v => (v < -0.5 ? "neg" : v > 0.5 ? "pos" : "");
   let y = (N.find(a => String(a.y) === hoy.slice(0, 4)) || N[0]).y;
+  // Comparativa con la caja de la empresa (D.nom_cmp, calculada en nom_cmp.py)
+  const C = D.nom_cmp, fc = d => { const p = String(d).split("-"); return esc(+p[2] + "/" + +p[1] + "/" + p[0].slice(2)); };
+  const lista = (t, L) => L.length ? "<h2>" + t + "</h2>" + L.map(x => '<div class="mv"><div class="dt">' + fc(x.d) + '</div><div class="tt">' + esc(x.n) + '</div><div class="am">' + eur(x.v) + "</div></div>").join("") : "";
+  const compara = () => { if (!C) return "";
+    const viejo = C.leido < hoy, R = { si: "Cuadra", peq: "Casi igual", no: "No cuadra" };
+    return "<h3>¿Cuadra con la empresa?</h3>" +
+      '<p class="sub">Caja de la empresa leída el ' + fc(C.leido) + (viejo ? " <b>(no es de hoy)</b>" : "") + ". Sus pagos reales llegan al " + fc(C.real_hasta) + ".</p>" +
+      '<p><b class="' + (C.ok ? "pos" : "neg") + '">' + (C.ok ? "Sí, las dos cuadran." : "Todavía no.") + "</b> " + +C.casan + " de " + +C.nreal + " pagos reales de la empresa están en la cuenta personal.</p>" +
+      (C.cambios.length ? "<h2>QUÉ HAY QUE CAMBIAR</h2>" + C.cambios.map(x => '<div class="mv"><div class="dt">' + esc(x.q) + '</div><div class="tt">' + esc(x.t) + "</div></div>").join("") : "") +
+      '<h2>LO QUE FALTA POR PAGAR</h2><div class="scroll"><table class="anio nom"><thead><tr><th>Mes</th><th>Empresa</th><th>Personal</th><th>Diferencia</th><th>Resultado</th></tr></thead><tbody>' +
+      C.meses.map(m => "<tr><td>" + MES[+m.m.slice(5) - 1].slice(0, 3) + " " + esc(m.m.slice(2, 4)) + (m.est ? " *" : "") + "</td><td>" + o(m.emp) + "</td><td>" + o(m.per) + "</td><td>" + (Math.abs(m.dif) < 0.5 ? "–" : eur(m.dif, 1)) + '</td><td class="' + (m.e === "no" ? "neg" : "pos") + '">' + (R[m.e] || "") + "</td></tr>").join("") + "</tbody></table></div>" +
+      C.meses.filter(m => m.n).map(m => '<p class="note"><b>' + MES[+m.m.slice(5) - 1] + ":</b> " + esc(m.n) + "</p>").join("") +
+      (C.meses.some(m => m.est) ? '<p class="note">* La caja de la Constructora solo se ve hasta el ' + fc(C.cons_hasta) + ": en estos meses se supone que paga la misma mitad que el Estudio.</p>" : "") +
+      lista("PAGOS DE LA EMPRESA QUE NO ENTRARON EN ESTA CUENTA", C.solo_emp) + lista("COBROS QUE NO ESTÁN EN LA EMPRESA", C.solo_per); };
   const pinta = () => {
     const A = N.find(a => a.y === y);
     const sum = (k, f) => A.meses.filter(f || (() => true)).reduce((t, m) => t + m[k], 0);
@@ -88,6 +102,7 @@ export function renderNominas(container, D) {
       A.meses.map(m => { const d = m.pag + m.pend - m.pres;
         return "<tr" + (m.m === hoy.slice(0, 7) ? ' class="cat"' : "") + "><td>" + MES[+m.m.slice(5) - 1] + "</td><td>" + o(m.pres) + "</td><td>" + o(m.pag) + "</td><td>" + o(m.pend) + '</td><td class="' + cls(d) + '">' + (Math.abs(d) < 0.5 ? "–" : eur(d, 1)) + "</td></tr>"; }).join("") +
       '<tr class="cat tt"><td>Total</td><td>' + eur(pres) + "</td><td>" + eur(pag) + "</td><td>" + eur(pend) + '</td><td class="' + cls(dif) + '">' + (Math.abs(dif) < 0.5 ? "–" : eur(dif, 1)) + "</td></tr></tbody></table></div>" +
+      compara() +
       "<h3>Pagos de " + Y + "</h3>" +
       [...A.pagos].reverse().map(p => '<div class="mv' + (p.r ? "" : " p") + '"><div class="dt">' + +p.d.slice(8) + " " + corto[+p.d.slice(5, 7) - 1] + "<span>" + Y + '</span></div><div><div class="tt">' + esc(p.t) + (p.r ? "" : '<span class="bdg">previsto</span>') + '</div></div><div class="am pos">' + eur(p.v, 1) + "</div></div>").join("") +
       '<p class="note">Regla: 85.000 € netos al año entre los dos; en junio y diciembre, un 50 % más que un mes normal. En 2026 los pagos fueron irregulares: el presupuesto por mes es un reparto teórico y lo que cuenta es el total. ' +
