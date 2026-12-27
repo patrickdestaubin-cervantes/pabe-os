@@ -9,6 +9,8 @@ import { drive } from '../drive.js';
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'], MESL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'], DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
 const eur = (v, s) => (v < -0.5 ? '−' : (s && v > 0.5 ? '+' : '')) + nf.format(Math.abs(Math.round(v))) + ' €';
+const nf2 = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
+const eur2 = v => (v < 0 ? '−' : '') + nf2.format(Math.abs(v)) + ' €';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const lab = d => d.getDate() + ' ' + MES[d.getMonth()];
@@ -26,7 +28,7 @@ export const cajaData = () => { const D = uiPrefs.get('finc-caja'); return D?.ev
 // movs llega compacto (S = textos, E = [fecha, texto, importe, categoría, subcategoría, real, fuente, clave, recurrente])
 let mCache = { u: -1 };
 function movsRaw() { const M = uiPrefs.get('finc-movs'); if (!M) return null; if (M.ev) return M; if (!M.E) return null;
-  if (mCache.u !== M.updated) mCache = { u: M.updated, v: { hoy: M.hoy, fin: M.fin, fuente: M.fuente, ev: M.E.map(a => ({ d: a[0], t: M.S[a[1]], v: a[2], c: M.S[a[3]], s: M.S[a[4]], r: !!a[5], f: M.S[a[6]], k: M.S[a[7]], q: a[8] })) } };
+  if (mCache.u !== M.updated) mCache = { u: M.updated, v: { hoy: M.hoy, fin: M.fin, fuente: M.fuente, sal: M.sal, ev: M.E.map(a => ({ d: a[0], t: M.S[a[1]], v: a[2], c: M.S[a[3]], s: M.S[a[4]], r: !!a[5], f: M.S[a[6]], k: M.S[a[7]], q: a[8] })) } };
   return mCache.v; }
 export const movsData = () => { const M = movsRaw(); return M ? { ...M, ev: M.ev.map(fix) } : null; };
 
@@ -95,18 +97,17 @@ export function cajaKpis() {
 /* ================= MOVIMIENTOS ================= */
 const DEF = { r: 'all', dir: 'all', m: 'list', c: '', s: '', q: '', d1: '', d2: '', h: '' };
 let F = { ...DEF };
-export function setQuery(qs) { F = { ...DEF }; new URLSearchParams(qs || '').forEach((v, k) => { if (k in DEF) F[k] = v; }); }
+export function setQuery(qs) { lim = LIM; F = { ...DEF }; new URLSearchParams(qs || '').forEach((v, k) => { if (k in DEF) F[k] = v; }); }
 export function query() { const p = new URLSearchParams(); for (const k in DEF) if (F[k] !== DEF[k]) p.set(k, F[k]); return p.toString(); }
-let mvEl = null; const set = o => { Object.assign(F, o); H.go?.('movs'); };
+const PASO = 400, LIM = 200; let lim = LIM; // con todo el histórico son miles de filas: se pintan por tramos
+let mvEl = null; const set = o => { lim = LIM; Object.assign(F, o); H.go?.('movs'); };
 export const isTable = () => F.m === 'tabla';
 
-// movimientos reales que ya tenía PABE (Santander desde 2025): solo los que no están ya en la hoja
+// La hoja trae todo el banco desde el 02/01/2025. De los movimientos que tenía PABE solo valen los anteriores a esa fecha:
+// los demás ya están en la hoja y saldrían dos veces.
+const oldEv = M => { const first = M.ev.reduce((a, e) => e.r && (!a || e.d < a) ? e.d : a, ''); return (H.oldMovs?.() || []).filter(o => !first || o.d < first); };
 function allEv(M) {
-  if (F.h !== '1') return M.ev;
-  const real = M.ev.filter(e => e.r), first = real.reduce((a, e) => !a || e.d < a ? e.d : a, '');
-  const near = (a, b) => Math.abs(pd(a) - pd(b)) <= 3 * 864e5;
-  const old = (H.oldMovs?.() || []).filter(o => o.d < first || !real.some(e => Math.abs(e.v - o.v) < 0.01 && near(e.d, o.d)));
-  return [...M.ev, ...old];
+  return F.h === '1' ? [...M.ev, ...oldEv(M)] : M.ev;
 }
 function flags(list, ev) {
   const by = new Map(); list.filter(e => e.q).forEach(e => { const k = (e.r ? 'R' : 'P') + e.k; if (!by.has(k)) by.set(k, []); by.get(k).push(e); });
@@ -137,6 +138,8 @@ export function renderMovs(el, tableHost) {
   const seg = (k, opts) => '<div class="seg" data-k="' + k + '">' + opts.map(([v, t]) => '<button data-v="' + v + '" class="' + (F[k] === v ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
   const a = []; if (F.c) a.push(['c', F.c + (F.s ? ' · ' + F.s : '')]); if (F.q) a.push(['q', '«' + F.q + '»']); if (F.d1) a.push(['d1', 'desde ' + F.d1]); if (F.d2) a.push(['d2', 'hasta ' + F.d2]);
   const tr = L.filter(e => e.r).reduce((s, e) => s + e.v, 0), tp = L.filter(e => !e.r).reduce((s, e) => s + e.v, 0);
+  const SAL = M.sal || {}, salD = Object.keys(SAL).sort(), salUlt = (salD[salD.length - 1] || '').slice(0, 7);
+  const salMes = m => m > salUlt ? null : SAL[salD.filter(d => d.slice(0, 7) <= m).pop()] ?? null; // saldo del banco al acabar el mes
   const list = [];
   const row = e => { list.push(e); const [d, y] = fd(e.d); const venc = !e.r && e.d < HOY; return '<div class="mv' + (e.r ? '' : ' p') + '"><div class="dt">' + d + '<span>' + y + '</span></div><div><div class="tt">' + esc(e.t) + (e.r ? '' : '<span class="bdg' + (venc ? ' v' : '') + '">' + (venc ? 'vencido, sin cargo' : 'previsto') + '</span>') + '</div><div class="ch">' + chips(e) + editBtn(e, list.length - 1) + '</div></div><div class="am ' + (e.v > 0 ? 'pos' : 'neg') + '">' + eur(e.v, 1) + '</div></div>'; };
   let body = '';
@@ -145,19 +148,21 @@ export function renderMovs(el, tableHost) {
   else if (F.m === 'mes') { const fl = flags(L, ev); const g = new Map(); L.forEach(e => { const m = e.d.slice(0, 7); if (!g.has(m)) g.set(m, { r: 0, p: 0 }); const o = g.get(m); e.r ? o.r += e.v : o.p += e.v; });
     const ms = [...new Set([...g.keys(), ...fl.keys()])].sort().reverse();
     body = ms.map(m => { const o = g.get(m) || { r: 0, p: 0 }, f = fl.get(m) || [], cur = m === HOY.slice(0, 7);
-      return '<div class="mes' + (f.length ? ' amb' : '') + '"><div class="h"><b>' + MESL[+m.slice(5) - 1] + ' ' + m.slice(0, 4) + (cur ? ' · este mes' : '') + '</b><span><small>Real</small>' + eur(o.r, 1) + '</span><span><small>Previsto</small>' + eur(o.p, 1) + '</span></div>' + (f.length ? '<ul>' + f.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</div>'; }).join(''); }
+      return '<div class="mes' + (f.length ? ' amb' : '') + '"><div class="h"><b>' + MESL[+m.slice(5) - 1] + ' ' + m.slice(0, 4) + (cur ? ' · este mes' : '') + '</b><span><small>Real</small>' + eur(o.r, 1) + '</span><span><small>Previsto</small>' + eur(o.p, 1) + '</span><span><small>Saldo banco</small>' + (salMes(m) == null ? '' : eur2(salMes(m))) + '</span></div>' + (f.length ? '<ul>' + f.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</div>'; }).join(''); }
   else { const isF = e => e.d > HOY || (e.d === HOY && !e.r); const fut = L.filter(isF).sort((x, y) => y.d.localeCompare(x.d)), past = L.filter(e => !isF(e)).sort((x, y) => y.d.localeCompare(x.d));
-    body = fut.map(row).join('') + '<div class="hoyline">Hoy · ' + fd(HOY).join(' ') + '</div>' + past.map(row).join(''); }
+    body = fut.map(row).join('') + '<div class="hoyline">Hoy · ' + fd(HOY).join(' ') + '</div>';
+    let dia = ''; for (const e of past.slice(0, lim)) { if (e.r && e.d !== dia) { dia = e.d; if (SAL[dia] != null) body += '<div class="fcj-sal"><span>' + fd(dia).join(' ') + '</span><span>saldo del banco <b>' + eur2(SAL[dia]) + '</b></span></div>'; } body += row(e); }
+    if (past.length > lim) body += '<button class="fcj-mas">Ver más (' + nf.format(past.length - lim) + ' movimientos anteriores)</button>'; }
   if (F.m === 'tabla') { el.innerHTML = '<div class="fcj"><div class="mv-f">' + seg('m', [['list', 'Lista'], ['mes', 'Por mes'], ['tabla', 'Tabla']]) + '<span class="sub">Tabla editable con todos los movimientos de PABE</span></div></div>'; el._list = []; if (tableHost) tableHost.hidden = false; el.classList.add('fcj-short'); return; }
   el.innerHTML = `<div class="fcj">
-  <p class="sub">Movimientos reales (banco) y previstos (de hoy a 12 meses). Hoy: ${fd(HOY).join(' ')} · ${esc(M.fuente)}</p>
-  <div class="mv-f">${seg('r', [['all', 'Todos'], ['real', 'Solo real'], ['prev', 'Solo previsto']])}${seg('dir', [['all', 'Cobros y pagos'], ['in', 'Cobros'], ['out', 'Pagos']])}${seg('m', [['list', 'Lista'], ['mes', 'Por mes'], ['tabla', 'Tabla']])}${seg('h', [['', 'Como la web'], ['1', 'Con histórico']])}</div>
+  <p class="sub">Todos los movimientos reales del banco y los previstos (de hoy a 12 meses). Hoy: ${fd(HOY).join(' ')} · ${esc(M.fuente)}</p>
+  <div class="mv-f">${seg('r', [['all', 'Todos'], ['real', 'Solo real'], ['prev', 'Solo previsto']])}${seg('dir', [['all', 'Cobros y pagos'], ['in', 'Cobros'], ['out', 'Pagos']])}${seg('m', [['list', 'Lista'], ['mes', 'Por mes'], ['tabla', 'Tabla']])}${F.h === '1' || oldEv(M).length ? seg('h', [['', 'Como la web'], ['1', 'Con histórico']]) : ''}</div>
   <div class="mv-f"><select id="fcjTag" aria-label="Etiqueta"><option value="">Todas las etiquetas</option>${cats.map(c => '<optgroup label="' + esc(c) + '"><option value="' + esc(c) + '||">' + esc(c) + ' (todas)</option>' + [...tree.get(c)].filter(s => s !== c || c !== SC).sort((x, y) => String(x).localeCompare(y, 'es')).map(s => '<option value="' + esc(c) + '||' + esc(s) + '">' + esc(s) + '</option>').join('') + '</optgroup>').join('')}</select>
   <input type="search" id="fcjQ" placeholder="Buscar concepto…" aria-label="Buscar" value="${esc(F.q)}"><label>Desde <input type="date" id="fcjD1" value="${esc(F.d1)}"></label><label>Hasta <input type="date" id="fcjD2" value="${esc(F.d2)}"></label></div>
   <div class="act">${a.map(([k, t]) => '<button class="tb-tag fcj-x" data-clear="' + k + '">' + esc(t) + ' ✕</button>').join('')}</div>
   <div class="sum"><div><small>Total real</small><b class="${tr < 0 ? 'neg' : 'pos'}">${eur(tr, 1)}</b></div><div><small>Total previsto</small><b class="${tp < 0 ? 'neg' : 'pos'}">${eur(tp, 1)}</b></div><div><small>Movimientos</small><b>${L.length}</b> <small style="display:inline">(${L.filter(e => e.r).length} reales · ${L.filter(e => !e.r).length} previstos)</small></div></div>
   <div class="fcj-list">${body}</div>
-  ${F.m === 'tabla' ? '' : '<p class="note">Pagado o cobrado lo marca solo el banco: si no hay cargo en el extracto, sigue como previsto aunque su fecha haya pasado («vencido, sin cargo»). Los previstos salen de los fijos, las medias y los puntuales de la hoja, de hoy a 12 meses. En ámbar, en «Por mes»: meses en que falta un pago que se repite (aparece en 3 meses o más) o en que sale dos veces. «Con histórico» añade los movimientos del banco que PABE tenía desde 2025 (sin duplicar). «Tabla» abre la tabla editable de PABE.</p>'}</div>`;
+  ${F.m === 'tabla' ? '' : '<p class="note">Pagado o cobrado lo marca solo el banco: si no hay cargo en el extracto, sigue como previsto aunque su fecha haya pasado («vencido, sin cargo»). Los previstos salen de los fijos, las medias y los puntuales de la hoja, de hoy a 12 meses. En ámbar, en «Por mes»: meses en que falta un pago que se repite (aparece en 3 meses o más) o en que sale dos veces. «Tabla» abre la tabla editable de PABE.</p>'}</div>`;
   el._list = list;
   const tg = el.querySelector('#fcjTag'); tg.value = F.c ? F.c + '||' + F.s : '';
   if (tableHost) tableHost.hidden = F.m !== 'tabla';
@@ -169,8 +174,9 @@ export function bind(el, kind) {
   let qt;
   el.addEventListener('click', e => {
     const ed = e.target.closest('[data-ed]'); if (ed) { e.preventDefault(); return editTags(ed, el._list?.[+ed.dataset.ed]); }
-    const ch = e.target.closest('[data-c]'); if (ch) { e.preventDefault(); F = { ...F, c: ch.dataset.c, s: ch.dataset.s || '', m: F.m === 'tabla' ? 'list' : F.m }; H.go?.('movs'); el.closest('.cf-host')?.scrollTo?.(0, 0); return; }
+    const ch = e.target.closest('[data-c]'); if (ch) { e.preventDefault(); lim = LIM; F = { ...F, c: ch.dataset.c, s: ch.dataset.s || '', m: F.m === 'tabla' ? 'list' : F.m }; H.go?.('movs'); el.closest('.cf-host')?.scrollTo?.(0, 0); return; }
     if (kind !== 'movs') return;
+    if (e.target.closest('.fcj-mas')) { lim += PASO; const h = el, y = h.scrollTop; H.go?.('movs'); h.scrollTop = y; return; }
     const sb = e.target.closest('.seg button'); if (sb) return set({ [sb.closest('.seg').dataset.k]: sb.dataset.v });
     const cl = e.target.closest('[data-clear]'); if (cl) { const k = cl.dataset.clear; return set(k === 'c' ? { c: '', s: '' } : { [k]: DEF[k] }); }
   });
@@ -179,7 +185,7 @@ export function bind(el, kind) {
     if (e.target.id === 'fcjTag') { const [c, s] = e.target.value ? e.target.value.split('||') : ['', '']; set({ c, s: s || '' }); }
     if (e.target.id === 'fcjD1') set({ d1: e.target.value }); if (e.target.id === 'fcjD2') set({ d2: e.target.value });
   });
-  el.addEventListener('input', e => { if (e.target.id !== 'fcjQ') return; clearTimeout(qt); const v = e.target.value.trim(); qt = setTimeout(() => { F.q = v; H.go?.('movs', true); }, 250); });
+  el.addEventListener('input', e => { if (e.target.id !== 'fcjQ') return; clearTimeout(qt); const v = e.target.value.trim(); qt = setTimeout(() => { lim = LIM; F.q = v; H.go?.('movs', true); }, 250); });
 }
 
 /* ---------- cambiar categoría / subcategoría (se guarda en la nube y la tarea diaria lo pasa a la hoja) ---------- */

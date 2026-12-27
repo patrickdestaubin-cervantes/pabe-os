@@ -149,14 +149,28 @@ let cfMeses = 12; const cfOpen = new Set();
 const addYm = (ym, k) => { const [y, m] = ym.split('-').map(Number), d = new Date(y, m - 1 + k, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 const mesCorto = ym => new Intl.DateTimeFormat('es-ES', { month: 'short', year: '2-digit' }).format(new Date(ym + '-15')).replace('.', '');
 const catName = m => tagName('cat', first(m, 'cat')) || 'Sin categoría';
+// Con los datos de la hoja (los mismos de Caja y Movimientos), el cashflow parte de la caja de hoy y suma solo lo previsto:
+// lo real de este mes ya está dentro del saldo. Sin ellos, se calcula con los movimientos guardados en PABE.
+const hoja = () => { const D = FC.cajaData(), M = D && FC.movsData(); return M?.ev?.length ? { D, M } : null; };
+// Lo apuntado a mano en PABE (asistente o tabla) que aún no está en la hoja. «sp-», «prop-» e «imp-» son cargas antiguas: ya están en la hoja.
+// Cuando el movimiento llega a la hoja (mismo importe y sentido, ±3 días) deja de contar aquí, para que no salga dos veces.
+const propios = Hj => movs().filter(m => !/^(sp|prop|imp)-/.test(m.id) && !((first(m, 'rep') || 'puntual') === 'puntual' && m.fecha && Hj.M.ev.some(e => Math.abs(Math.abs(e.v) - (+m.importe || 0)) < 0.01 && e.v > 0 === (first(m, 'tipo') === 'ingreso') && Math.abs(new Date(e.d) - new Date(m.fecha)) <= 3 * 864e5)));
 function cashflow() {
-  const y0 = ymNow(), meses = Array.from({ length: cfMeses }, (_, i) => addYm(y0, i));
+  const Hj = hoja(); if (Hj && cfMeses > 12) cfMeses = 12; // la hoja prevé 12 meses
+  const y0 = Hj ? Hj.M.hoy.slice(0, 7) : ymNow(), meses = Array.from({ length: cfMeses }, (_, i) => addYm(y0, i));
   let act = 0, pas = 0, caja = 0;
   for (const c of ctas()) { const v = Math.abs(+c.saldo || 0); if (first(c, 'ap') === 'pasivo') pas += v; else { act += v; if (c.caja) caja += v; } }
   // Vencido: previstos puntuales de meses anteriores que no se han marcado como reales
   const venc = { ing: {}, gas: {} };
   const ing = {}, gas = {};
-  for (const m of movs()) {
+  if (Hj) {
+    act += Hj.D.caja - caja; caja = Hj.D.caja;
+    for (const e of Hj.M.ev) {
+      if (e.r) continue; const ym = e.d.slice(0, 7), i = meses.indexOf(ym), v = Math.abs(e.v);
+      if (ym < y0) { const t = e.v > 0 ? venc.ing : venc.gas; t[e.c] = (t[e.c] || 0) + v; }
+      else if (i >= 0) (((e.v > 0 ? ing : gas)[e.c]) ||= Array(cfMeses).fill(0))[i] += v;
+    }
+  } else for (const m of movs()) {
     const est = first(m, 'estado'); if (est === 'nocontar') continue;
     const cat = catName(m), rep = first(m, 'rep') || 'puntual';
     if (est === 'previsto' && rep === 'puntual' && m.fecha && m.fecha.slice(0, 7) < y0) { const v = (+m.importe || 0) * (first(m, 'tipo') === 'ingreso' ? 1 : -1); const t = v > 0 ? venc.ing : venc.gas; t[cat] = (t[cat] || 0) + Math.abs(v); }
@@ -181,7 +195,7 @@ function renderCashflow(el) {
   };
   const cats = (o, venc) => Object.keys(o).sort((a, b) => o[b].reduce((x, y) => x + y) - o[a].reduce((x, y) => x + y)).map(c => row(c, o[c], { venc: venc[c] || 0, sub: true })).join('');
   const vencCats = (o, rows) => Object.keys(o).filter(c => !rows[c]).map(c => row(c, Array(cfMeses).fill(0), { venc: o[c], sub: true })).join('');
-  el.innerHTML = `<div class="cf-bar"><span class="mut">Horizonte</span>${[6, 12, 24].map(n => `<button class="fin-tab ${n === cfMeses ? 'on' : ''}" data-cfm="${n}">${n} meses</button>`).join('')}</div>
+  el.innerHTML = `<div class="cf-bar"><span class="mut">Horizonte</span>${(hoja() ? [6, 12] : [6, 12, 24]).map(n => `<button class="fin-tab ${n === cfMeses ? 'on' : ''}" data-cfm="${n}">${n} meses</button>`).join('')}</div>
   ${chart(d, el.clientWidth || 760)}
   <div class="cf-wrap"><table class="cf"><thead><tr><th></th><th class="v">Vencido</th>${d.meses.map(m => `<th>${mesCorto(m)}</th>`).join('')}<th class="t">Total</th></tr></thead><tbody>
   ${row('Caja al inicio', d.ini, { total: false, k: 'cj' })}
@@ -191,7 +205,7 @@ function renderCashflow(el) {
   ${row('Caja a fin de mes', d.fin, { total: false, k: 'cj', sign: true })}
   ${row('Patrimonio neto', d.patr, { total: false, key: 'pat', k: 'pt', sign: true })}${cfOpen.has('pat') ? row('Activos', d.fin.map(x => d.act + (x - d.caja)), { total: false, sub: true }) + row('Pasivos', d.meses.map(() => -d.pas), { total: false, sub: true, sign: true }) : ''}
   </tbody></table></div>
-  <p class="cf-note">Calculado con tus movimientos (previstos y reales, con sus repeticiones) y el saldo de las cuentas marcadas «En caja». «Vencido» son previstos de meses pasados sin marcar como reales: se cuentan en la caja del primer mes.</p>`;
+  <p class="cf-note">${hoja() ? 'Mismos datos que Caja y Movimientos: el saldo de hoy (' + esc(hoja().D.fuente) + ') más lo previsto en la hoja. Lo ya cobrado o pagado este mes no se suma otra vez, porque está dentro del saldo.' : 'Calculado con tus movimientos (previstos y reales, con sus repeticiones) y el saldo de las cuentas marcadas «En caja». «Vencido» son previstos de meses pasados sin marcar como reales: se cuentan en la caja del primer mes.'}</p>`;
 }
 // gráfico: barras de ingresos y gastos por mes + línea de caja a fin de mes
 function chart(d, cw) {
@@ -213,11 +227,13 @@ const yLabel = ym => new Intl.DateTimeFormat('es-ES', { month: 'short' }).format
 const subName = m => tagName('sub', first(m, 'sub')) || 'Sin subcategoría';
 function historico() {
   const ag = { ing: {}, gas: {} }, yms = new Set();
-  for (const m of movs()) {
-    if (first(m, 'estado') !== 'real' || !m.fecha || !(+m.importe)) continue;
-    const ym = m.fecha.slice(0, 7), t = first(m, 'tipo') === 'ingreso' ? 'ing' : 'gas', c = catName(m), sb = subName(m), v = Math.abs(+m.importe);
+  const Hj = hoja();
+  // «Traspasos» (de una cuenta propia a otra, o cobros y devoluciones que se anulan) no es ni ingreso ni gasto
+  const reales = Hj ? Hj.M.ev.filter(e => e.r && e.c !== 'Traspasos').map(e => ({ ym: e.d.slice(0, 7), t: e.v > 0 ? 'ing' : 'gas', c: e.c, sb: e.s, v: Math.abs(e.v), cat: '' }))
+    : movs().filter(m => first(m, 'estado') === 'real' && m.fecha && +m.importe).map(m => ({ ym: m.fecha.slice(0, 7), t: first(m, 'tipo') === 'ingreso' ? 'ing' : 'gas', c: catName(m), sb: subName(m), v: Math.abs(+m.importe), cat: first(m, 'cat') || '' }));
+  for (const { ym, t, c, sb, v, cat } of reales) {
     yms.add(ym);
-    const C = (ag[t][c] ||= { cat: first(m, 'cat') || '', m: {}, subs: {} }); C.m[ym] = (C.m[ym] || 0) + v;
+    const C = (ag[t][c] ||= { cat, m: {}, subs: {} }); C.m[ym] = (C.m[ym] || 0) + v;
     const S = (C.subs[sb] ||= {}); S[ym] = (S[ym] || 0) + v;
   }
   const all = [...yms].sort(); if (!all.length) return null;
@@ -280,7 +296,7 @@ function renderHistorico(el) {
   // cómo vamos: mayores subidas y bajadas de gasto (mismo periodo)
   let como = '';
   if (h.py && h.ytd.length) {
-    const d = Object.entries(h.ag.gas).map(([c, C]) => { const s = hisStats(C.m, h).mismo; return { c, a: s.a / h.ytd.length, b: s.b / h.ytd.length }; }).filter(x => x.c !== 'Sin categoría').map(x => ({ ...x, d: x.b - x.a })).sort((x, y) => y.d - x.d);
+    const d = Object.entries(h.ag.gas).map(([c, C]) => { const s = hisStats(C.m, h).mismo; return { c, a: s.a / h.ytd.length, b: s.b / h.ytd.length }; }).filter(x => x.c !== 'Sin categoría' && x.c !== 'Sin clasificar').map(x => ({ ...x, d: x.b - x.a })).sort((x, y) => y.d - x.d);
     const it = x => `<li><b>${esc(x.c)}</b> ${f(x.a)} → ${f(x.b)} al mes <span class="${x.d > 0 ? 'neg' : 'pos'}">(${x.d > 0 ? '+' : '−'}${f(Math.abs(x.d))})</span></li>`;
     const up = d.filter(x => x.d > 25).slice(0, 4), dn = d.filter(x => x.d < -25).reverse().slice(0, 4);
     const gA = hisStats(G.tot, h).mismo, iA = hisStats(I.tot, h).mismo;
@@ -293,7 +309,7 @@ function renderHistorico(el) {
   const p12 = `${mesCorto(h.last12[0])} – ${mesCorto(h.last12[h.last12.length - 1])}`;
   const prop = propuesta(h);
   const sinCat = h.ag.gas['Sin categoría'];
-  const propH = `<div class="hs-prop"><h3>Cashflow proyectado: gastos previstos</h3>
+  const propH = hoja() ? '' : `<div class="hs-prop"><h3>Cashflow proyectado: gastos previstos</h3>
    <p class="mut">Cada categoría lleva un gasto mensual previsto igual a su media real de los últimos 12 meses cerrados (${p12}). Son filas normales en Movimientos (nombre «Previsto · …»): cámbialas a mano cuando quieras.</p>
    <div class="cf-wrap"><table class="cf"><thead><tr><th>Categoría</th><th>Media real 12 meses</th><th class="t">Previsto al mes</th></tr></thead><tbody>
    ${prop.map(p => `<tr><th>${esc(p.nombre)}</th><td>${f(p.media)}</td><td class="t">${p.actual == null ? '<span class="mut">sin previsto</span>' : f(p.actual)}</td></tr>`).join('')}
@@ -304,7 +320,7 @@ function renderHistorico(el) {
   el.innerHTML = `${chartH.replace('%T%', esc(titulo))}
    ${como}
    <div class="cf-wrap"><table class="cf hs"><thead><tr><th></th>${cols}</tr></thead><tbody>${I.html}${G.html}${netRow}${rate}</tbody></table></div>
-   <p class="cf-note">Solo movimientos <b>reales</b>. «Media/mes» = total de los meses cerrados ÷ número de meses (el mes en curso no cuenta). La comparación usa los mismos meses de los dos años. Pulsa una categoría para ver su evolución en el gráfico; ▸ para abrir subcategorías.</p>
+   <p class="cf-note">Solo movimientos <b>reales</b>${hoja() ? ' del banco, los mismos de la pestaña Movimientos (sin traspasos)' : ''}. «Media/mes» = total de los meses cerrados ÷ número de meses (el mes en curso no cuenta). La comparación usa los mismos meses de los dos años. Pulsa una categoría para ver su evolución en el gráfico; ▸ para abrir subcategorías.</p>
    ${propH}`;
 }
 function hisChart(h, serie, t, cw) {
@@ -374,7 +390,7 @@ function render() {
   $('#finCaja', root).hidden = section !== 'caja'; $('#finMv', root).hidden = section !== 'movs';
   $('#finMov', root).hidden = !(section === 'movs' && FC.isTable()); $('#finCta', root).hidden = section !== 'ctas'; $('#finCf', root).hidden = section !== 'cf'; $('#finHis', root).hidden = section !== 'his'; $('#finAj', root).hidden = section !== 'aj';
   if (section === 'aj') return showAjustes();
-  if (section === 'caja' || section === 'movs') FC.refresh();
+  if (['caja', 'movs', 'cf', 'his'].includes(section)) FC.refresh();
   if (section === 'caja') return FC.renderCaja($('#finCaja', root));
   if (section === 'movs') { FC.renderMovs($('#finMv', root), $('#finMov', root)); if (FC.isTable()) tMov?.render(); return; }
   if (section === 'cf') return renderCashflow($('#finCf', root));
@@ -434,7 +450,8 @@ export const agentDef = {
     { name: 'buscar_movimientos', label: 'Buscando movimientos', description: 'Busca movimientos (ingresos y gastos) por texto, categoría, tipo, estado y rango de fechas. Devuelve hasta 50 y los totales. Los recurrentes se listan una vez con su repetición.',
       input_schema: { type: 'object', properties: { texto: { type: 'string' }, categoria: { type: 'string' }, tipo: { type: 'string', enum: ['Ingreso', 'Egreso'] }, estado: { type: 'string', enum: ['Previsto', 'Real', 'No contar'] }, desde: { type: 'string', description: 'AAAA-MM-DD' }, hasta: { type: 'string', description: 'AAAA-MM-DD' } } },
       run: ({ texto, categoria, tipo, estado, desde, hasta }) => {
-        let a = movs().map(desc);
+        const Hj = hoja(); // lo que está en la hoja (todo el banco y los previstos); si no ha llegado, lo guardado en PABE
+        let a = Hj ? Hj.M.ev.map(e => ({ nombre: e.t, tipo: e.v > 0 ? 'Ingreso' : 'Egreso', fecha: e.d, importe: Math.abs(e.v), categoria: e.c, subcategoria: e.s, estado: e.c === 'Traspasos' ? 'No contar' : e.r ? 'Real' : 'Previsto' })).concat(propios(Hj).map(m => ({ ...desc(m), origen: 'apuntado en PABE, no está en la hoja' }))) : movs().map(desc);
         if (texto) { const w = nrm(texto); a = a.filter(m => nrm([m.nombre, m.nota, m.categoria, m.subcategoria, m.cuenta].join(' ')).includes(w)); }
         if (categoria) a = a.filter(m => nrm(m.categoria).includes(nrm(categoria)) || nrm(m.subcategoria).includes(nrm(categoria)));
         if (tipo) a = a.filter(m => m.tipo === tipo); if (estado) a = a.filter(m => m.estado === estado);
@@ -444,12 +461,12 @@ export const agentDef = {
       } },
     { name: 'resumen_mes', label: 'Calculando el mes', description: 'Ingresos, gastos y neto de un mes (contando repeticiones), con gasto por categoría.',
       input_schema: { type: 'object', properties: { mes: { type: 'string', description: 'AAAA-MM; por defecto el actual' } } },
-      run: ({ mes }) => { const ym = mes || ymNow(); let ing = 0, gas = 0; const porCat = {}; for (const m of movs()) { const v = inMonth(m, ym); if (!v) continue; if (v > 0) ing += v; else { gas -= v; const c = tagName('cat', first(m, 'cat')) || 'Sin categoría'; porCat[c] = (porCat[c] || 0) - v; } } return { mes: ym, ingresos: ing, gastos: gas, neto: ing - gas, gastos_por_categoria: porCat }; } },
+      run: ({ mes }) => { const ym = mes || ymNow(), Hj = hoja(); let ing = 0, gas = 0; const porCat = {}; const de = a => a.map(m => [inMonth(m, ym), tagName('cat', first(m, 'cat')) || 'Sin categoría']); const l = Hj ? [...Hj.M.ev.filter(e => e.d.slice(0, 7) === ym && e.c !== 'Traspasos').map(e => [e.v, e.c]), ...de(propios(Hj))] : de(movs()); for (const [v, c] of l) { if (!v) continue; if (v > 0) ing += v; else { gas -= v; porCat[c] = (porCat[c] || 0) - v; } } return { mes: ym, ingresos: ing, gastos: gas, neto: ing - gas, gastos_por_categoria: porCat }; } },
     { name: 'crear_movimiento', label: 'Apuntando el movimiento', description: 'Crea un movimiento. Categoría, subcategoría y cuenta por nombre (se crean si no existen).',
       input_schema: { type: 'object', properties: { nombre: { type: 'string' }, importe: { type: 'number' }, tipo: { type: 'string', enum: ['Ingreso', 'Egreso'] }, fecha: { type: 'string', description: 'AAAA-MM-DD; por defecto hoy' }, categoria: { type: 'string' }, subcategoria: { type: 'string' }, cuenta: { type: 'string' }, estado: { type: 'string', enum: ['Previsto', 'Real', 'No contar'] }, repeticion: { type: 'string', enum: ['Puntual', 'Mensual', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'] }, hasta: { type: 'string' }, nota: { type: 'string' } }, required: ['nombre', 'importe'] },
       run: i => {
         const r = { id: gid(), kind: 'mov', nombre: i.nombre, tipo: [i.tipo === 'Ingreso' ? 'ingreso' : 'egreso'], fecha: i.fecha || hoy(), rep: [slug(i.repeticion || 'Puntual')], hasta: i.hasta || '', importe: Math.abs(+i.importe || 0), cat: i.categoria ? [ensureTag('cat', i.categoria)] : [], sub: i.subcategoria ? [ensureTag('sub', i.subcategoria)] : [], cuenta: i.cuenta ? [ensureTag('cuenta', i.cuenta)] : [], estado: [i.estado === 'Real' ? 'real' : i.estado === 'No contar' ? 'nocontar' : 'previsto'], nota: i.nota || '', created: Date.now(), valores: {} };
-        col.put(r, {}); return { ok: true, movimiento: desc(r) };
+        col.put(r, {}); return { ok: true, movimiento: desc(r), ...(hoja() && { aviso: 'Apuntado en PABE (Movimientos › Tabla). La Caja y el Cashflow salen de la hoja de Finanzas: no cambian hasta que esté allí.' }) };
       } },
     { name: 'resumen_historico', label: 'Analizando el histórico', description: 'Gasto e ingreso real por año y categoría: total del año, media mensual (meses cerrados), comparación del año actual con los mismos meses del anterior y media de los últimos 12 meses.',
       input_schema: { type: 'object', properties: { tipo: { type: 'string', enum: ['Ingreso', 'Egreso'] } } },

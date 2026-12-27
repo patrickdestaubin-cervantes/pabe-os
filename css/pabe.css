@@ -904,6 +904,8 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .fcj .scroll{overflow-x:auto}.fcj table{border-collapse:collapse;width:100%;font-size:14px}
 .fcj th,.fcj td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.fcj th:first-child,.fcj td:first-child{text-align:left;white-space:normal}.fcj th{font-weight:500;color:var(--mut);font-size:12px}
 .fcj .note{color:var(--mut);font-size:12px;margin-top:10px}
+.fcj-sal{display:flex;justify-content:space-between;gap:10px;background:var(--fill);color:var(--mut);font-size:12px;padding:5px 8px;border-radius:6px;margin-top:8px}.fcj-sal b{color:var(--ink)}
+.fcj-mas{display:block;margin:16px auto;border:1px solid var(--line);background:none;color:var(--ink);font-size:14px;padding:10px 16px;border-radius:8px;cursor:pointer;min-height:40px}
 .fcj .mv-f{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px;align-items:center}
 .fcj .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .fcj .seg button{border:0;background:none;color:var(--ink);font-size:13px;font-weight:500;padding:8px 10px;min-height:36px;cursor:pointer}.fcj .seg button.on{background:var(--ink);color:var(--bg)}
@@ -919,7 +921,7 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .fcj .hoyline{display:flex;align-items:center;gap:10px;margin:8px 0;color:var(--in);font-weight:600;font-size:13px}
 .fcj .hoyline:before,.fcj .hoyline:after{content:"";flex:1;border-top:2px solid var(--in)}
 .fcj .mes{border-top:1px solid var(--line);padding:12px 6px}.fcj .mes.amb{background:var(--warnbg);border-left:4px solid var(--warn)}
-.fcj .mes .h{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:baseline}
+.fcj .mes .h{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,96px);gap:14px;align-items:baseline}
 .fcj .mes .h b{font-size:17px;font-weight:600}.fcj .mes .h span{text-align:right;font-size:14px;white-space:nowrap}.fcj .mes .h span small{display:block;color:var(--mut);font-size:11px}
 .fcj .mes ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--amb)}
 .fcj .empty{color:var(--mut);padding:20px 4px}
@@ -927,4 +929,4 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .fcj-pop label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}.fcj-pop input{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .fcj-pb{display:flex;justify-content:flex-end;gap:8px}.fcj-pb button{height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink)}.fcj-pb button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 @media(max-width:600px){.fcj .day,.fcj .hoy{grid-template-columns:62px minmax(0,1fr)}.fcj .bal,.fcj .hoy .big{grid-column:2;text-align:left}.fcj .bal b{font-size:19px}
- .fcj .sum{grid-template-columns:1fr 1fr}.fcj .sum div:last-child{grid-column:1/-1}.fcj .mv{grid-template-columns:56px minmax(0,1fr)}.fcj .mv .am{grid-column:2;text-align:left}.fcj .mes .h{grid-template-columns:1fr 1fr}.fcj .mes .h b{grid-column:1/-1}}
+ .fcj .sum{grid-template-columns:1fr 1fr}.fcj .sum div:last-child{grid-column:1/-1}.fcj .mv{grid-template-columns:56px minmax(0,1fr)}.fcj .mv .am{grid-column:2;text-align:left}.fcj .mes .h{grid-template-columns:repeat(3,minmax(0,1fr))}.fcj .mes .h b{grid-column:1/-1}}
