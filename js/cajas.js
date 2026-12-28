@@ -5,10 +5,15 @@ const norm = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '
 const cent = v => Math.round(v * 100) / 100;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
-// Nómina o paga extra líquida de Patrick y Berna, vista desde la empresa. Fuera: Leire, IRPF, Seguridad Social y lo que se devuelven las dos sociedades.
+// Nómina o paga extra líquida de Patrick y Berna, vista desde la empresa: lo único de la empresa que entra en Personal.
+// Decide el principio del concepto («Resto nómina…», «Anticipo paga extra…»), nunca las notas de después: un pago a un gremio puede decir «prioridad (Berna)» o «nóminas primero».
+// Fuera: Leire, IRPF, Seguridad Social y lo que se devuelven las dos sociedades. El adelanto de las nóminas de socios de la Constructora sí es nómina.
 export function esNominaEmpresa(m) {
-  const t = norm(m.concepto);
-  return +m.importe < 0 && /nomina|paga extra/.test(t) && /patrick|berna|socios/.test(t) && !/irpf|seguridad social|devolucion/.test(t);
+  const t = norm(m.concepto).trim(), quien = t.split(' · ').slice(0, 2).join(' · '), cat = norm(m.categoria).trim();
+  if (!(+m.importe < 0)) return false;
+  if (/^adelanto a la constructora/.test(t)) return /nominas? socios/.test(quien);
+  return /^(resto |anticipo )?(de la )?(nominas?|paga extra)\b/.test(t) && /patrick|berna|socios/.test(quien) && !/leire|irpf|seguridad social|devolucion/.test(quien)
+    && (!cat || (cat === 'personal' && /^nominas/.test(norm(m.subcategoria).trim())));
 }
 // La misma nómina, vista desde la caja personal
 export const esNominaPersonal = e => e.v > 0 && e.c === 'Trabajo' && /nomina|paga extra/.test(norm(e.t + ' ' + e.s));
