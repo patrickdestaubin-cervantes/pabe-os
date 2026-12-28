@@ -108,7 +108,7 @@ function juntas(X, list) {
       movimientos.push({ fecha: g.d, importe: suma(emp) + suma(per), concepto: 'Nómina de Patrick y Berna', nominas: emp.map(m => m.t), par: [suma(emp), suma(per)], etq: chip('Empresa') + chip('Personal') });
     }
     for (const m of ms) movimientos.push(m.caja === 'personal' ? { ...dePersonal({ ...m.src, t: m.t, v: m.v, p: m.prev, d: g.d }, list.push(m.src) - 1), proyecto: 'Personal', etq: chip('Personal') }
-      : { ...m.src, caja: m.caja, fecha: g.d, etq: chip('Empresa', m.caja === 'constructora' ? 'Empresa · Constructora' : 'Empresa') });
+      : { ...m.src, caja: m.caja, fecha: g.d, propia: m.src.fecha, etq: chip('Empresa', m.caja === 'constructora' ? 'Empresa · Constructora' : 'Empresa') });
   }
   const total = U.cajas.reduce((s, c) => s + c.saldo, 0), fechas = [X.e && E.est.fecha_txt && 'Empresa: ' + E.est.fecha_txt, X.per?.fuente && 'Personal: ' + X.per.fuente].filter(Boolean).join(' · ');
   return { disponible: total, colchon: 0, fecha_txt: fechas, movimientos, saldos, hoy: [...U.cajas.map(c => [c.etiqueta === c.nombre ? c.nombre : c.etiqueta + ' · ' + c.nombre, eur(c.saldo), c.saldo < 0 ? 'neg' : '']), ['Total', eur(total), 'hoy-disponible']] };
@@ -175,7 +175,7 @@ export function render(el) {
 const pon = (ui, mas) => { S = { ...S, ui, ...mas }; H.go?.(null); };
 // Petición a la caja de empresa. La aplica quien lleva el cashflow; aquí no se cambia ninguna cifra. Quién la firma lo pone la nube.
 async function envia(m, accion, texto) {
-  const f = { owner: E.dueno, caja: m.caja === 'constructora' ? 'constructora' : 'actual', ref: String(m.ref).trim(), fecha: m.fecha.slice(0, 10), concepto: String(m.concepto || '').slice(0, 1000), importe: m.v, tipo: m.v > 0 ? 'cobro' : 'pago', accion, texto: texto || null };
+  const f = { owner: E.dueno, caja: m.caja === 'constructora' ? 'constructora' : 'actual', ref: String(m.ref).trim(), fecha: (m.propia || m.fecha).slice(0, 10), concepto: String(m.concepto || '').slice(0, 1000), importe: m.v, tipo: m.v > 0 ? 'cobro' : 'pago', accion, texto: texto || null };
   const [p] = await supa.rest('/caja_peticiones?select=' + CAMPOS, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(f) });
   E.pet = [p, ...(E.pet || [])]; guardar();
 }

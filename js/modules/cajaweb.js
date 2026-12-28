@@ -30,7 +30,8 @@ const con = (o, txt, num) => o && typeof o === 'object' && txt.every(k => typeof
 const fichaDe = m => tipoDe(m) === 'cobro' ? con(m.ficha, ['cliente', 'concepto'], ['base', 'iva_pct', 'iva', 'total']) : null;
 const pagoDe = m => tipoDe(m) === 'pago' ? con(m.pago, ['beneficiario', 'concepto'], ['importe']) : null;
 const idCaja = c => c === 'constructora' ? 'constructora' : 'actual';
-const petsDe = (m, pets, refN) => { const r = String(m.ref || '').trim(); return !r ? [] : pets.filter(p => p.ref === r && idCaja(m.caja) === p.caja && (refN[idCaja(m.caja) + r] === 1 || !p.fecha || p.fecha === m.fecha)); };
+// «propia»: la fecha que tiene en la caja de empresa, cuando aquí se enseña en otra (lo vencido se ve hoy)
+const petsDe = (m, pets, refN) => { const r = String(m.ref || '').trim(); return !r ? [] : pets.filter(p => p.ref === r && idCaja(m.caja) === p.caja && (refN[idCaja(m.caja) + r] === 1 || !p.fecha || p.fecha === (m.propia || m.fecha))); };
 const pendiente = (ps, a) => ps.some(p => p.estado === 'pendiente' && p.accion === a);
 const porEmitir = m => /por emitir/i.test(String(m.factura || ''));
 const tienePendiente = (m, ps) => ps.some(p => p.estado === 'pendiente') || porEmitir(m);
@@ -137,7 +138,7 @@ export function pintar(c, { peticiones: pets = [], ui = null, gestion = false, a
         : `<span class="sal-real"><small>Caja real</small><span>${eur(s)}</span></span><span class="sal-disponible"><small>Caja disponible</small><strong>${eur(disp)}</strong></span>`;
     h += `<div class="tday ${varias ? (varias.some(x => x[1] < 0) ? 'rojo' : '') : cls(disp)}"><div class="dt">${fdl(g.d)}<small>${wd(g.d)}</small></div><div class="it">${its}</div><div class="sal sal-detalle">${sal}</div></div>`;
   }
-  out.tl = movs.length ? h : '<div class="empty">Sin movimientos previstos.</div>';
+  out.tl = h + (movs.length ? '' : '<div class="empty">Sin movimientos previstos.</div>');
   out.pj = porProyecto(movs.filter(m => !m.nominas), linea, titulo);
 
   // Gráficos
