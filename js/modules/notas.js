@@ -1956,20 +1956,28 @@ export async function mount(el, opts = {}) {
     const el = e.target.closest('.tx.editing'); if (!el || e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
     const { before, after } = splitAtCaret(el);
-    if (e.shiftKey) return setPlain(el, before + '\n' + after, before.length + 1);
+    // el color con el que se escribía sigue en la línea nueva (número, viñeta y lo que se escriba después)
+    const it0 = items().find(i => i.id === el.dataset.id), pa = before.length;
+    const pc = txPen?.id === el.dataset.id ? txPen.c : ((txRead(el).r || []).find(([x, y]) => x < pa && y >= pa)?.[2] ?? null);
+    enterTx(el, before, after, e.shiftKey, pc);
+    const o = txSelOffsets(el); if (o && it0) { txPen = { id: it0.id, c: pc }; txSnap = { id: it0.id, a: o.a, b: o.b }; }
+  });
+  function enterTx(el, before, after, shift, pc) {
+    const setPlainC = (t, c) => setPlain(el, t, c, pc);
+    if (shift) return setPlainC(before + '\n' + after, before.length + 1);
     const line = before.split('\n').pop(), ls = before.length - line.length;
     // lista numerada: «1.», «2)»… sigue sola con el número siguiente (y renumera lo de debajo)
     const num = /^(\s*)(\d{1,3})([.)])\s*/.exec(line);
     if (num) {
       if (!line.slice(num[0].length).trim()) return setPlain(el, before.slice(0, ls) + after, ls); // número vacío: salir de la lista
       const mk = num[1] + (+num[2] + 1) + num[3] + ' ', c = before.length + 1 + mk.length;
-      setPlain(el, before + '\n' + mk + after, c); return renumerar(el, c);
+      setPlainC(before + '\n' + mk + after, c); return renumerar(el, c);
     }
     if (/^\s*[•\-*]\s*$/.test(line)) return setPlain(el, before.slice(0, ls) + after, ls); // viñeta vacía: salir de la lista
     // la primera línea también lleva su viñeta
-    if (line.trim() && !/^\s*•/.test(line)) { const l2 = '• ' + line.replace(/^\s*[-*]\s+/, ''); setPlain(el, before.slice(0, ls) + l2 + after, ls + l2.length); return setPlain(el, before.slice(0, ls) + l2 + '\n• ' + after, ls + l2.length + 3); }
-    setPlain(el, before + '\n• ' + after, before.length + 3);
-  });
+    if (line.trim() && !/^\s*•/.test(line)) { const l2 = '• ' + line.replace(/^\s*[-*]\s+/, ''); setPlain(el, before.slice(0, ls) + l2 + after, ls + l2.length); return setPlainC(before.slice(0, ls) + l2 + '\n• ' + after, ls + l2.length + 3); }
+    setPlainC(before + '\n• ' + after, before.length + 3);
+  }
   // tras añadir un número en medio de una lista, los de debajo se corren uno
   function renumerar(el, caret) {
     let s = txRead(el).s, at = s.lastIndexOf('\n', caret - 1) + 1;
