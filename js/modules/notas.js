@@ -1957,10 +1957,31 @@ export async function mount(el, opts = {}) {
     e.preventDefault();
     const { before, after } = splitAtCaret(el);
     if (e.shiftKey) return setPlain(el, before + '\n' + after, before.length + 1);
-    const line = before.split('\n').pop();
-    if (/^\s*•\s*$/.test(line)) { const b = before.slice(0, before.length - line.length); return setPlain(el, b + after, b.length); } // viñeta vacía: salir de la lista
+    const line = before.split('\n').pop(), ls = before.length - line.length;
+    // lista numerada: «1.», «2)»… sigue sola con el número siguiente (y renumera lo de debajo)
+    const num = /^(\s*)(\d{1,3})([.)])\s*/.exec(line);
+    if (num) {
+      if (!line.slice(num[0].length).trim()) return setPlain(el, before.slice(0, ls) + after, ls); // número vacío: salir de la lista
+      const mk = num[1] + (+num[2] + 1) + num[3] + ' ', c = before.length + 1 + mk.length;
+      setPlain(el, before + '\n' + mk + after, c); return renumerar(el, c);
+    }
+    if (/^\s*[•\-*]\s*$/.test(line)) return setPlain(el, before.slice(0, ls) + after, ls); // viñeta vacía: salir de la lista
+    // la primera línea también lleva su viñeta
+    if (line.trim() && !/^\s*•/.test(line)) { const l2 = '• ' + line.replace(/^\s*[-*]\s+/, ''); setPlain(el, before.slice(0, ls) + l2 + after, ls + l2.length); return setPlain(el, before.slice(0, ls) + l2 + '\n• ' + after, ls + l2.length + 3); }
     setPlain(el, before + '\n• ' + after, before.length + 3);
   });
+  // tras añadir un número en medio de una lista, los de debajo se corren uno
+  function renumerar(el, caret) {
+    let s = txRead(el).s, at = s.lastIndexOf('\n', caret - 1) + 1;
+    let m = /^(\s*)(\d{1,3})([.)])/.exec(s.slice(at)); if (!m) return;
+    let n = +m[2], guard = 0;
+    while (guard++ < 200) {
+      const nx = s.indexOf('\n', at); if (nx < 0) return; at = nx + 1;
+      const k = /^(\s*)(\d{1,3})([.)])/.exec(s.slice(at)); if (!k || k[1] !== m[1] || k[3] !== m[3]) return;
+      n++; if (+k[2] === n) continue;
+      const t = s.slice(0, at) + k[1] + n + k[3] + s.slice(at + k[0].length); setPlain(el, t, caret); s = t;
+    }
+  }
   itemsEl.addEventListener('paste', e => { const el = e.target.closest('.tx'); if (!el) return; const t = e.clipboardData.getData('text/plain'); if (t) { e.preventDefault(); const { before, after } = splitAtCaret(el), pc = txPen?.id === el.dataset.id ? txPen.c : undefined; txPen = null; setPlain(el, before + t + after, before.length + t.length, pc); } });
 
   $('#ntPenPop').addEventListener('click', e => {
