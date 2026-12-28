@@ -420,7 +420,7 @@ export async function mount(el) {
     saveOld: (id, c, s) => { const r = col.index.get(id); if (!r) return; r.cat = c === 'Sin clasificar' ? [] : [ensureTag('cat', c)]; r.sub = s === c ? [] : [ensureTag('sub', s)]; save(r); },
     go: (sec, keep) => { if (sec) { section = sec; syncHash(); } const q = keep && document.activeElement?.id === 'fcjQ' ? document.activeElement.selectionStart : null; render(); if (q != null) { const i = $('#fcjQ', root); i?.focus(); i?.setSelectionRange(q, q); } },
   });
-  CJ.setup({ go: () => { if (section === 'caja') render(); }, visible: () => section === 'caja' && location.hash.startsWith('#finanzas') }); CJ.bind($('#finCaja', el));
+  CJ.setup({ go: () => { if (section === 'caja') render(); }, sync: nuevo => syncHash(nuevo), visible: () => section === 'caja' && location.hash.startsWith('#finanzas') }); CJ.bind($('#finCaja', el));
   FC.bind($('#finCaja', el), 'caja'); FC.bind($('#finMv', el), 'movs');
   tMov = buildMov($('#finMov', el)); tCta = buildCta($('#finCta', el));
   $('#finCf', el).addEventListener('click', e => { const b = e.target.closest('[data-cf],[data-cfm]'); if (!b) return; if (b.dataset.cfm) cfMeses = +b.dataset.cfm; else cfOpen.has(b.dataset.cf) ? cfOpen.delete(b.dataset.cf) : cfOpen.add(b.dataset.cf); render(); });
@@ -440,9 +440,9 @@ export async function mount(el) {
 }
 export function enter() { render(); }
 // #finanzas/movs · #finanzas/ctas · #finanzas/cf · #finanzas/his (se pueden abrir en otra pestaña)
-export function route(sub) { const [s, qs] = String(sub || '').split('?'); if (!['caja', 'movs', 'anio', 'nom', 'ctas', 'cf', 'his', 'aj'].includes(s)) return; section = s; if (s === 'movs' && qs !== undefined) FC.setQuery(qs); render(); syncHash(); }
-// la dirección guarda la pestaña y los filtros de Movimientos (#finanzas/movs?r=real&c=…)
-function syncHash() { if (!location.hash.startsWith('#finanzas')) return; const q = section === 'movs' ? FC.query() : ''; const h = '#finanzas/' + section + (q ? '?' + q : ''); if (location.hash !== h) history.replaceState(null, '', h); }
+export function route(sub) { const [s, qs] = String(sub || '').split('?'); if (!['caja', 'movs', 'anio', 'nom', 'ctas', 'cf', 'his', 'aj'].includes(s)) return; section = s; if (s === 'movs' && qs !== undefined) FC.setQuery(qs); if (s === 'caja') CJ.setQuery(qs || ''); render(); syncHash(); }
+// la dirección guarda la pestaña y los filtros de Movimientos (#finanzas/movs?r=real&c=…) y la sección de Caja; con «nuevo», el botón Atrás vuelve a lo anterior
+function syncHash(nuevo) { if (!location.hash.startsWith('#finanzas')) return; const q = section === 'movs' ? FC.query() : section === 'caja' ? CJ.query() : ''; const h = '#finanzas/' + section + (q ? '?' + q : ''); if (location.hash !== h) history[nuevo === true ? 'pushState' : 'replaceState'](null, '', h); }
 export function leave() {}
 
 /* ---------- herramientas para el asistente ---------- */

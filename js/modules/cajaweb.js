@@ -1,5 +1,7 @@
 // El dibujo de la caja, igual que la web de la caja de empresa (caja-render): gráficos, día a día, «Por proyecto» y modo gestión.
 // Solo pinta: recibe los datos y devuelve HTML. Lo que se pulsa y lo que se envía está en fincajas.js.
+import { SIN_IBAN } from './emp-formato.js';
+
 const PJK = [[/mik?[ck]?h?elet|miquelet|miqueletes/i, 'Mikeletes'], [/rodil|yboma/i, 'El Rodil'], [/idiak|hausammann/i, 'Idiakez'], [/miramar\s*fuenter/i, 'Miramar Fuenterrabía'], [/miramar\s*(san\s*seb|donosti|ss)/i, 'Miramar San Sebastián'], [/miramar/i, 'Miramar'], [/lekumberri/i, 'Lekumberri'], [/bergara/i, 'Bergara'], [/aldapeta/i, 'Aldapeta'], [/alkain/i, 'Alkain'], [/albatros/i, 'Albatros'], [/irusta|josh/i, 'Irusta OS'], [/francis/i, 'Francis y Marta'], [/lucas fox|irina/i, 'Lucas Fox (comisiones)'], [/proyectos? nuevos?/i, 'Proyectos nuevos (previsión)'], [/n[oó]mina|alquiler|renting|\biva\b|irpf|seguridad social|hacienda|diputaci|paga extra|leire|idoia|aplazamiento|autónomo|software|seguro|coche|combustible|amueblamiento|kave|sklum|infrared|redes|publicidad|comidas|provisi|retenci|andrew|roxana|plataformas|aparejador/i, 'Estructura']];
 const PJEND = ['Proyectos nuevos (previsión)', 'Estructura', 'Otros', 'Personal'];
 const pjName = m => String(m.proyecto || '').trim() || PJK.find(([r]) => r.test(String(m.concepto || '')))?.[1] || 'Otros';
@@ -49,11 +51,12 @@ function accesoHTML(m, ps) {
 }
 
 /* ---------- etiquetas: el tono sale del nombre, el mismo en todas partes ---------- */
-const tono = n => { let h = 0; for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; return (h * 137) % 360; };
+export const tono = n => { let h = 0; for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; return (h * 137) % 360; };
 function etiquetasHTML(m, editar) {
   const c = String(m.categoria || '').trim(), s = String(m.subcategoria || '').trim(), st = `style="--h:${tono(c)}"`, per = m.caja === 'personal';
-  // solo lo personal tiene su lista en Movimientos: ahí la etiqueta es un enlace
-  const uno = (cls, t, sub) => per ? `<a class="mchip ${cls}" ${st} href="#finanzas/movs" data-c="${esc(c)}"${sub ? ` data-s="${esc(s)}"` : ''}>${esc(t)}</a>` : `<span class="mchip ${cls}" ${st}>${esc(t)}</span>`;
+  // cada etiqueta abre todos sus movimientos: las personales, en Movimientos de PABE; las de empresa, en la sección Movimientos de la caja
+  const emp = sub => `<a class="mchip ${sub ? 'mchip-sub' : ''}" ${st} href="#finanzas/caja?${esc(new URLSearchParams({ sec: 'movimientos', ...(sub ? { sub: c + '>' + s } : { cat: c }) }))}" data-emp title="Ver todos sus movimientos">${esc(sub ? s : c)}</a>`;
+  const uno = (cls, t, sub) => per ? `<a class="mchip ${cls}" ${st} href="#finanzas/movs" data-c="${esc(c)}"${sub ? ` data-s="${esc(s)}"` : ''}>${esc(t)}</a>` : emp(sub);
   const h = (m.etq || '') + (c ? uno('', c) + (s && (s !== c || !per) ? uno('mchip-sub', s, 1) : '') : '') + (editar && per && m.ed != null ? `<button type="button" class="cw-ed" data-ed="${m.ed}" title="Cambiar categoría" aria-label="Cambiar categoría">✎</button>` : '');
   return h ? `<span class="mcats">${h}</span>` : '';
 }
@@ -73,7 +76,7 @@ function lineaHTML(m, key, pets, ui, refN, v) {
     const mas = !ref ? '' : tipo === 'cobro' ? (/emitida/i.test(fac) ? '' : b('emitir_factura', porEmitir(m) ? 'pb-pri' : '')) : b('pagar') + b('pagar_urgente', 'pb-urg');
     h += `<span class="acts">${link}${ref ? `<button type="button" class="pb pb-ico" data-act="comentar" aria-label="Comentario" title="Comentario">${ICO}</button>` : ''}${mas ? `<button type="button" class="pb pmas${!link && tipo === 'cobro' && porEmitir(m) ? ' pb-pri' : ''}" data-act="menu" aria-expanded="${!!menu}">Más</button>` : ''}${datos}</span>`;
     if (mas) h += `<span class="mas-menu"${menu ? '' : ' hidden'}><small>Petición a Claude</small>${mas}</span>`;
-    if (u?.mode === 'comentario') h += `<span class="pform"><textarea maxlength="1000" rows="2" aria-label="Comentario" placeholder="Comentario sobre esta línea">${esc(u.texto || '')}</textarea><button type="button" class="pb pb-ok" data-act="enviar-comentario">Enviar</button><button type="button" class="pb" data-act="cancelar">Cancelar</button></span>`;
+    if (u?.mode === 'comentario') h += `<span class="pform"><textarea maxlength="1000" rows="2" aria-label="Comentario" placeholder="Comentario sobre esta línea">${esc(u.texto || '')}</textarea><button type="button" class="pb pb-ok" data-act="enviar-comentario">Enviar</button><button type="button" class="pb" data-act="cancelar">Cancelar</button>${u.iban ? `<span class="pq neg" role="alert">${SIN_IBAN}</span>` : ''}</span>`;
     if (u?.mode === 'confirm') h += `<span class="pform">${u.error ? '<span class="neg">No se pudo enviar.</span> ' : ''}<span class="pq">¿Enviar? <b>${esc(ACCIONES[u.accion] || '')}</b>${u.texto ? ` «${esc(u.texto)}»` : ''}</span><button type="button" class="pb pb-ok" data-act="si">Sí</button><button type="button" class="pb" data-act="no">No</button></span>`;
     if (u?.mode === 'enviando') h += '<span class="pform">Enviando…</span>';
     ps.sort((a, c) => String(a.created_at || '').localeCompare(String(c.created_at || ''))).forEach(p => {
