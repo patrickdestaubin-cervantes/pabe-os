@@ -69,7 +69,7 @@ function cercanas(d, hoy) {
   const f = [prev + '-14', prev + '-' + dia29(prev + '-01'), ym + '-14', ym + '-' + dia29(d)];
   return [f.filter(x => x < d && x >= hoy).pop(), f.find(x => x > d)].filter(Boolean);
 }
-// Pagos fuera de remesa y si se podrían pasar a una sin que ninguna caja baje de cero. No cambia nada: solo prueba.
+// Pagos fuera de remesa y si se podrían pasar a una sin que ninguna caja baje de cero. No cambia nada: solo prueba. Más allá del último día con datos no se puede saber.
 export function revisarRemesas(datos, U) {
   const fuera = new Map();
   for (const g of U.dias) for (const m of g.movs) {
@@ -80,7 +80,7 @@ export function revisarRemesas(datos, U) {
   }
   const negs = u => Object.fromEntries(u.cajas.map(c => [c.id, c.min]));
   return [...fuera.values()].map(({ src, ...x }) => {
-    const pruebas = cercanas(x.d, U.hoy).map(a => {
+    const pruebas = cercanas(x.d, U.hoy).filter(a => a <= U.fin).map(a => {
       const mueve = D => D && { ...D, movimientos: (D.movimientos || []).map(m => src.includes(m) ? { ...m, fecha: a } : m) };
       const V = unir({ ...datos, est: mueve(datos.est), con: mueve(datos.con) }), malas = V.cajas.filter(c => c.neg.length);
       return { a, cabe: !malas.length, malas: malas.map(c => ({ nombre: c.nombre, ...c.min })), min: negs(V) };
