@@ -31,7 +31,7 @@ const fmtFecha = k => { if (!k) return ''; const [y, m, d] = k.split('-').map(Nu
 /* ---------- sistemas de etiquetas ---------- */
 const SYS_AMB = 'dia-ambito', SYS_FREC = 'dia-frec';
 const AMBITOS = [['familia', 'Familia', '#D6409F'], ['descanso', 'Descanso', '#3E63DD'], ['salud', 'Salud', '#46A758'], ['trabajo', 'Trabajo', '#F76B15'], ['yo', 'Yo', '#8E4EC6']];
-const FRECS = [['diario', 'Todos los días', '#0090FF'], ['laborables', 'Lunes a viernes', '#12A594'], ['finde', 'Fines de semana', '#E2A400'], ['solohoy', 'Solo hoy', '#E5484D']];
+const FRECS = [['diario', 'Todos los días', '#0090FF'], ['laborables', 'Lunes a viernes', '#12A594'], ['finde', 'Fines de semana', '#E2A400'], ['solohoy', 'Solo hoy', '#E5484D'], ['semanal', 'Semanales', '#8E4EC6']];
 function seedTags() {
   let ch = false;
   for (const [sys, nombre, list] of [[SYS_AMB, 'Ámbito (Orden del día)', AMBITOS], [SYS_FREC, 'Frecuencia (Orden del día)', FRECS]]) {
@@ -55,7 +55,7 @@ const ensureFrec = n => ensureTag(SYS_FREC, n, ['#8E4EC6', '#2B9A66', '#D6409F',
 const DIAS = [['domingo', 0], ['lunes', 1], ['martes', 2], ['miercoles', 3], ['jueves', 4], ['viernes', 5], ['sabado', 6]];
 function frecRegla(r) {
   const id = (r.frec || [])[0] || 'diario';
-  if (id === 'diario') return null; if (id === 'laborables') return [1, 2, 3, 4, 5]; if (id === 'finde') return [0, 6]; if (id === 'solohoy') return 'uno';
+  if (id === 'diario' || id === 'semanal') return null; if (id === 'laborables') return [1, 2, 3, 4, 5]; if (id === 'finde') return [0, 6]; if (id === 'solohoy') return 'uno';
   const n = nrm(tagN(SYS_FREC, id));
   if (/solo|un dia|una vez|puntual|^hoy|manana/.test(n)) return 'uno';
   if (/laborab|entre semana|lunes a viernes/.test(n)) return [1, 2, 3, 4, 5];
@@ -64,16 +64,21 @@ function frecRegla(r) {
   return d.length ? d : null;
 }
 const unDia = r => frecRegla(r) === 'uno';
+// semanales: salen todos los días de la semana y basta con hacerlas una vez (lo hecho vale de lunes a domingo)
+const esSemanal = r => { const id = (r.frec || [])[0]; return id === 'semanal' || (!!id && /semanal/.test(nrm(tagN(SYS_FREC, id)))); };
+const lunesDe = k => { const x = new Date(k + 'T00:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return dkey(x); };
+const hk = (r, k) => esSemanal(r) ? 'S' + lunesDe(k) : k;
 
 /* ---------- datos ---------- */
 const items = () => col.list().filter(r => r.kind === 'comp');
 const toca = (r, k) => { if (r.activo === false) return false; const f = frecRegla(r); if (f === 'uno') return k === (r.fdia || dkey(new Date(r.created || Date.now()))); return !f || f.includes(dow(k)); };
-const hecho = (r, k) => !!r.hechos?.[k];
+const hecho = (r, k) => !!r.hechos?.[hk(r, k)];
 const ordenar = a => a.sort((x, y) => (+x.orden || 999) - (+y.orden || 999) || (x.created || 0) - (y.created || 0));
 const deHoy = (k = dkey()) => ordenar(items().filter(r => toca(r, k)));
 // días seguidos cumplidos (si hoy aún no está hecho, cuenta desde ayer)
 function racha(r) {
   if (unDia(r)) return hecho(r, r.fdia) ? 1 : 0;
+  if (esSemanal(r)) { let k = dkey(), n = 0; if (!hecho(r, k)) k = addDays(k, -7); while (n < 200 && hecho(r, k)) { n++; k = addDays(k, -7); } return n; }
   let k = dkey(), n = 0, guard = 0;
   if (!hecho(r, k)) k = addDays(k, -1);
   while (guard++ < 400) { if (!toca(r, k)) { k = addDays(k, -1); continue; } if (!hecho(r, k)) break; n++; k = addDays(k, -1); }
@@ -82,7 +87,7 @@ function racha(r) {
 const minutos = h => { const m = /^(\d{1,2})[:.h]?(\d{2})?$/.exec(String(h || '').trim()); return m ? (+m[1]) * 60 + (+(m[2] || 0)) : null; };
 const ahoraMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 function save(r) { col.put(r); }
-function marcar(r, k, v) { const h = { ...(r.hechos || {}) }; if (v) h[k] = true; else delete h[k]; r.hechos = h; save(r); }
+function marcar(r, k, v) { const h = { ...(r.hechos || {}) }; k = hk(r, k); if (v) h[k] = true; else delete h[k]; r.hechos = h; save(r); }
 function setFrec(r, v) { const antes = (r.frec || [])[0]; r.frec = v; if (unDia(r) && (!r.fdia || antes !== (v || [])[0])) r.fdia = dkey(); }
 function crear(nombre, extra = {}) {
   const r = { id: gid(), kind: 'comp', nombre: nombre.trim(), detalle: '', hora: '', ambito: [], frec: ['diario'], activo: true, orden: 0, hechos: {}, created: Date.now(), valores: {}, ...extra };
@@ -183,10 +188,25 @@ const SOMEDAY_Q = ['¿Quién está contigo?', '¿Cuántos años tienes tú y tu 
 const INK = { per: '#2453c6', neg: '#d23a3a', base: 'currentColor' };
 
 /* ---------- interfaz ---------- */
-let root, section = 'hoy', otTab = '411', dia = dkey(), tabla, flashT, addOnce = false, verHist = null;
+let root, section = 'hoy', otTab = '411', dia = dkey(), tabla, flashT, addMode = 'dia', verHist = null;
 function flash(t) { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(flashT); flashT = setTimeout(() => el.classList.remove('on'), 4200); }
 const hand = (text, size, { ph = '', color = '', cls = '' } = {}) => `<div class="hw ${cls}" data-hand="${esc(text || '')}" data-hs="${size}"${color ? ` data-hc="${color}"` : ''}${ph ? ` data-ph="${esc(ph)}"` : ''}></div>`;
 
+const itemHoy = (r, i, dia, esHoy, now) => {
+      const h = hecho(r, dia), m = minutos(r.hora), st = racha(r), amb = (r.ambito || []).map(id => tags.get(SYS_AMB, id)).filter(Boolean);
+      const ahora = esHoy && !h && m != null && now >= m - 30, frec = (r.frec || [])[0], fr = frec && frec !== 'diario' && !esSemanal(r) ? tags.get(SYS_FREC, frec) : null;
+      return `<li class="dia-it${h ? ' done' : ''}${ahora ? ' now' : ''}" data-id="${esc(r.id)}">
+        <span class="dia-num">${i + 1}</span>
+        <button class="dia-chk" data-t aria-label="${h ? 'Desmarcar' : 'Marcar como hecho'}">${h ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17l9-10"/></svg>' : ''}</button>
+        <div class="dia-tx" data-t>${hand(r.nombre || 'Sin título', 15, { cls: 'dia-n' })}${r.detalle ? hand(r.detalle, 10, { cls: 'dia-d' }) : ''}
+        <div class="dia-meta">${r.hora ? `<span class="dia-h">${ahora ? (now >= m ? 'Es la hora · ' : 'Pronto · ') : ''}${esc(r.hora)}</span>` : ''}${fr ? `<span class="chip" style="--c:${fr.color}"><i></i>${esc(fr.nombre)}</span>` : ''}${amb.map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}</span>`).join('')}${st > 1 ? `<span class="dia-st">${st} ${esSemanal(r) ? 'semanas' : 'días'} seguidos</span>` : ''}</div></div>
+        <span class="dia-grip" aria-hidden="true" title="Arrastra para cambiar la prioridad">⋮⋮</span>
+      </li>`; };
+function col2(titulo, frec, l, vacio) {
+  const t = tags.get(SYS_FREC, frec), c = t?.color || '#8B8B94', d = l.filter(r => hecho(r, dia)).length, hoy = dkey(), now = ahoraMin();
+  return `<section class="dia-col"><h3 class="dia-colh"><span class="chip" style="--c:${c}"><i></i>${esc(t?.nombre || titulo)}</span><span class="mut">${d}/${l.length}</span></h3>
+   <ul class="dia-list">${l.map((r, i) => itemHoy(r, i, dia, dia === hoy, now)).join('') || `<li class="dia-empty mut">${esc(vacio)}</li>`}</ul></section>`;
+}
 function renderHoy() {
   const el = $('#diaHoy', root), hoy = dkey(), esHoy = dia === hoy, lista = deHoy(dia), done = lista.filter(r => hecho(r, dia)).length, now = ahoraMin();
   const pct = lista.length ? done / lista.length : 0, C = 2 * Math.PI * 22;
@@ -194,17 +214,8 @@ function renderHoy() {
      <div class="dia-nav"><button class="ico" data-d="-1" aria-label="Día anterior">‹</button><div><div class="dia-fecha">${esc(esHoy ? 'Hoy' : fmtDia(dia))}</div><div class="mut dia-sub">${esc(esHoy ? fmtDia(dia) : dia === addDays(hoy, -1) ? 'Ayer' : '')}</div></div><button class="ico" data-d="1" aria-label="Día siguiente" ${esHoy ? 'disabled' : ''}>›</button>${esHoy ? '' : '<button class="ghost" data-d="0">Volver a hoy</button>'}</div>
      <div class="dia-prog" title="${done} de ${lista.length}"><svg viewBox="0 0 52 52" width="52" height="52"><circle cx="26" cy="26" r="22" class="bg"/><circle cx="26" cy="26" r="22" class="fg" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/></svg><span>${done}/${lista.length}</span></div>
    </div>
-   <ul class="dia-list" id="diaList">${lista.map((r, i) => {
-      const h = hecho(r, dia), m = minutos(r.hora), st = racha(r), amb = (r.ambito || []).map(id => tags.get(SYS_AMB, id)).filter(Boolean);
-      const ahora = esHoy && !h && m != null && now >= m - 30, frec = (r.frec || [])[0], fr = frec && frec !== 'diario' ? tags.get(SYS_FREC, frec) : null;
-      return `<li class="dia-it${h ? ' done' : ''}${ahora ? ' now' : ''}" data-id="${esc(r.id)}">
-        <span class="dia-num">${i + 1}</span>
-        <button class="dia-chk" data-t aria-label="${h ? 'Desmarcar' : 'Marcar como hecho'}">${h ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17l9-10"/></svg>' : ''}</button>
-        <div class="dia-tx" data-t>${hand(r.nombre || 'Sin título', 15, { cls: 'dia-n' })}${r.detalle ? hand(r.detalle, 10, { cls: 'dia-d' }) : ''}
-        <div class="dia-meta">${r.hora ? `<span class="dia-h">${ahora ? (now >= m ? 'Es la hora · ' : 'Pronto · ') : ''}${esc(r.hora)}</span>` : ''}${fr ? `<span class="chip" style="--c:${fr.color}"><i></i>${esc(fr.nombre)}</span>` : ''}${amb.map(t => `<span class="chip" style="--c:${t.color}"><i></i>${esc(t.nombre)}</span>`).join('')}${st > 1 ? `<span class="dia-st">${st} días seguidos</span>` : ''}</div></div>
-        <span class="dia-grip" aria-hidden="true" title="Arrastra para cambiar la prioridad">⋮⋮</span>
-      </li>`; }).join('') || `<li class="dia-empty mut">Nada para este día. Añade abajo lo que no quieres olvidar.</li>`}</ul>
-   <form class="dia-add"><input id="diaNew" placeholder="${addOnce ? 'Algo importante solo para este día…' : 'Añadir algo importante para cada día…'}" autocomplete="off" enterkeyhint="done"><button type="button" class="dia-once${addOnce ? ' on' : ''}" data-once title="Elegir si es para cada día o solo para este día">${addOnce ? 'Solo hoy' : 'Cada día'}</button><button class="btn" type="submit">Añadir</button></form>
+   <div class="dia-cols">${col2('Todos los días', 'diario', lista.filter(r => !esSemanal(r)), 'Nada para este día. Añade abajo lo que no quieres olvidar.')}${col2('Semanales', 'semanal', lista.filter(esSemanal), 'Ninguna tarea semanal. Añádela abajo eligiendo «Semanal».')}</div>
+   <form class="dia-add"><input id="diaNew" placeholder="${({ dia: 'Añadir algo importante para cada día…', sem: 'Añadir una tarea para hacer una vez por semana…', hoy: 'Algo importante solo para este día…' })[addMode]}" autocomplete="off" enterkeyhint="done"><button type="button" class="dia-once${addMode !== 'dia' ? ' on' : ''}" data-once title="Elegir si es para cada día, semanal o solo para este día">${({ dia: 'Cada día', sem: 'Semanal', hoy: 'Solo hoy' })[addMode]}</button><button class="btn" type="submit">Añadir</button></form>
    <p class="dia-foot mut">Mantén pulsado un compromiso y deslízalo para cambiar su prioridad. Hora, ámbito y frecuencia: <a href="#dia/lista" data-sec="lista">Compromisos</a>.</p>`;
   paintHands(el);
 }
@@ -592,7 +603,7 @@ function buildTabla(el) {
       { id: 'fdia', nombre: 'Día (si es solo un día)', tipo: 'date', basica: true, get: r => unDia(r) ? r.fdia : '', set: (r, v) => { r.fdia = v ? String(v).slice(0, 10) : ''; } },
       { id: 'orden', nombre: 'Prioridad', tipo: 'number', basica: true, get: r => r.orden, set: (r, v) => { r.orden = v; } },
       { id: 'activo', nombre: 'Activo', tipo: 'check', basica: true, get: r => r.activo !== false, set: (r, v) => { r.activo = !!v; } },
-      { id: 'hoy', nombre: 'Hecho hoy', tipo: 'check', basica: true, get: r => hecho(r, dkey()), set: (r, v) => { const h = { ...(r.hechos || {}) }; if (v) h[dkey()] = true; else delete h[dkey()]; r.hechos = h; } },
+      { id: 'hoy', nombre: 'Hecho hoy', tipo: 'check', basica: true, get: r => hecho(r, dkey()), set: (r, v) => { const h = { ...(r.hechos || {}) }, k = hk(r, dkey()); if (v) h[k] = true; else delete h[k]; r.hechos = h; } },
       { id: 'racha', nombre: 'Días seguidos', tipo: 'number', basica: true, readonly: true, get: r => racha(r) },
       { id: 'creado', nombre: 'Fecha de creación', tipo: 'date', basica: true, readonly: true, get: r => r.created },
     ],
@@ -631,13 +642,13 @@ export async function mount(el) {
     const m4n = e.target.closest('[data-m411new]'); if (m4n) { const o = crear411(m4n.dataset.m411new); if (o) { flash('4-1-1 de ' + fmtMes(p411(o)) + ' creado: los objetivos anuales vienen del mes anterior.'); route('onething/411/' + p411(o)); } return; }
     const gn = e.target.closest('[data-gpsnew]'); if (gn) { const o = crearGPS(gn.dataset.gpsnew); if (o) { flash('GPS ' + gpsAnio(o) + ' creado. Toca cada campo para escribirlo.'); route('onething/gps/' + gpsAnio(o)); } return; }
     const ed = e.target.closest('[data-edit]'); if (ed) { if (lastPen || Date.now() - inkTs < 900 || e.target.closest('.ot-ta')) return; return typeStart(ed); } // dedo o ratón: cursor ahí mismo · lápiz: se escribe a mano encima
-    if (e.target.closest('[data-once]')) { addOnce = !addOnce; render(); return $('#diaNew', el)?.focus(); }
+    if (e.target.closest('[data-once]')) { addMode = ({ dia: 'sem', sem: 'hoy', hoy: 'dia' })[addMode]; render(); return $('#diaNew', el)?.focus(); }
     const d = e.target.closest('[data-d]'); if (d) { dia = d.dataset.d === '0' ? dkey() : addDays(dia, +d.dataset.d); if (dia > dkey()) dia = dkey(); return render(); }
     const t = e.target.closest('[data-t]'); if (t && !justDragged) { const r = col.index.get(t.closest('[data-id]').dataset.id); if (r) { const v = !hecho(r, dia); marcar(r, dia, v); if (v && deHoy(dia).every(x => hecho(x, dia))) flash('Todo cumplido. Bien hecho.'); } }
   });
   el.addEventListener('pointerdown', e => { lastPen = e.pointerType === 'pen'; }, true);
   el.addEventListener('keydown', e => { const ed = e.target.closest?.('[data-edit]'); if (ed && !e.target.closest('.ot-ta') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); typeStart(ed); } });
-  el.addEventListener('submit', e => { e.preventDefault(); const i = $('#diaNew', el), v = i.value.trim(); if (!v) return; crear(v, addOnce ? { frec: ['solohoy'], fdia: dia } : {}); i.value = ''; render(); $('#diaNew', el)?.focus(); });
+  el.addEventListener('submit', e => { e.preventDefault(); const i = $('#diaNew', el), v = i.value.trim(); if (!v) return; crear(v, addMode === 'hoy' ? { frec: ['solohoy'], fdia: dia } : addMode === 'sem' ? { frec: ['semanal'] } : {}); i.value = ''; render(); $('#diaNew', el)?.focus(); });
   on('change', d => { if (d.col === 'dia' && !typing) render(); }); // mientras tecleas no se repinta (se perdería el cursor)
   let planT; on('change', d => { if (d.col === 'notas' && section === 'plan' && root?.isConnected) { clearTimeout(planT); planT = setTimeout(renderPlan, 400); } });
   on('remote', d => { if (d.col === 'dia') render(); });
@@ -669,7 +680,7 @@ export function leave() {}
 /* ---------- herramientas para el asistente ---------- */
 const desc = (r, k = dkey()) => ({ id: r.id, compromiso: r.nombre, detalle: r.detalle || '', hora: r.hora || '', ambito: (r.ambito || []).map(id => tagN(SYS_AMB, id)), frecuencia: tagN(SYS_FREC, (r.frec || [])[0] || 'diario'), dia_unico: unDia(r) ? r.fdia : undefined, activo: r.activo !== false, prioridad: +r.orden || null, hecho: hecho(r, k), dias_seguidos: racha(r) });
 const buscar = q => { const w = nrm(q); return items().find(r => r.id === q) || items().find(r => nrm(r.nombre) === w) || items().find(r => nrm(r.nombre).includes(w)); };
-const frecId = n => ({ 'todos los dias': 'diario', 'lunes a viernes': 'laborables', 'fines de semana': 'finde', 'solo hoy': 'solohoy' }[nrm(n)] || ensureFrec(n));
+const frecId = n => ({ 'todos los dias': 'diario', 'lunes a viernes': 'laborables', 'fines de semana': 'finde', 'solo hoy': 'solohoy', semanal: 'semanal', semanales: 'semanal', 'una vez por semana': 'semanal' }[nrm(n)] || ensureFrec(n));
 const otPlano = o => { const { historial, ...d } = o; return { ...d, versiones_anteriores: (historial || []).map(h => h.fecha) }; };
 export const agentDef = {
   nombre: 'Orden del día',
