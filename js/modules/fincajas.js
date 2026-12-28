@@ -52,8 +52,9 @@ export async function refresh() {
   trayendo = true; ultimo = Date.now(); const antes = JSON.stringify([E, errE]);
   try {
     E = await leer(); guardar();
-    // la copia se renueva cada 5 minutos: si se para, se dice
-    errE = Date.now() - new Date(E.copia) > 36e5 ? `La caja de empresa no se actualiza desde el ${fechaHora(E.copia)}.` : '';
+    // la copia de la web se renueva cada 5 minutos: si se para, se dice a la hora. Cuando las tareas de la empresa escriben aquí directamente
+    // (las dos fechas son la misma), lo normal es una vez al día: se dice si pasan más de 30 horas
+    errE = Date.now() - new Date(E.copia) > (E.copia === E.act ? 30 : 1) * 36e5 ? `La caja de empresa no se actualiza desde el ${fechaHora(E.copia)}.` : '';
   } catch (e) { errE = e.message === 'vacia' ? 'Aún no hay datos de la caja de empresa.' : 'Sin conexión con la caja de empresa.'; }
   finally { trayendo = false; }
   if (JSON.stringify([E, errE]) !== antes) H.go?.(null);
