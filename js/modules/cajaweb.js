@@ -49,11 +49,12 @@ function accesoHTML(m, ps) {
 }
 
 /* ---------- etiquetas: el tono sale del nombre, el mismo en todas partes ---------- */
-const tono = n => { let h = 0; for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; return (h * 137) % 360; };
+export const tono = n => { let h = 0; for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; return (h * 137) % 360; };
 function etiquetasHTML(m, editar) {
   const c = String(m.categoria || '').trim(), s = String(m.subcategoria || '').trim(), st = `style="--h:${tono(c)}"`, per = m.caja === 'personal';
-  // solo lo personal tiene su lista en Movimientos: ahí la etiqueta es un enlace
-  const uno = (cls, t, sub) => per ? `<a class="mchip ${cls}" ${st} href="#finanzas/movs" data-c="${esc(c)}"${sub ? ` data-s="${esc(s)}"` : ''}>${esc(t)}</a>` : `<span class="mchip ${cls}" ${st}>${esc(t)}</span>`;
+  // cada etiqueta abre todos sus movimientos: las personales, en Movimientos de PABE; las de empresa, en la sección Movimientos de la caja
+  const emp = sub => `<a class="mchip ${sub ? 'mchip-sub' : ''}" ${st} href="#finanzas/caja?${esc(new URLSearchParams({ sec: 'movimientos', ...(sub ? { sub: c + '>' + s } : { cat: c }) }))}" data-emp title="Ver todos sus movimientos">${esc(sub ? s : c)}</a>`;
+  const uno = (cls, t, sub) => per ? `<a class="mchip ${cls}" ${st} href="#finanzas/movs" data-c="${esc(c)}"${sub ? ` data-s="${esc(s)}"` : ''}>${esc(t)}</a>` : emp(sub);
   const h = (m.etq || '') + (c ? uno('', c) + (s && (s !== c || !per) ? uno('mchip-sub', s, 1) : '') : '') + (editar && per && m.ed != null ? `<button type="button" class="cw-ed" data-ed="${m.ed}" title="Cambiar categoría" aria-label="Cambiar categoría">✎</button>` : '');
   return h ? `<span class="mcats">${h}</span>` : '';
 }
