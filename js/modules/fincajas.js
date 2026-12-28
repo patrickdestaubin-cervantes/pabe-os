@@ -1,7 +1,8 @@
 // Finanzas · Caja: las dos cajas en una, con las etiquetas «Empresa» y «Personal».
-// Empresa: se lee en directo de la web de la caja de empresa. El enlace, con su clave, se pega una vez y queda en los ajustes de Finanzas en la nube (Patrick y Berna); nunca en este repositorio.
+// Empresa: tablas «caja_empresa» y «caja_peticiones» de la nube de PABE; solo las ven Patrick y Berna. La caja no se cambia desde aquí: se piden cambios.
 // Personal: lo que ya trae fincaja.js. El aparato de Patrick deja una copia en la colección «finanzas» para que Berna vea lo mismo.
 import { collection, tags, uiPrefs } from '../store.js';
+import { supa } from '../supa.js';
 import { space } from '../space.js';
 import { unir, revisarRemesas } from '../cajas.js';
 import * as FC from './fincaja.js';
@@ -14,26 +15,34 @@ const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y,
 const lab = s => { const d = pd(s); return d.getDate() + ' ' + MES[d.getMonth()]; };
 const hoyLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
-let H = {}; export function setup(h) { H = h; }
+let H = {};
+export function setup(h) {
+  H = h; const v = () => { if (document.visibilityState === 'visible' && H.visible()) refresh(); };
+  document.addEventListener('visibilitychange', v); setInterval(v, 5 * 60e3);
+}
 let E = null, errE = '', ultimo = 0, trayendo = false, copia = null, copiando = false;
 try { E = JSON.parse(localStorage.getItem('pabe:caja-empresa') || 'null'); } catch (e) {}
 
 /* ---------- datos ---------- */
-const acceso = () => col.cfg?.cajaEmpresa || null;
-const api = (a, ruta, extra = '') => a.base + '/api/public/' + ruta + '?k=' + encodeURIComponent(a.k) + extra;
-async function leer(a) {
-  const j = async u => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'clave' : 'red'); return r.json(); };
-  const [est, con, pe, pc] = await Promise.all([j(api(a, 'caja')), j(api(a, 'caja', '&empresa=constructora')), j(api(a, 'caja-peticiones')), j(api(a, 'caja-peticiones', '&empresa=constructora'))]);
-  if (!Array.isArray(est.data?.movimientos)) throw new Error('red');
-  return { est: est.data, con: Array.isArray(con.data?.movimientos) ? con.data : null, act: est.updated_at, actCon: con.updated_at, pet: [...(pe.peticiones || []), ...(pc.peticiones || [])], leido: Date.now() };
+const CAMPOS = 'id,created_at,caja,ref,fecha,concepto,importe,accion,texto,autor,estado,respuesta';
+async function leer() {
+  const desde = new Date(Date.now() - 60 * 864e5).toISOString();
+  const [cajas, pet] = await Promise.all([supa.rest('/caja_empresa?select=owner,id,data,updated_at,leido_at'), supa.rest(`/caja_peticiones?select=${CAMPOS}&created_at=gte.${desde}&order=created_at.desc`)]);
+  const est = cajas?.find(c => c.id === 'actual'), con = cajas?.find(c => c.id === 'constructora');
+  if (!est) throw new Error('vacia');
+  return { dueno: est.owner, est: est.data, con: con?.data || null, act: est.updated_at, actCon: con?.updated_at, copia: est.leido_at, pet: pet || [] };
 }
 const guardar = () => { try { localStorage.setItem('pabe:caja-empresa', JSON.stringify(E)); } catch (e) {} };
-export async function refresh(force) {
-  const a = acceso(); if (!a || trayendo || (!force && Date.now() - ultimo < 5 * 60e3)) return;
-  trayendo = true; ultimo = Date.now();
-  try { E = await leer(a); errE = ''; guardar(); } catch (e) { errE = e.message === 'clave' ? 'El enlace de la caja de empresa ya no vale. Vuelve a conectarla.' : 'Sin conexión con la caja de empresa.'; }
+export async function refresh() {
+  if (!supa.signedIn || trayendo || Date.now() - ultimo < 60e3) return;
+  trayendo = true; ultimo = Date.now(); const antes = JSON.stringify([E, errE]);
+  try {
+    E = await leer(); guardar();
+    // la copia se renueva cada 5 minutos: si se para, se dice
+    errE = Date.now() - new Date(E.copia) > 36e5 ? `La caja de empresa no se actualiza desde el ${fechaHora(E.copia)}.` : '';
+  } catch (e) { errE = e.message === 'vacia' ? 'Aún no hay datos de la caja de empresa.' : 'Sin conexión con la caja de empresa.'; }
   finally { trayendo = false; }
-  H.go?.(null);
+  if (JSON.stringify([E, errE]) !== antes) H.go?.(null);
 }
 // Patrick deja la copia; Berna la lee
 function personal() {
@@ -47,7 +56,7 @@ function personal() {
   return copia;
 }
 function datos() {
-  const per = personal(), e = acceso() && E; if (!per && !e) return null;
+  const per = personal(), e = E?.dueno && E; if (!per && !e) return null;
   const d = { est: e ? E.est : null, con: e ? E.con : null, per, hoy: hoyLocal() };
   return { d, U: unir(d), per, e };
 }
@@ -86,8 +95,6 @@ function avisos(X) {
   const v = { mal: 0, ojo: 1, nota: 2, bien: 3 };
   return a.sort((x, y) => v[x[0]] - v[y[0]]);
 }
-const conectar = () => `<div class="cj-con"><b>Conecta la caja de empresa</b><p>Pega el enlace completo de la web de la caja de empresa. Solo hay que hacerlo una vez: vale para todos tus aparatos y para Berna.</p><form data-con><input type="url" inputmode="url" placeholder="https://…" aria-label="Enlace de la caja de empresa" required><button>Conectar</button></form><p class="cj-err" role="alert">${esc(errE)}</p></div>`;
-
 
 // Las cuatro vistas, con la forma que espera el dibujo
 const dePersonal = (e, i) => ({ caja: 'personal', fecha: e.d, importe: e.v, concepto: e.t, categoria: e.c || 'Trabajo', subcategoria: e.c ? e.s : 'Nómina', proyecto: e.c || 'Trabajo', estado: e.p ? 'previsto' : '', ed: e.c ? i : null });
@@ -136,12 +143,12 @@ export function render(el) {
   // al volver a pintar se conserva lo que estaba abierto, el foco y la posición
   const y = el.scrollTop, act = document.activeElement, foco = el.contains(act) ? { ta: act.matches('textarea'), linea: act.dataset.linea } : null, rev = S.v ? el.querySelector('.cw-rev')?.open : undefined;
   const abiertos = S.v === v ? [...el.querySelectorAll('.datos[open]')].map(d => d.closest('[data-key]').dataset.key) : []; S.v = v;
-  const con = acceso() && !/Vuelve/.test(errE) ? '' : conectar(), [h1, h2] = TITULO[v];
+  const [h1, h2] = TITULO[v];
   el.innerHTML = `<div class="cw">
   <div class="barra">${o && g ? `<div class="pend-top"><button type="button" data-ir="cwPet">Peticiones pendientes: ${espera.length}</button>${o.accesos ? `<button type="button" data-ir="cwEmi">Por emitir: ${o.nEmitir}</button><button type="button" data-ir="cwHoy">Por pagar hoy: ${o.nPagarHoy}</button>` : ''}</div>` : o?.nPendientes ? `<button type="button" class="pend-resumen" data-gestion>${o.nPendientes} ${o.nPendientes === 1 ? 'pendiente' : 'pendientes'}</button>` : ''}
   ${v === 'personal' ? '' : `<span class="eres">Eres: ${autor()}</span><button type="button" role="switch" aria-checked="${gestion}" class="gestion-toggle" data-gestion><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 5h12M2 11h12"/><circle cx="6" cy="5" r="1.8" fill="var(--bg)"/><circle cx="10.5" cy="11" r="1.8" fill="var(--bg)"/></svg><span>Modo gestión</span><i class="gestion-track"></i></button>`}</div>
   <div class="empresa-tabs" role="tablist" aria-label="Caja">${VISTAS.map(([k, t]) => `<button type="button" role="tab" class="empresa-tab empresa-tab-${k}" data-caja="${k}" aria-selected="${v === k}" tabindex="${v === k ? 0 : -1}">${t}</button>`).join('')}</div>
-  <div role="tabpanel">${con}${errE && !con ? `<p class="cj-err" role="alert">${esc(errE)}${E ? ' Se muestra lo último que llegó.' : ''}</p>` : ''}
+  <div role="tabpanel">${errE ? `<p class="cj-err" role="alert">${esc(errE)}${E ? ' Se muestra lo último que llegó.' : ''}</p>` : ''}
   <div class="top"><div><h1>${h1}</h1><div class="sub">${h2}</div><div class="sub">${o ? esc(o.sub) : trayendo ? 'Cargando…' : 'Aún no hay datos que mostrar.'}</div></div>
   <div class="leg">${v === 'todas' ? '' : '<span><i class="cw-bajo"></i>bajo el colchón</span>'}<span><i class="cw-rojo"></i>en negativo</span><span>gris = previsto, sin confirmar</span></div></div>
   ${!o ? '' : `${revision(X, rev)}
@@ -166,11 +173,11 @@ export function render(el) {
 
 /* ---------- acciones ---------- */
 const pon = (ui, mas) => { S = { ...S, ui, ...mas }; H.go?.(null); };
-// Petición a la caja de empresa: el mismo buzón de su web. La aplica quien lleva el cashflow; aquí no se cambia ninguna cifra.
+// Petición a la caja de empresa. La aplica quien lleva el cashflow; aquí no se cambia ninguna cifra. Quién la firma lo pone la nube.
 async function envia(m, accion, texto) {
-  const r = await fetch(api(acceso(), 'caja-peticiones', m.caja === 'constructora' ? '&empresa=constructora' : ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref: String(m.ref).trim(), fecha: m.fecha.slice(0, 10), concepto: String(m.concepto || '').slice(0, 1000), importe: m.v, tipo: m.v > 0 ? 'cobro' : 'pago', accion, texto: texto || null, autor: autor() }) });
-  if (!r.ok) throw new Error('red');
-  E.pet = [(await r.json()).peticion, ...(E.pet || [])]; guardar();
+  const f = { owner: E.dueno, caja: m.caja === 'constructora' ? 'constructora' : 'actual', ref: String(m.ref).trim(), fecha: m.fecha.slice(0, 10), concepto: String(m.concepto || '').slice(0, 1000), importe: m.v, tipo: m.v > 0 ? 'cobro' : 'pago', accion, texto: texto || null };
+  const [p] = await supa.rest('/caja_peticiones?select=' + CAMPOS, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(f) });
+  E.pet = [p, ...(E.pet || [])]; guardar();
 }
 const linea = key => S.lineas[+key.slice(1)];
 function accion(b, key) {
@@ -209,13 +216,4 @@ export function bind(el) {
     }
   });
   el.addEventListener('input', e => { if (e.target.matches('.pform textarea') && S.ui) S.ui.texto = e.target.value; });
-  el.addEventListener('submit', async e => {
-    const f = e.target.closest('[data-con]'); if (!f) return; e.preventDefault();
-    const out = f.parentElement.querySelector('.cj-err'), bt = f.querySelector('button'); let a = null;
-    try { const u = new URL(f.querySelector('input').value.trim()), k = u.searchParams.get('k'); if (u.protocol === 'https:' && k) a = { base: u.origin, k }; } catch (x) {}
-    if (!a) { out.textContent = 'A ese enlace le falta la clave. Cópialo entero desde la barra de direcciones de la caja de empresa.'; return; }
-    bt.disabled = true; out.textContent = 'Conectando…';
-    try { E = await leer(a); } catch (x) { bt.disabled = false; out.textContent = x.message === 'clave' ? 'La caja de empresa no acepta esa clave. Copia el enlace otra vez.' : 'No se ha podido leer la caja de empresa. Revisa el enlace y la conexión.'; return; }
-    errE = ''; ultimo = Date.now(); guardar(); await col.setCfg({ ...(col.cfg || {}), cajaEmpresa: a }); H.go?.(null);
-  });
 }

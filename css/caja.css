@@ -130,16 +130,14 @@ h1{font:400 clamp(24px,3vw,32px)/1.1 var(--serif);letter-spacing:-.02em;margin:0
 .trabajo-linea>.mx{flex-basis:100%;margin:2px 0 0}
 .trabajo-importe{font-variant-numeric:tabular-nums;white-space:nowrap}
 
-/* revisión y conexión: solo en PABE */
+/* revisión: solo en PABE */
 .cw-rev{font-size:13px;color:var(--mute)}.cw-rev summary{cursor:pointer;padding:4px 0}
 .cw-rev.mal summary{color:var(--bloq);font-weight:600}
 .cw-rev ul{list-style:none;margin:4px 0 0;padding:0;color:var(--ink)}
 .cw-rev li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;padding:7px 6px;border-top:1px solid var(--line)}
 .cw-rev i{font-style:normal;font-weight:700;text-align:center}.cw-rev b{font-weight:600}
 .cw-rev li.mal{background:light-dark(#fdf1f0,#241414)}.cw-rev .mal i{color:var(--bloq)}.cw-rev .ojo i{color:var(--ambar)}.cw-rev .bien i{color:var(--hecho)}
-.cj-con{border:1px solid var(--line);border-radius:6px;padding:14px;margin:0 0 18px;font-size:14px}.cj-con p{margin:4px 0 10px;color:var(--mute)}.cj-con form{display:flex;flex-wrap:wrap;gap:8px}
-.cj-con input{flex:1 1 220px;font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:9px 10px;min-height:44px}.cj-con button{min-height:44px;padding:0 16px;border-radius:4px;background:var(--ink);color:var(--bg);font-weight:600}
-.cj-err,.cj-con .cj-err{color:var(--bloq);font-size:13px;margin:6px 0}.cj-err:empty{display:none}
+.cj-err{color:var(--bloq);font-size:13px;margin:6px 0}
 
 @media(max-width:600px){
  .fig{height:240px}
