@@ -1,6 +1,6 @@
 // Empresa · Facturas: igual que la web de la caja de empresa. Reglas y dibujo; los datos y los envíos los lleva fincajas.js.
 import { esc, firma } from './cajaweb.js';
-import { euros2 as euros } from './emp-formato.js';
+import { euros2 as euros, tieneIban, SIN_IBAN } from './emp-formato.js';
 
 const QUIENES = ['Todos', 'Patrick', 'Berna', 'Proveedor', 'Luis'];
 const ACC = { la_tengo: 'La tengo', comentario: 'Comentario' };
@@ -35,7 +35,7 @@ export function html(C) {
   const acciones = (key, n, prov, tengo, enlace) => {
     const f = V.form?.key === key ? V.form : null, env = f?.enviando, d = `data-key="${esc(key)}" data-n="${n ?? ''}" data-prov="${esc(prov)}"`, ph = f?.accion === 'la_tengo' ? 'Comentario (opcional)' : 'Escribe tu comentario';
     return (!f ? `<div class="acts">${web(enlace) ? `<a class="pb acceso" href="${esc(web(enlace))}" target="_blank" rel="noopener noreferrer">Abrir web</a>` : ''}${tengo ? `<button type="button" class="pb pb-ok" data-e="form" data-accion="la_tengo" ${d}>${tengo}</button>` : ''}<button type="button" class="pb" data-e="form" data-accion="comentario" ${d}>Comentar</button></div>`
-      : `<div class="pform"><textarea data-t="fac" maxlength="1000"${env ? ' disabled' : ''} aria-label="${ph}" placeholder="${ph}">${esc(V.texto)}</textarea><button type="button" class="pb pb-ok" data-e="enviar"${env || (f.accion === 'comentario' && !V.texto.trim()) ? ' disabled' : ''}>${env ? 'Enviando…' : f.accion === 'la_tengo' ? 'Enviar «La tengo»' : 'Enviar'}</button><button type="button" class="pb" data-e="cancelar"${env ? ' disabled' : ''}>Cancelar</button>${f.error ? '<span class="pq neg" role="alert">No se pudo enviar. Inténtalo de nuevo.</span>' : ''}</div>`)
+      : `<div class="pform"><textarea data-t="fac" maxlength="1000"${env ? ' disabled' : ''} aria-label="${ph}" placeholder="${ph}">${esc(V.texto)}</textarea><button type="button" class="pb pb-ok" data-e="enviar"${env || (f.accion === 'comentario' && !V.texto.trim()) ? ' disabled' : ''}>${env ? 'Enviando…' : f.accion === 'la_tengo' ? 'Enviar «La tengo»' : 'Enviar'}</button><button type="button" class="pb" data-e="cancelar"${env ? ' disabled' : ''}>Cancelar</button>${f.error ? '<span class="pq neg" role="alert">' + (f.error === 'iban' ? SIN_IBAN : 'No se pudo enviar. Inténtalo de nuevo.') + '</span>' : ''}</div>`)
       + M.filter(m => n != null ? m.n === n : m.n == null && m.proveedor === prov).map(m => `<div class="ped">${esc([firma(m), ACC[m.accion] || m.accion, m.texto].filter(Boolean).join(' · '))}${m.respuesta ? `<div class="ped-resp">${esc(m.respuesta)}</div>` : ''}</div>`).join('');
   };
   const filaF = (f, anidada) => {
@@ -75,6 +75,7 @@ export function clic(b, C) {
   else if (e === 'cancelar') V.form = null;
   else if (e === 'enviar') {
     const f = V.form, t = V.texto.trim(); if (!f || f.enviando || (f.accion === 'comentario' && !t)) return;
+    if (tieneIban(t)) { V.form = { ...f, error: 'iban' }; return C.pinta(); }
     const env = V.form = { ...f, enviando: true, error: false };
     C.marcar('facturas_marcas', { n: f.n, proveedor: f.proveedor, accion: f.accion, texto: t || null }).then(() => { if (V.form === env) { V.form = null; V.texto = ''; } }, () => { if (V.form === env) V.form = { ...f, error: true }; }).finally(() => C.pinta());
   }

@@ -8,6 +8,7 @@ import { plainClick } from '../ui.js';
 import { unir, revisarRemesas } from '../cajas.js';
 import * as FC from './fincaja.js';
 import { pintar, esc, eur, ACCIONES, firma, fechaHora } from './cajaweb.js';
+import { tieneIban } from './emp-formato.js';
 import * as FAC from './emp-facturas.js';
 import * as RES from './emp-resultados.js';
 import * as MOV from './emp-movimientos.js';
@@ -258,7 +259,7 @@ function accion(b, key) {
   else if (a === 'menu') pon(ui?.key === key && ui.mode === 'menu' ? null : { key, mode: 'menu' });
   else if (a === 'pedir') pon({ key, mode: 'confirm', accion: ac });
   else if (a === 'comentar') pon({ key, mode: 'comentario' }, { enfoca: true });
-  else if (a === 'enviar-comentario') { const texto = b.closest('.pform').querySelector('textarea').value.trim(); if (texto) pon({ key, mode: 'confirm', accion: 'comentario', texto }); }
+  else if (a === 'enviar-comentario') { const texto = b.closest('.pform').querySelector('textarea').value.trim(); if (tieneIban(texto)) pon({ key, mode: 'comentario', texto, iban: true }, { enfoca: true }); else if (texto) pon({ key, mode: 'confirm', accion: 'comentario', texto }); }
   else if (a === 'cancelar') pon(null);
   else if (a === 'no') pon(ui?.accion === 'comentario' ? { key, mode: 'comentario', texto: ui.texto } : null, { enfoca: true });
   else if (a === 'si' && ui?.key === key && ui.mode === 'confirm') {

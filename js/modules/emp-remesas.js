@@ -1,6 +1,6 @@
 // Empresa · Remesas: pagos con Sí / No, confirmación y comentarios, igual que la web de la caja de empresa.
 import { esc, firma } from './cajaweb.js';
-import { euros2 as euros, fechaLarga } from './emp-formato.js';
+import { euros2 as euros, fechaLarga, tieneIban, SIN_IBAN } from './emp-formato.js';
 
 const enCurso = e => e === 'Propuesta' || e === 'Confirmada', admiteCambios = e => e !== 'En Santander' && e !== 'Firmada/Pagada'; // lo que ya está en Santander no se cambia
 const tono = e => e === 'Firmada/Pagada' ? 'ok' : e === 'Propuesta' ? 'falta' : e === 'Confirmada' || e === 'En Santander' ? 'espera' : 'gris';
@@ -13,16 +13,6 @@ const cent = n => Math.round(n * 100) / 100;
 const totales = (r, M) => { const si = r.pagos.filter(p => decision(M, r.id, p) === true), total = cent(si.reduce((s, p) => s + p.importe, 0)); return { n: si.length, total, tras: Number.isFinite(r.caja_real) ? cent(r.caja_real - total) : null }; };
 const linea = m => esc([firma(m), { confirmar: 'Remesa confirmada', si: 'Sí', no: 'No' }[m.accion], m.texto].filter(Boolean).join(' · '));
 const oGuion = n => Number.isFinite(n) ? euros(n) : '—';
-
-// Nunca se guarda un IBAN escrito en un texto (cualquier país; se comprueba el dígito de control)
-const control = x => { let r = 0; for (const c of x.slice(4) + x.slice(0, 4)) { const v = parseInt(c, 36); r = (r * (v > 9 ? 100 : 10) + v) % 97; } return r === 1; };
-export function tieneIban(t) {
-  for (const m of t.toUpperCase().matchAll(/(?=([A-Z]{2}\d{2}(?:[\s.-]{0,2}[A-Z0-9]){11,30}))/g)) {
-    const s = m[1].replace(/[\s.-]/g, ''); if (/^ES\d{22}/.test(s)) return true;
-    for (let n = 15; n <= Math.min(34, s.length); n++) if (control(s.slice(0, n)) && !s.startsWith('ES')) return true;
-  }
-  return false;
-}
 
 const V = { abiertas: new Set(), textos: {}, enviando: new Set(), fallo: null };
 const remesas = C => (C.rem || []).map(f => ({ ...f.data, id: f.id, nombre: f.data.nombre || f.id, fecha: f.data.fecha || '', estado: f.data.estado || '', pagos: (f.data.pagos || []).filter(p => p?.id).map(p => ({ ...p, id: String(p.id), importe: Number.isFinite(p.importe) ? p.importe : 0 })) })).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id));
@@ -60,7 +50,7 @@ export function clic(b, C) {
   const txt = e === 'comentar' ? (V.textos[r] || '').trim() : null, k = r + '|' + (e === 'marca' ? p : e === 'confirmar' ? 'confirmar' : 'comentario');
   if (V.enviando.has(k) || (e === 'comentar' && !txt) || (e === 'marca' && marcaDe(C.remM, r, p)?.accion === a)) return;
   V.fallo = null;
-  if (txt && tieneIban(txt)) { V.fallo = { k, t: 'Quita el IBAN del comentario: no se guarda aquí.' }; return C.pinta(); }
+  if (txt && tieneIban(txt)) { V.fallo = { k, t: SIN_IBAN }; return C.pinta(); }
   V.enviando.add(k);
   C.marcar('remesas_marcas', { remesa_id: r, pago_id: e === 'marca' ? p : null, accion: e === 'marca' ? a : e === 'confirmar' ? 'confirmar' : 'comentario', texto: txt })
     .then(() => { if (e === 'comentar') V.textos[r] = ''; }, x => { const cambio = /remesa ha cambiado/.test(x.body || ''); V.fallo = { k, t: cambio ? 'La remesa ha cambiado. Revisa los datos.' : 'No se pudo guardar. Inténtalo de nuevo.' }; if (cambio) C.recarga(); })
