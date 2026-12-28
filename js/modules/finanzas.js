@@ -370,8 +370,7 @@ async function showAjustes() {
   try { if (!ajMod) { ajMod = await import('./ajustes.js'); await ajMod.mount(el); } else ajMod.enter(); } catch (e) { console.error(e); }
 }
 function summary() {
-  if (['aj', 'anio', 'nom'].includes(section)) return '';
-  if (section === 'caja') return CJ.kpis() || FC.cajaKpis();
+  if (['aj', 'anio', 'nom', 'caja'].includes(section)) return '';
   if (section === 'movs') return '';
   if (section === 'his') { const h = historico(); if (!h) return ''; const G = merge(Object.values(h.ag.gas).map(c => c.m)), I = merge(Object.values(h.ag.ing).map(c => c.m)); const g = hisStats(G, h), i = hisStats(I, h); return h.years.slice(-2).map(y => `<div class="fin-k"><span>Gasto medio/mes ${y}</span><b class="neg">${eur0.format(g[y].med)}</b></div>`).join('') + `<div class="fin-k"><span>Ahorro medio/mes ${h.cy}</span><b class="${i[h.cy].med - g[h.cy].med < 0 ? 'neg' : 'pos'}">${eur0.format(i[h.cy].med - g[h.cy].med)}</b></div>`; }
   if (section === 'cf') { const d = cashflow(); const last = d.fin[d.fin.length - 1]; return `<div class="fin-k"><span>Caja hoy</span><b>${eur.format(d.caja)}</b></div><div class="fin-k"><span>Caja en ${esc(mesCorto(d.meses[d.meses.length - 1]))}</span><b class="${last < 0 ? 'neg' : ''}">${eur.format(last)}</b></div><div class="fin-k"><span>Mes más bajo</span><b class="${Math.min(...d.fin) < 0 ? 'neg' : ''}">${eur.format(Math.min(...d.fin))}</b></div>`; }
