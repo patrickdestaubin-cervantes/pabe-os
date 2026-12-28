@@ -951,3 +951,10 @@ a.via-edit{display:inline-flex;align-items:center;text-decoration:none;margin-ri
 .fcj-pop textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
 @media(max-width:600px){.fcj .seg[data-k=caja]{display:flex;width:100%}.fcj .seg[data-k=caja] button{flex:1;min-height:44px}.cj .cj-sal{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 16px}.cj-sal div{text-align:left}.cj .fcj-ed{min-width:44px}}
 @media (pointer:coarse),(max-width:600px){.fcj .seg[data-k=caja] button,.cj-nom summary{min-height:44px}.cj .fcj-ed{min-width:44px;height:44px}.cj-nom summary{padding-top:10px}.fcj-pb button{height:44px}}
+
+/* Orden del día · Hoy en dos columnas: todos los días / semanales */
+.dia-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.dia-col{min-width:0}.dia-colh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;font-size:14px;font-weight:600}
+.dia-colh .mut{font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+@media (max-width:760px){.dia-cols{grid-template-columns:1fr;gap:20px}}
+#diaHoy>*{max-width:1100px}
