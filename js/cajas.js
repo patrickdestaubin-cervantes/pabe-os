@@ -14,7 +14,8 @@ export function esNominaEmpresa(m) {
 export const esNominaPersonal = e => e.v > 0 && e.c === 'Trabajo' && /nomina|paga extra/.test(norm(e.t + ' ' + e.s));
 
 // est, con = respuesta de la caja de empresa { disponible, colchon, movimientos }; per = caja personal { hoy, fin, caja, colchon, ev }
-export function unir({ est, con, per, hoy }) {
+// tope = último día con datos de la empresa, para las pruebas que mueven pagos: no debe cambiar al moverlos.
+export function unir({ est, con, per, hoy, tope }) {
   const fin = per?.fin || '9999-12-31', cajas = [], movs = [];
   const abre = (id, etiqueta, nombre, saldo, colchon) => cajas.push({ id, etiqueta, nombre, saldo: +saldo || 0, colchon: +colchon || 0 });
   const nomEmp = []; let hasta = '';
@@ -29,6 +30,7 @@ export function unir({ est, con, per, hoy }) {
       movs.push(x);
     }
   }
+  if (tope) hasta = tope;
   const nominas = [];
   if (per) {
     abre('personal', 'Personal', 'Personal', per.caja, per.colchon);
@@ -42,7 +44,7 @@ export function unir({ est, con, per, hoy }) {
       const propia = d <= hoy || d > hasta;
       nominas.push({ d, emp, per: pers, dif: cent(pers - emp), ok: Math.abs(pers - emp) < 1, propia, lineas: E });
       if (propia) movs.push(...P);
-      else E.forEach(x => movs.push({ caja: 'personal', d, t: x.t, v: -x.v, prev: x.prev, nomina: true, src: { c: 'Trabajo', s: /paga extra/.test(norm(x.t)) ? 'Paga extra / bonus' : 'Nómina' } }));
+      E.filter(x => !propia || x.src.movida).forEach(x => movs.push({ caja: 'personal', d, t: x.t, v: -x.v, prev: x.prev, nomina: true, src: { c: 'Trabajo', s: /paga extra/.test(norm(x.t)) ? 'Paga extra / bonus' : 'Nómina' } }));
     }
   }
   movs.sort((a, b) => a.d.localeCompare(b.d));
@@ -81,8 +83,11 @@ export function revisarRemesas(datos, U) {
   const negs = u => Object.fromEntries(u.cajas.map(c => [c.id, c.min]));
   return [...fuera.values()].map(({ src, ...x }) => {
     const pruebas = cercanas(x.d, U.hoy).filter(a => a <= U.fin).map(a => {
-      const mueve = D => D && { ...D, movimientos: (D.movimientos || []).map(m => src.includes(m) ? { ...m, fecha: a } : m) };
-      const V = unir({ ...datos, est: mueve(datos.est), con: mueve(datos.con) }), malas = V.cajas.filter(c => c.neg.length);
+      const mueve = D => D && { ...D, movimientos: (D.movimientos || []).map(m => src.includes(m) ? { ...m, fecha: a, movida: true } : m) };
+      // si la nómina de ese día se tomaba de la caja personal, se quita de ahí: solo puede contarse una vez, en su fecha nueva
+      const propia = x.nomina && U.nominas.find(n => n.d === x.d)?.propia;
+      const per = propia ? { ...datos.per, ev: datos.per.ev.filter(e => !(esNominaPersonal(e) && (e.d < U.hoy ? U.hoy : e.d) === x.d)) } : datos.per;
+      const V = unir({ ...datos, est: mueve(datos.est), con: mueve(datos.con), per, tope: U.hasta }), malas = V.cajas.filter(c => c.neg.length);
       return { a, cabe: !malas.length, malas: malas.map(c => ({ nombre: c.nombre, ...c.min })), min: negs(V) };
     });
     return { ...x, pruebas };
