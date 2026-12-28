@@ -4,6 +4,7 @@ import { plainClick } from '../ui.js';
 import { collection, tags, files, on } from '../store.js';
 import { createTable } from '../tabla.js';
 import * as FC from './fincaja.js';
+import * as CJ from './fincajas.js';
 
 const col = collection('finanzas');
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,6 +27,7 @@ const SYS = {
   tcta: ['fin-tipocta', 'Tipo de cuenta', ['Cuentas corrientes', 'Ahorro', 'Inversiones y fondos', 'Planes de pensiones', 'Inmuebles', 'Vehículos', 'Participaciones en empresas', 'Efectivo', 'Otros activos', 'Hipotecas', 'Préstamos', 'Tarjetas', 'Otras deudas'].map((n, i) => [slug(n), n, PAL[i % PAL.length]])],
   cat: ['fin-cat', 'Categoría', [...Object.keys(CAT_ING), ...Object.keys(CAT_GAS)].map((n, i) => [slug(n), n, PAL[i % PAL.length]])],
   sub: ['fin-sub', 'Subcategoría', [...new Set([...Object.values(CAT_ING).flat(), ...Object.values(CAT_GAS).flat()])].map((n, i) => [slug(n), n, PAL[(i * 5) % PAL.length]])],
+  caja: ['fin-caja', 'Caja', [['empresa', 'Empresa', '#F76B15'], ['personal', 'Personal', '#3E63DD']]],
   cuenta: ['fin-cuenta', 'Cuenta', []],
   banco: ['fin-banco', 'Banco', []],
 };
@@ -369,7 +371,7 @@ async function showAjustes() {
 }
 function summary() {
   if (['aj', 'anio', 'nom'].includes(section)) return '';
-  if (section === 'caja') return FC.cajaKpis();
+  if (section === 'caja') return CJ.kpis() || FC.cajaKpis();
   if (section === 'movs') return '';
   if (section === 'his') { const h = historico(); if (!h) return ''; const G = merge(Object.values(h.ag.gas).map(c => c.m)), I = merge(Object.values(h.ag.ing).map(c => c.m)); const g = hisStats(G, h), i = hisStats(I, h); return h.years.slice(-2).map(y => `<div class="fin-k"><span>Gasto medio/mes ${y}</span><b class="neg">${eur0.format(g[y].med)}</b></div>`).join('') + `<div class="fin-k"><span>Ahorro medio/mes ${h.cy}</span><b class="${i[h.cy].med - g[h.cy].med < 0 ? 'neg' : 'pos'}">${eur0.format(i[h.cy].med - g[h.cy].med)}</b></div>`; }
   if (section === 'cf') { const d = cashflow(); const last = d.fin[d.fin.length - 1]; return `<div class="fin-k"><span>Caja hoy</span><b>${eur.format(d.caja)}</b></div><div class="fin-k"><span>Caja en ${esc(mesCorto(d.meses[d.meses.length - 1]))}</span><b class="${last < 0 ? 'neg' : ''}">${eur.format(last)}</b></div><div class="fin-k"><span>Mes más bajo</span><b class="${Math.min(...d.fin) < 0 ? 'neg' : ''}">${eur.format(Math.min(...d.fin))}</b></div>`; }
@@ -391,7 +393,7 @@ function render() {
   $('#finMov', root).hidden = !(section === 'movs' && FC.isTable()); $('#finCta', root).hidden = section !== 'ctas'; $('#finCf', root).hidden = section !== 'cf'; $('#finHis', root).hidden = section !== 'his'; $('#finAj', root).hidden = section !== 'aj';
   if (section === 'aj') return showAjustes();
   if (['caja', 'movs', 'anio', 'nom', 'cf', 'his'].includes(section)) FC.refresh();
-  if (section === 'caja') return FC.renderCaja($('#finCaja', root));
+  if (section === 'caja') { CJ.refresh(); return CJ.render($('#finCaja', root)); }
   if (section === 'anio') return FC.renderAnio($('#finAnio', root));
   if (section === 'nom') return FC.renderNominas($('#finNom', root));
   if (section === 'movs') { FC.renderMovs($('#finMv', root), $('#finMov', root)); if (FC.isTable()) tMov?.render(); return; }
@@ -419,6 +421,7 @@ export async function mount(el) {
     saveOld: (id, c, s) => { const r = col.index.get(id); if (!r) return; r.cat = c === 'Sin clasificar' ? [] : [ensureTag('cat', c)]; r.sub = s === c ? [] : [ensureTag('sub', s)]; save(r); },
     go: (sec, keep) => { if (sec) { section = sec; syncHash(); } const q = keep && document.activeElement?.id === 'fcjQ' ? document.activeElement.selectionStart : null; render(); if (q != null) { const i = $('#fcjQ', root); i?.focus(); i?.setSelectionRange(q, q); } },
   });
+  CJ.setup({ go: () => { if (section === 'caja') render(); } }); CJ.bind($('#finCaja', el));
   FC.bind($('#finCaja', el), 'caja'); FC.bind($('#finMv', el), 'movs');
   tMov = buildMov($('#finMov', el)); tCta = buildCta($('#finCta', el));
   $('#finCf', el).addEventListener('click', e => { const b = e.target.closest('[data-cf],[data-cfm]'); if (!b) return; if (b.dataset.cfm) cfMeses = +b.dataset.cfm; else cfOpen.has(b.dataset.cf) ? cfOpen.delete(b.dataset.cf) : cfOpen.add(b.dataset.cf); render(); });

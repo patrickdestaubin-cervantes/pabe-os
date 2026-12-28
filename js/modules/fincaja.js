@@ -45,8 +45,7 @@ const chips = e => '<a href="#" class="tb-tag fcj-ch" style="--c:' + color('fin-
 const editBtn = (e, i) => '<button class="fcj-ed" data-ed="' + i + '" title="Cambiar categoría" aria-label="Cambiar categoría">✎</button>';
 
 /* ================= CAJA ================= */
-export function renderCaja(el) {
-  const D = cajaData();
+export function renderCaja(el, D = cajaData()) {
   if (!D) { el.innerHTML = '<div class="fcj"><p class="sub">Aún no han llegado los datos de la caja. Se cargan solos cada mañana desde tu hoja de Finanzas.</p></div>'; return; }
   seedTags(D.ev);
   const hoy = pd(D.hoy), fin = pd(D.fin);
