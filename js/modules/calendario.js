@@ -2,7 +2,8 @@ import { plainClick } from '../ui.js';
 // Módulo Calendario: tu Google Calendar dentro de PABE (día, 5 días lun–vie, semana, mes y Tabla PABE). Lo que cambies aquí se guarda en Google Calendar y al revés.
 // Las propiedades propias de PABE (etiquetas, columnas nuevas) se guardan en el Drive: 06 PABE OS/Calendario/_datos2.
 import { gcal } from '../gcal.js';
-import { collection, tags, kv, on, uiPrefs } from '../store.js';
+import { collection, tags, kv, on, uiPrefs, sync } from '../store.js';
+import { supa } from '../supa.js';
 import { createTable, pickColor, tagChip } from '../tabla.js';
 import { col as espCol, seedEsp, cargaCatalogo, espMarks, espDiaHTML, espLista, filtroHTML, filtroClick } from '../espectaculos.js';
 
@@ -49,7 +50,7 @@ function norm(e, calId) {
   const allDay = !!e.start?.date;
   const s = allDay ? parseDay(e.start.date) : new Date(e.start?.dateTime).getTime();
   const en = allDay ? parseDay(e.end.date) : new Date(e.end?.dateTime || e.start?.dateTime).getTime();
-  return { key: calId + '|' + e.id, id: e.id, calId, title: e.summary || '(Sin título)', allDay, start: s, end: Math.max(en, s), loc: e.location || '', desc: e.description || '', colorId: e.colorId || '', recurring: !!e.recurringEventId, link: e.htmlLink || '', updated: e.updated };
+  return { key: calId + '|' + e.id, id: e.id, calId, title: e.summary || '(Sin título)', allDay, start: s, end: Math.max(en, s), loc: e.location || '', desc: e.description || '', colorId: e.colorId || '', recurring: !!e.recurringEventId, serie: e.recurringEventId || '', cumple: e.eventType === 'birthday' && /^(birthday|self)$/.test(e.birthdayProperties?.type || 'birthday'), link: e.htmlLink || '', updated: e.updated };
 }
 const colorOf = ev => EVCOL[ev.colorId] || calOf(ev.calId)?.color || '#3e63dd';
 const visibleEvents = () => [...events.values()].filter(e => calOf(e.calId)?.on !== false);
@@ -93,6 +94,7 @@ async function fetchRange(a, b) {
     stateMsg = e.code === 403 && /accessNotConfigured|has not been used|disabled/i.test(e.body || '') ? 'Falta activar la API de Google Calendar' : e.code === 403 ? 'Sin permiso en Google Calendar' : navigator.onLine === false ? 'Sin conexión' : 'No se pudo leer el calendario';
   }
   loading = false; render(); dispatchEvent(new Event('pabe:cal'));
+  if (state === 'ok') { traeCumples(); etiquetaCumples(); }
 }
 function viewRange() {
   if (view === 'dia') return [cursor, addDays(cursor, 1)];
@@ -116,6 +118,13 @@ function body(f, isNew) {
   else { b.start = { dateTime: new Date(f.start).toISOString(), timeZone: TZ, date: null }; b.end = { dateTime: new Date(Math.max(f.end, f.start + 15 * 6e4)).toISOString(), timeZone: TZ, date: null }; }
   return b;
 }
+// a Google solo se le manda lo que cambia (así, por ejemplo, se puede cambiar el color de un cumpleaños de Contactos)
+function cambios(antes, despues) {
+  const out = {}, dist = k => JSON.stringify(antes[k] ?? null) !== JSON.stringify(despues[k] ?? null);
+  for (const k of Object.keys(despues)) if (dist(k)) out[k] = despues[k];
+  if (out.start || out.end || out.recurrence) { out.start = despues.start; out.end = despues.end; }
+  return out;
+}
 /* ---------- deshacer / rehacer: cada cambio en Google se puede volver atrás (crear, cambiar, mover, borrar) ---------- */
 let undoS = [], redoS = [], replaying = false;
 const strip = e => { const { key, id, ...r } = e; return r; };
@@ -130,6 +139,10 @@ async function aplicar(ref, hacia) {
 }
 async function stepUndo(dir) {
   const from = dir < 0 ? undoS : redoS, to = dir < 0 ? redoS : undoS, op = from.pop(); if (!op) return flash(dir < 0 ? 'Nada que deshacer' : 'Nada que rehacer');
+  if (op.pasos) { // cambios en un evento periódico entero
+    try { await darPasos(op.pasos, dir); to.push(op); flash(dir < 0 ? 'Deshecho' : 'Rehecho'); } catch (e) { from.push(op); flash('No se pudo ' + (dir < 0 ? 'deshacer' : 'rehacer')); }
+    paintUndo(); return;
+  }
   replaying = true;
   try { const target = dir < 0 ? op.antes : op.despues, now = dir < 0 ? op.despues : op.antes; const res = await aplicar(now, target); if (dir < 0) op.antes = res; else op.despues = res; to.push(op); /* res = el evento ya cambiado (con su id nuevo si se volvió a crear) */ flash(dir < 0 ? 'Deshecho' : 'Rehecho'); }
   catch (e) { from.push(op); }
@@ -145,7 +158,7 @@ async function saveEvent(f) { // f: evento normalizado (con key si existe)
     if (isNew) out = await gcal.insert(calId, body(f, true));
     else {
       if (prev && prev.calId !== f.calId) { await gcal.move(prev.calId, f.id, f.calId); }
-      out = await gcal.patch(calId, f.id, body(f));
+      out = await gcal.patch(calId, f.id, prev ? cambios(body(prev), body(f)) : body(f));
     }
     const n = norm(out, calId);
     events.delete(tmpKey); if (prev && prev.key !== n.key) events.delete(prev.key);
@@ -162,6 +175,121 @@ async function deleteEvent(ev) {
   try { await gcal.remove(ev.calId, ev.id); await persist(); record({ antes: ev, despues: null }); if (!replaying) flash('Evento eliminado · ↶ para deshacer'); }
   catch (e) { events.set(ev.key, ev); render(); flash('No se pudo eliminar'); }
 }
+
+/* =================== eventos que se repiten =================== */
+// Un evento periódico es uno solo en Google (la «serie») con su regla; cada día que se ve es una repetición suya.
+// Las horas se calculan en la hora del propio evento (w = hora de pared en ms), para que no se muevan con el cambio de hora ni estando de viaje.
+const AQUI = Intl.DateTimeFormat().resolvedOptions().timeZone || TZ;
+const DIAS2 = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'], LAB = ['MO', 'TU', 'WE', 'TH', 'FR'];
+const REPS = [['', 'No se repite'], ['dia', 'Cada día'], ['lab', 'De lunes a viernes'], ['sem', 'Cada semana'], ['sem2', 'Cada 2 semanas'], ['mes', 'Cada mes'], ['anio', 'Cada año']];
+const pared = (t, tz) => Date.parse(new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(t).replace(' ', 'T') + 'Z');
+const paredDe = (t, allDay, tz) => pared(t, allDay ? AQUI : tz);
+const isoW = w => new Date(w).toISOString().slice(0, 19);
+const basico = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, '');
+const aGoogle = (w, allDay, tz) => allDay ? { date: isoW(w).slice(0, 10), dateTime: null, timeZone: null } : { dateTime: isoW(w), timeZone: tz, date: null };
+// regla de Google → { f: tipo de REPS u 'otra', dias, hasta (AAAA-MM-DD) }
+function leeRegla(rec, start) {
+  const l = (rec || []).find(x => /^RRULE:/i.test(x)); if (!l) return { f: rec?.length ? 'otra' : '', dias: [], hasta: '' };
+  const P = Object.fromEntries(l.slice(6).toUpperCase().split(';').filter(Boolean).map(x => x.split('='))), n = +(P.INTERVAL || 1);
+  const u = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)Z)?$/.exec(P.UNTIL || ''), hasta = u ? (u[4] ? ymd(Date.UTC(+u[1], u[2] - 1, +u[3], +u[4], +u[5], +u[6])) : `${u[1]}-${u[2]}-${u[3]}`) : '';
+  const dias = P.BYDAY ? P.BYDAY.split(',') : [], raro = Object.keys(P).some(k => !['FREQ', 'INTERVAL', 'BYDAY', 'UNTIL', 'WKST'].includes(k)) || (rec || []).filter(x => /^R(RULE|DATE)/i.test(x)).length > 1 || dias.some(d => !DIAS2.includes(d));
+  let f = 'otra';
+  if (!raro) {
+    if (P.FREQ === 'DAILY' && n === 1 && !dias.length) f = 'dia';
+    else if (P.FREQ === 'WEEKLY' && n <= 2) f = n === 2 ? 'sem2' : dias.length === 5 && LAB.every(d => dias.includes(d)) ? 'lab' : 'sem';
+    else if (P.FREQ === 'MONTHLY' && n === 1 && !dias.length) f = 'mes';
+    else if (P.FREQ === 'YEARLY' && n === 1 && !dias.length) f = 'anio';
+  }
+  return { f, dias: dias.length ? dias : [DIAS2[new Date(start).getDay()]], hasta };
+}
+const hastaG = (hasta, allDay) => allDay ? hasta.replace(/-/g, '') : basico(addDays(parseDay(hasta), 1) - 1000);
+// lo elegido en el editor → regla de Google (null = no se repite). «otra» conserva la regla que tenía.
+function haceRegla({ f, dias, hasta }, allDay, rec) {
+  if (!f) return null;
+  if (f === 'otra') { const h = leeRegla(rec, Date.now()).hasta; return rec.map(x => /^RRULE:/i.test(x) && h ? x.replace(/UNTIL=[^;]+/i, 'UNTIL=' + hastaG(h, allDay)) : x); }
+  const D = f === 'lab' ? LAB : DIAS2.filter(d => dias.includes(d));
+  const r = { dia: 'FREQ=DAILY', lab: 'FREQ=WEEKLY', sem: 'FREQ=WEEKLY', sem2: 'FREQ=WEEKLY;INTERVAL=2', mes: 'FREQ=MONTHLY', anio: 'FREQ=YEARLY' }[f];
+  return ['RRULE:' + r + (/^(lab|sem)/.test(f) && D.length ? ';BYDAY=' + D.join(',') : '') + (hasta ? ';UNTIL=' + hastaG(hasta, allDay) : '')];
+}
+const diasDe = rep => rep.f === 'lab' ? LAB : /^sem/.test(rep.f) ? rep.dias : [];
+// si el día elegido no es de los que tocan, empieza en el siguiente que sí
+function alinea(w, rep) { const D = diasDe(rep); for (let i = 0; D.length && i < 7 && !D.includes(DIAS2[new Date(w).getUTCDay()]); i++) w += DAY; return w; }
+
+// Cada cambio son uno o más pasos { ref, antes, despues }; se pueden deshacer y rehacer. «ref» sigue al evento aunque se vuelva a crear con otro id.
+const refs = new Map();
+const refDe = (calId, id) => { if (!refs.has(id)) refs.set(id, { calId, id }); return refs.get(id); };
+const foto = (m, calId) => ({ calId, extra: { reminders: m.reminders, attendees: m.attendees, visibility: m.visibility, transparency: m.transparency }, body: { summary: m.summary || '', location: m.location || '', description: m.description || '', colorId: m.colorId || null, start: { date: null, dateTime: null, timeZone: null, ...m.start }, end: { date: null, dateTime: null, timeZone: null, ...m.end }, recurrence: m.recurrence || null } });
+const sinNulos = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null).map(([k, v]) => [k, k === 'start' || k === 'end' ? sinNulos(v) : v]));
+async function unPaso(ref, de, a) {
+  if (!a) { if (ref.id) await gcal.remove(ref.calId, ref.id); ref.id = null; return; }
+  if (!ref.id) { const o = await gcal.insert(a.calId, sinNulos({ ...a.extra, ...a.body })); ref.id = o.id; ref.calId = a.calId; refs.set(o.id, ref); return; }
+  if (ref.calId !== a.calId) { await gcal.move(ref.calId, ref.id, a.calId); ref.calId = a.calId; }
+  const c = de ? cambios(de.body, a.body) : a.body; if (Object.keys(c).length) await gcal.patch(ref.calId, ref.id, c);
+}
+async function darPasos(pasos, dir) {
+  const l = dir < 0 ? [...pasos].reverse() : pasos, hechos = [], ids = new Set(pasos.map(p => p.ref.id));
+  try { for (const p of l) { await (dir < 0 ? unPaso(p.ref, p.despues, p.antes) : unPaso(p.ref, p.antes, p.despues)); hechos.push(p); } }
+  catch (e) { // si algo falla a medias, se deja como estaba
+    for (const p of hechos.reverse()) try { await (dir < 0 ? unPaso(p.ref, p.antes, p.despues) : unPaso(p.ref, p.despues, p.antes)); } catch (_) {}
+    throw e;
+  }
+  pasos.forEach(p => ids.add(p.ref.id));
+  for (const [k, e] of events) if (ids.has(e.id) || (e.serie && ids.has(e.serie))) events.delete(k);
+  await refresh();
+}
+const claveSerie = (calId, id) => calId + '|' + id;
+// parte una serie: la de siempre termina justo antes de esta repetición. Devuelve null si es la primera (= toda la serie)
+async function corte(ev, m) {
+  const inst = await gcal.get(ev.calId, ev.id), o = inst.originalStartTime || inst.start, t = o.date ? parseDay(o.date) : new Date(o.dateTime).getTime();
+  if (t <= (m.start.date ? parseDay(m.start.date) : new Date(m.start.dateTime).getTime())) return null;
+  const fin = o.date ? ymd(addDays(t, -1)).replace(/-/g, '') : basico(t - 1000);
+  const rec = (m.recurrence || []).map(x => /^RRULE:/i.test(x) ? x.replace(/;?(UNTIL|COUNT)=[^;]+/gi, '').replace(/^RRULE:;/i, 'RRULE:') + ';UNTIL=' + fin : x);
+  return { t: o.date ? Date.parse(o.date) : t, rec };
+}
+const falloSerie = e => flash(e.code === 'auth' ? 'Vuelve a conectar Google Calendar' : e.code === 403 ? 'No tienes permiso para cambiar ese calendario' : 'No se pudo guardar en Google Calendar');
+// ev = como estaba · f = como queda · rep = repetición elegida · alcance: 'todos' | 'siguientes'. Devuelve la clave de la serie
+async function guardarSerie(ev, f, rep, alcance) {
+  flash('Guardando…');
+  try {
+    const pasos = [], nuevo = !ev.id, m = nuevo ? null : await gcal.get(ev.calId, ev.serie || ev.id), antes = m && foto(m, ev.calId);
+    const tz = m?.start?.timeZone || AQUI, W = (t, ad) => paredDe(t, ad, tz);
+    const largo = W(f.end, f.allDay) - W(f.start, f.allDay);
+    const horas = w => ({ start: aGoogle(f.allDay ? Math.floor(w / DAY) * DAY : w, f.allDay, tz), end: aGoogle((f.allDay ? Math.floor(w / DAY) * DAY : w) + largo, f.allDay, tz) });
+    const base = { summary: f.title, location: f.loc || '', description: f.desc || '', colorId: f.colorId || null };
+    let c = null, ref;
+    if (ev.serie && alcance === 'siguientes') c = await corte(ev, m);
+    if (nuevo || !ev.serie || c) {
+      let rec = haceRegla(rep, f.allDay, m?.recurrence);
+      if (c && rep.f === 'otra') { const n = /COUNT=(\d+)/i.exec(rec.join()); if (n) { const q = Math.max(1, n[1] - await gcal.vecesAntes(ev.calId, m.id, c.t)); rec = rec.map(x => x.replace(/COUNT=\d+/i, 'COUNT=' + q)); } }
+      const despues = { calId: f.calId, extra: antes?.extra, body: { ...base, ...horas(alinea(W(f.start, f.allDay), rep)), recurrence: rec } };
+      if (c || nuevo) { ref = { calId: f.calId, id: null }; pasos.push({ ref, antes: null, despues }); }
+      else { ref = refDe(ev.calId, m.id); pasos.push({ ref, antes, despues }); }
+      if (c) pasos.push({ ref: refDe(ev.calId, m.id), antes, despues: { ...antes, body: { ...antes.body, recurrence: c.rec } } });
+    } else { // toda la serie: solo lo que se ha cambiado
+      const b = { ...antes.body };
+      if (f.title !== ev.title) b.summary = f.title; if (f.loc !== ev.loc) b.location = f.loc; if (f.desc !== ev.desc) b.description = f.desc; if ((f.colorId || '') !== (ev.colorId || '')) b.colorId = f.colorId || null;
+      if (!rep.f) Object.assign(b, horas(W(f.start, f.allDay)), { recurrence: null }); // deja de repetirse: queda solo este día
+      else {
+        const mAD = !!m.start.date, w0 = mAD ? Date.parse(m.start.date + 'T00:00:00Z') : pared(new Date(m.start.dateTime), tz);
+        let d = W(f.start, f.allDay) - W(ev.start, ev.allDay); if (diasDe(rep).length > 1) d -= Math.floor(W(f.start, f.allDay) / DAY) * DAY - Math.floor(W(ev.start, ev.allDay) / DAY) * DAY; // varios días a la semana: cambia la hora, no los días
+        const w = alinea(w0 + d, rep), hr = f.start !== ev.start || f.end !== ev.end || f.allDay !== ev.allDay;
+        if (hr) Object.assign(b, horas(w)); else if (w !== w0) { const L0 = (mAD ? Date.parse(m.end.date) : new Date(m.end.dateTime)) - (mAD ? Date.parse(m.start.date) : new Date(m.start.dateTime)); b.start = aGoogle(w, mAD, tz); b.end = aGoogle(w + L0, mAD, tz); }
+        const vieja = leeRegla(m.recurrence, ev.start), igual = vieja.f === rep.f && vieja.hasta === rep.hasta && [...vieja.dias].sort().join() === [...rep.dias].sort().join() && f.allDay === mAD;
+        if (!igual) b.recurrence = haceRegla(rep, f.allDay, m.recurrence);
+      }
+      ref = refDe(ev.calId, m.id); pasos.push({ ref, antes, despues: { ...antes, calId: f.calId, body: b } });
+    }
+    await darPasos(pasos, 1); record({ pasos });
+    flash('Guardado · ↶ para deshacer'); return claveSerie(ref.calId, ref.id);
+  } catch (e) { console.error(e); falloSerie(e); throw e; }
+}
+async function borrarSerie(ev, alcance) {
+  try {
+    const m = await gcal.get(ev.calId, ev.serie), antes = foto(m, ev.calId), c = alcance === 'siguientes' ? await corte(ev, m) : null;
+    const pasos = [{ ref: refDe(ev.calId, m.id), antes, despues: c ? { ...antes, body: { ...antes.body, recurrence: c.rec } } : null }];
+    await darPasos(pasos, 1); record({ pasos }); flash('Eventos eliminados · ↶ para deshacer');
+  } catch (e) { console.error(e); flash('No se pudo eliminar'); }
+}
 function defaultCal() { return cals.find(c => c.primary && c.on) || cals.find(c => writable(c) && c.on) || cals.find(writable); }
 function newDraft(start, allDay) {
   const c = defaultCal();
@@ -169,8 +297,10 @@ function newDraft(start, allDay) {
 }
 
 /* =================== PABE: etiquetas y propiedades propias =================== */
-const metaFor = key => col.index.get(metaId(key));
-function setMeta(key, patch) { const m = metaFor(key) || { id: metaId(key), key, tags: [], valores: {}, created: Date.now() }; return col.put({ ...m, ...patch, deleted: false }); }
+// las etiquetas de una serie valen para todos sus días, salvo los que tengan las suyas
+const metaPropia = key => col.index.get(metaId(key));
+const metaFor = key => { const m = metaPropia(key); if (m && !m.deleted) return m; const e = events.get(key); return (e?.serie && col.index.get(metaId(claveSerie(e.calId, e.serie)))) || m; };
+function setMeta(key, patch) { const h = metaFor(key), m = metaPropia(key) || { tags: h?.tags || [], valores: h?.valores || {}, created: Date.now(), id: metaId(key), key }; return col.put({ ...m, ...patch, deleted: false }); }
 function tagIds(names, create = true) {
   return names.map(n => {
     let t = tags.list(SYS).find(x => nrm(x.nombre) === nrm(n.trim()));
@@ -306,7 +436,7 @@ function gridHTML(days) {
       const hs = (x.s - d) / 36e5, hd = (x.e - x.s) / 36e5, h = Math.max(18, hd * hpx - 2), w = 100 / x.n;
       // asa inferior para alargar/acortar (solo si el evento empieza y acaba este día y se puede cambiar)
       const rz = x.ev.start >= d && x.ev.end <= d1 && writable(calOf(x.ev.calId)) && !x.ev.key.startsWith('tmp:') ? '<i class="cal-rz top" aria-hidden="true"></i><i class="cal-rz" aria-hidden="true"></i>' : '';
-      return `<button class="cal-tev${h < 30 ? ' tiny' : ''}" data-ev="${esc(x.ev.key)}" style="--c:${colorOf(x.ev)};top:calc(${hs} * var(--h));height:max(18px, calc(${hd} * var(--h) - 2px));left:calc(${x.col * w}% + 1px);width:calc(${w}% - 3px)" title="${esc(x.ev.title)}"><b>${esc(short(x.ev.title))}</b><span>${hm(x.ev.start)} – ${hm(x.ev.end)}${x.ev.loc ? ' · ' + esc(x.ev.loc) : ''}</span>${rz}</button>`;
+      return `<button class="cal-tev${h < 30 ? ' tiny' : ''}" data-ev="${esc(x.ev.key)}" style="--c:${colorOf(x.ev)};top:calc(${hs} * var(--h));height:max(18px, calc(${hd} * var(--h) - 2px));left:calc(${x.col * w}% + 1px);width:calc(${w}% - 3px)" title="${esc(x.ev.title)}"><b>${esc(corto(x.ev))}</b><span>${hm(x.ev.start)} – ${hm(x.ev.end)}${x.ev.loc ? ' · ' + esc(x.ev.loc) : ''}</span>${rz}</button>`;
     }).join('');
     const nowLine = d === today ? `<div class="cal-now" style="top:calc(${now.getHours() + now.getMinutes() / 60} * var(--h))"></div>` : '';
     return `<div class="cal-col${d === today ? ' today' : ''}" data-col="${d}" style="grid-column:${di + 2}">${items}${nowLine}</div>`;
@@ -321,10 +451,12 @@ function gridHTML(days) {
 /* ---------- barras de varios días (mes y «todo el día») ---------- */
 const isMulti = e => e.allDay || e.end - e.start >= DAY;
 // título corto para la rejilla (el completo sale al tocarlo): «Cumpleaños de Ana» → «🎂 Ana», «Reunión con…» → «Reu. …»
+const RE_CUMPLE = [/^(feliz\s+)?(cumplea[ñn]os|cumple|birthday|happy birthday)\s*(?:(?:del|de|of)\b|:|-|–)?\s*/i, /\s*(['’]s)?\s*[-–:]?\s*\(?(cumplea[ñn]os|cumple|birthday)\)?\s*$/i];
+const esCumple = t => RE_CUMPLE.some(re => re.test(String(t || '').trim()));
+const sinCumple = t => { const x = RE_CUMPLE.reduce((a, re) => a.replace(re, ''), String(t || '').trim()); return x ? x.charAt(0).toUpperCase() + x.slice(1) : t; };
 function short(t) {
   let x = String(t || '').trim(), cake = false;
-  const r = [/^(feliz\s+)?(cumplea[ñn]os|cumple|birthday|happy birthday)\s*(de|del|:|-|–|of)?\s*/i, /\s*(['’]s)?\s*[-–:]?\s*\(?(cumplea[ñn]os|cumple|birthday)\)?\s*$/i];
-  for (const re of r) if (re.test(x)) { x = x.replace(re, ''); cake = true; }
+  for (const re of RE_CUMPLE) if (re.test(x)) { x = x.replace(re, ''); cake = true; }
   x = x.replace(/^reuni[oó]n\s+(con\s+)?/i, 'Reu. ').replace(/^aniversario\s+(de\s+)?/i, 'Aniv. ').replace(/\s+y\s+lenguaje\s+musical/i, ' y l. musical').replace(/^gesti[oó]n\s+de\s+/i, '');
   x = x ? x.charAt(0).toUpperCase() + x.slice(1) : t;
   if (cake && innerWidth < 600) x = x.split(/\s+/)[0]; /* en el móvil, solo el nombre */
@@ -341,6 +473,50 @@ function mergeRuns(list) {
   }
   return out;
 }
+/* ---------- cumpleaños (los enseña «Orden del día») ---------- */
+// Es cumpleaños: los de Google Contactos, los eventos «Cumpleaños de…» y los verdes de todo el día que se repiten cada año con el nombre de la persona.
+// Todos llevan la etiqueta «Cumpleaños», que PABE pone sola una vez; quitarla o ponerla a mano en cualquier evento también cuenta.
+const VERDES = ['2', '10'], NO_CUMPLE = /aniversario|bautizo|\bsanto\b|\bsan\b|\bboda\b|festivo|fiesta/;
+const etqCumple = () => tags.list(SYS).find(t => nrm(t.nombre) === 'cumpleanos')?.id;
+const diaEntero = e => e.allDay || (hm(e.start) === '00:00' && e.end > e.start); // una fiesta con hora no es el cumpleaños
+const cumpleSeguro = e => e.cumple || (diaEntero(e) && esCumple(e.title));
+function cumpleVerde(e) {
+  if (!e.allDay || !e.serie || !VERDES.includes(e.colorId) || e.end - e.start > DAY * 1.5 || !calOf(e.calId)?.primary || NO_CUMPLE.test(nrm(e.title))) return false;
+  for (const x of events.values()) if (x.serie === e.serie && x.key !== e.key && Math.abs(x.start - e.start) < 300 * DAY) return false; // no es una vez al año
+  return true;
+}
+function esCumpleEv(e) { if (cumpleSeguro(e)) return true; const m = metaFor(e.key); if (!m?.cumpleV) return !!m?.tags?.includes(etqCumple()) || cumpleVerde(e); return m.tags.includes(etqCumple()); }
+const corto = e => { const t = short(e.title); return !t.startsWith('🎂') && esCumpleEv(e) ? '🎂 ' + t : t; };
+let etiquetando = false;
+async function etiquetaCumples() {
+  if (etiquetando || (supa.signedIn && sync.state !== 'ok')) return; // primero, lo que haya en la nube: así no se repite en cada aparato
+  etiquetando = true;
+  try {
+    const hechas = new Set();
+    for (const e of [...events.values()]) {
+      if (e.key.startsWith('tmp:') || !(cumpleSeguro(e) || cumpleVerde(e))) continue;
+      const k = e.serie ? claveSerie(e.calId, e.serie) : e.key, m = metaPropia(k); if (hechas.has(k) || (m && !m.deleted && m.cumpleV)) continue;
+      hechas.add(k); const id = etqCumple() || tags.add(SYS, 'Cumpleaños', '#D6409F').id;
+      await setMeta(k, { tags: [...new Set([...(m && !m.deleted ? m.tags || [] : []), id])], cumpleV: true });
+    }
+    if (hechas.size) { render(); dispatchEvent(new Event('pabe:cal')); }
+  } finally { etiquetando = false; }
+}
+// los cumpleaños de todo el año (la vista normal solo trae medio): una vez cada 12 horas
+let anioT = 0;
+function traeCumples() { if (!gcal.ready || Date.now() - anioT < 432e5) return; anioT = Date.now(); fetchRange(tableRange()[1], addDays(day0(Date.now()), 366)); }
+// devuelve los nombres de quien cumple años ese día, sin repetir (también los de Fechas importantes 🎂)
+export function cumplesDe(d) {
+  d = day0(d); const D = new Date(d), out = new Map();
+  const add = t => String(t || '').replace(/^🎂\s*/u, '').split(/\s*,\s*|\s+y\s+/).forEach(n => { n = n.replace(/[.\s]+$/, '').trim(); const k = nrm(n); if (n && !out.has(k)) out.set(k, n); });
+  for (const e of visibleEvents()) {
+    if (inRange(e, d, addDays(d, 1)) && diaEntero(e) && esCumpleEv(e)) add(sinCumple(e.title));
+  }
+  fechas().forEach(f => { if (f.t === 'cum' && f.m === D.getMonth() + 1 && f.d === D.getDate()) add(f.n); });
+  return [...out.values()];
+}
+export function proximoCumple(d) { for (let i = 1, x = day0(d); i <= 120; i++) { x = addDays(x, 1); const l = cumplesDe(x); if (l.length) return { d: x, nombres: l }; } return null; }
+export const hayCalendario = () => cals.length > 0;
 // piezas de una semana (n días desde a): s/e = primera/última columna
 function weekItems(evs, a, n, withTimed) {
   const b = addDays(a, n), items = [];
@@ -364,7 +540,7 @@ function lanes(items) { // cada pieza, en el primer carril libre; devuelve cuán
 }
 function barHTML(it, row) {
   const e = it.ev, cls = (it.multi ? ' blk' : '') + (it.cl ? ' cl' : '') + (it.cr ? ' cr' : '');
-  return `<button class="cal-ev${cls}" data-ev="${esc(e.key)}" data-s="${it.s}" data-e="${it.e}" data-l="${it.lane}" title="${esc(e.title)}" style="--c:${colorOf(e)};grid-column:${it.s + 1} / ${it.e + 2};grid-row:${it.lane + row}">${it.multi ? '' : `<i>${hm(e.start)}</i> `}${esc(short(e.title))}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`;
+  return `<button class="cal-ev${cls}" data-ev="${esc(e.key)}" data-s="${it.s}" data-e="${it.e}" data-l="${it.lane}" title="${esc(e.title)}" style="--c:${colorOf(e)};grid-column:${it.s + 1} / ${it.e + 2};grid-row:${it.lane + row}">${it.multi ? '' : `<i>${hm(e.start)}</i> `}${esc(corto(e))}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`;
 }
 
 function monthHTML() {
@@ -375,7 +551,7 @@ function monthHTML() {
     const cells = Array.from({ length: 7 }, (_, i) => {
       const d = addDays(ws, i), tl = evs.filter(e => !isMulti(e) && e.start >= d && e.start < addDays(d, 1)).sort((x, y) => x.start - y.start);
       return `<div class="cal-mc${new Date(d).getMonth() !== m ? ' out' : ''}${d === today ? ' today' : ''}" data-mday="${d}" style="grid-column:${i + 1}"><button class="cal-mn" data-goday="${d}">${new Date(d).getDate()}</button></div>`
-        + (tl.length ? `<div class="cal-mst" data-day0="${d}" style="grid-column:${i + 1};grid-row:${L + 2}">${tl.map(e => `<button class="cal-ev" data-ev="${esc(e.key)}" title="${esc(e.title)}" style="--c:${colorOf(e)}"><i>${hm(e.start)}</i> ${esc(short(e.title))}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`).join('')}</div>` : '');
+        + (tl.length ? `<div class="cal-mst" data-day0="${d}" style="grid-column:${i + 1};grid-row:${L + 2}">${tl.map(e => `<button class="cal-ev" data-ev="${esc(e.key)}" title="${esc(e.title)}" style="--c:${colorOf(e)}"><i>${hm(e.start)}</i> ${esc(corto(e))}${e.key.startsWith('tmp:') ? ' …' : ''}</button>`).join('')}</div>` : '');
     }).join('');
     return `<div class="cal-wk" data-wk="${ws}" style="grid-template-rows:var(--nh) ${L ? `repeat(${L},var(--lh)) ` : ''}minmax(0,1fr)">${cells}${it.map(x => barHTML(x, 2)).join('')}</div>`;
   }).join('');
@@ -519,6 +695,10 @@ function openDay(d) {
 const closeDay = () => { const p = $('#calDay', root); if (p) p.hidden = true; };
 
 /* ---------- editor de evento ---------- */
+const ALC = [['este', 'Solo este día'], ['siguientes', 'Este y los siguientes'], ['todos', 'Todos']];
+const WDN = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+// los colores de Google (y el del calendario): los mismos en el editor y en el menú de la pulsación larga
+const coloresHTML = (id, calColor) => Object.keys(COLNAMES).map(k => `<button type="button" data-color="${k}" title="${COLNAMES[k]}" aria-label="${COLNAMES[k]}" aria-pressed="${id === k}" style="--c:${EVCOL[k]}" class="${id === k ? 'on' : ''}"></button>`).join('') + `<button type="button" data-color="" title="Color del calendario" aria-label="Color del calendario" aria-pressed="${!id}" style="--c:${calColor || '#3e63dd'}" class="cal-mcal${!id ? ' on' : ''}"></button>`;
 function openEditor(ev) {
   editing = { ...ev };
   const ed = $('#calEd', root), c = calOf(ev.calId), ro = ev.id && !writable(c);
@@ -531,11 +711,16 @@ function openEditor(ev) {
    <label class="cal-row"><input type="checkbox" name="allDay" ${ev.allDay ? 'checked' : ''} ${ro ? 'disabled' : ''}> Todo el día</label>
    <div class="cal-dt"><span>Empieza</span><input type="date" name="sd" value="${ymd(ev.start)}" ${ro ? 'readonly' : ''}><input type="time" name="st" step="300" value="${hm(ev.start)}" ${ro ? 'readonly' : ''}></div>
    <div class="cal-dt"><span>Termina</span><input type="date" name="ed" value="${ymd(endDay)}" ${ro ? 'readonly' : ''}><input type="time" name="et" step="300" value="${hm(ev.end)}" ${ro ? 'readonly' : ''}></div>
+   ${ro ? '' : `${ev.serie ? `<div class="cal-fl">Cambiar<div class="cal-seg cal-alc" role="group" aria-label="A qué días se aplica">${ALC.map(([k, n]) => `<button type="button" data-alc="${k}" class="${k === 'este' ? 'on' : ''}" ${k === 'este' ? '' : 'disabled'}>${n}</button>`).join('')}</div></div>` : ''}
+   ${ev.cumple ? '' : `<div class="cal-rep" id="calRep" ${ev.serie ? 'hidden' : ''}><label class="cal-fl">Se repite<select name="rep">${REPS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+    <div class="cal-wd" role="group" aria-label="Días de la semana">${[1, 2, 3, 4, 5, 6, 0].map(i => `<button type="button" data-wd="${DIAS2[i]}" aria-label="${WDN[i]}">${WDN[i] === 'miércoles' ? 'X' : WDN[i].charAt(0).toUpperCase()}</button>`).join('')}</div>
+    <label class="cal-fl" data-hasta>Hasta (si lo dejas vacío, no termina)<input type="date" name="hasta"></label></div>`}
+   <div class="cal-fl">Color<div class="cal-mcol cal-fcol" id="calCol" role="group" aria-label="Color"></div></div>`}
    <label class="cal-fl">Calendario<select name="calId" ${ro ? 'disabled' : ''}>${opts}</select></label>
    <label class="cal-fl">Lugar<input name="loc" value="${esc(ev.loc)}" placeholder="Dirección o enlace" ${ro ? 'readonly' : ''}></label>
    <label class="cal-fl">Descripción<textarea name="desc" rows="4" ${ro ? 'readonly' : ''}>${esc(ev.desc)}</textarea></label>
    <div class="cal-fl">Etiquetas<div class="cal-tags" id="calTags"></div><input id="calTagIn" placeholder="Escribe y pulsa Intro (si no existe, se crea)"></div>
-   ${ev.recurring ? '<p class="mut cal-note">Evento periódico: los cambios se aplican solo a este día.</p>' : ''}
+   ${ev.recurring && ro ? '<p class="mut cal-note">Evento periódico.</p>' : ''}
    ${ro ? '<p class="mut cal-note">Este calendario es de solo lectura.</p>' : ''}
    <p class="msg" id="calMsg"></p>
    <div class="cal-fb">${ev.id && !ro ? '<button type="button" class="cal-del" data-del>Eliminar</button>' : ''}${ev.link ? `<a class="cal-lnk" href="${esc(ev.link)}" target="_blank" rel="noopener">Abrir en Google</a>` : ''}<span class="sp"></span>${ro ? '' : '<button class="cal-pri">Guardar</button>'}</div>
@@ -548,18 +733,47 @@ function openEditor(ev) {
   drawTags();
   $('#calTags', ed).onclick = e => { const x = e.target.closest('[data-untag]'); if (x) { tagList = tagList.filter(t => t !== x.dataset.untag); drawTags(); } };
   $('#calTagIn', ed).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const id = tagIds([e.target.value])[0]; if (id && !tagList.includes(id)) tagList.push(id); e.target.value = ''; drawTags(); } };
+  // color
+  let color = ev.colorId || '';
+  const drawCol = () => { const b = $('#calCol', ed); if (b) b.innerHTML = coloresHTML(color, calOf(f.calId.value)?.color); };
+  drawCol(); f.calId.onchange = drawCol;
+  // repetición y a qué días se aplica
+  let alcance = 'este', rep = { f: '', dias: [DIAS2[new Date(ev.start).getDay()]], hasta: '' }, diaIni = f.sd.value;
+  const drawRep = () => {
+    const b = $('#calRep', ed); if (b) {
+      b.hidden = !!ev.serie && alcance === 'este'; f.rep.value = rep.f; f.hasta.value = rep.hasta;
+      $('.cal-wd', b).hidden = !/^sem/.test(rep.f); $('[data-hasta]', b).hidden = !rep.f || rep.f === 'otra';
+      b.querySelectorAll('[data-wd]').forEach(x => { const o = rep.dias.includes(x.dataset.wd); x.classList.toggle('on', o); x.setAttribute('aria-pressed', o); });
+      f.rep.onchange = () => { rep.f = f.rep.value; if (/^sem/.test(rep.f) && !rep.dias.length) rep.dias = [DIAS2[new Date(parseDay(f.sd.value)).getDay()]]; drawRep(); };
+      f.hasta.onchange = () => { rep.hasta = f.hasta.value; };
+    }
+    ed.querySelectorAll('[data-alc]').forEach(x => { x.classList.toggle('on', x.dataset.alc === alcance); x.setAttribute('aria-pressed', x.dataset.alc === alcance); });
+    const d = $('[data-del]', ed); if (d) { d.classList.remove('sure'); d.textContent = !ev.serie ? 'Eliminar' : alcance === 'este' ? 'Eliminar este día' : alcance === 'todos' ? 'Eliminar todos' : 'Eliminar este y los siguientes'; }
+  };
+  drawRep();
+  if (ev.serie && !ro) gcal.get(ev.calId, ev.serie).then(m => {
+    if (!f.isConnected) return; rep = leeRegla(m.recurrence, ev.start);
+    if (rep.f === 'otra' && f.rep) f.rep.insertAdjacentHTML('beforeend', '<option value="otra">Personalizada (como está en Google)</option>');
+    ed.querySelectorAll('[data-alc]').forEach(x => { x.disabled = false; }); drawRep();
+  }).catch(() => { if (f.isConnected) $('#calMsg', ed).textContent = 'Sin conexión con Google: ahora solo se puede cambiar este día'; });
+  f.addEventListener('click', e => {
+    const k = e.target.closest('[data-color]'); if (k) { color = k.dataset.color; return drawCol(); }
+    const a = e.target.closest('[data-alc]'); if (a) { alcance = a.dataset.alc; return drawRep(); }
+    const w = e.target.closest('[data-wd]'); if (w) { const d = w.dataset.wd; if (!rep.dias.includes(d)) rep.dias = [...rep.dias, d]; else if (rep.dias.length > 1) rep.dias = rep.dias.filter(x => x !== d); drawRep(); }
+  });
   // al cambiar el inicio, mover el fin para mantener la duración
   let dur = ev.end - ev.start;
   const readStart = () => f.allDay.checked ? parseDay(f.sd.value) : new Date(f.sd.value + 'T' + (f.st.value || '00:00')).getTime();
   const readEnd = () => f.allDay.checked ? addDays(parseDay(f.ed.value), 1) : new Date(f.ed.value + 'T' + (f.et.value || '00:00')).getTime();
-  f.sd.onchange = f.st.onchange = () => { const s = readStart(); if (!isNaN(s)) { const e2 = s + dur; f.ed.value = ymd(f.allDay.checked ? addDays(e2, -1) : e2); f.et.value = hm(e2); } };
+  f.sd.onchange = f.st.onchange = () => { const s = readStart(); if (!isNaN(s)) { const e2 = s + dur; f.ed.value = ymd(f.allDay.checked ? addDays(e2, -1) : e2); f.et.value = hm(e2); }
+    if (f.sd.value && f.sd.value !== diaIni) { const v = DIAS2[new Date(parseDay(diaIni)).getDay()], n = DIAS2[new Date(parseDay(f.sd.value)).getDay()]; diaIni = f.sd.value; if (rep.dias.length === 1 && rep.dias[0] === v) { rep.dias = [n]; drawRep(); } } };
   f.ed.onchange = f.et.onchange = () => { const d = readEnd() - readStart(); if (d > 0) dur = d; };
   const close = () => { ed.hidden = true; ed.innerHTML = ''; editing = null; root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); };
   ed.onclick = async e => {
     if (Date.now() < swallowClick) return; // el «clic» que sigue al toque que abrió el editor
     if (e.target.closest('[data-x]')) close();
     const del = e.target.closest('[data-del]');
-    if (del) { if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = '¿Eliminar? Pulsa otra vez'; return; } close(); deleteEvent(ev); }
+    if (del) { if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = '¿Eliminar? Pulsa otra vez'; return; } close(); if (ev.serie && alcance !== 'este') borrarSerie(ev, alcance); else deleteEvent(ev); }
   };
   ed.onkeydown = e => { if (e.key === 'Escape') close(); };
   f.onsubmit = async e => {
@@ -567,9 +781,16 @@ function openEditor(ev) {
     const s = readStart(), en = readEnd();
     if (isNaN(s) || isNaN(en)) return $('#calMsg', ed).textContent = 'Revisa las fechas';
     if (en < s) return $('#calMsg', ed).textContent = 'El final no puede ser antes del inicio';
-    const out = { ...ev, title: f.title.value.trim() || '(Sin título)', allDay: f.allDay.checked, start: s, end: en, calId: f.calId.value, loc: f.loc.value.trim(), desc: f.desc.value };
+    const out = { ...ev, title: f.title.value.trim() || '(Sin título)', allDay: f.allDay.checked, start: s, end: en, calId: f.calId.value, loc: f.loc.value.trim(), desc: f.desc.value, colorId: color };
+    if (ev.id && ev.title === '(Sin título)' && !f.title.value.trim()) out.title = ev.title;
+    const enSerie = ev.serie ? alcance !== 'este' : !!rep.f;
+    if (enSerie && rep.f && rep.f !== 'otra' && rep.hasta && rep.hasta < f.sd.value) return $('#calMsg', ed).textContent = 'La fecha «Hasta» es anterior al evento';
+    const tags0 = ev.key ? metaFor(ev.key)?.tags || [] : [], etq = JSON.stringify(tags0) !== JSON.stringify(tagList);
     close();
-    try { const n = await saveEvent(out); if (tagList.length || metaFor(n.key)) setMeta(n.key, { tags: tagList }); } catch (_) {}
+    try {
+      if (enSerie) { const k = await guardarSerie(ev, out, rep, alcance); if (etq || tagList.length) { await setMeta(k, { tags: tagList }); if (ev.serie && etq && metaPropia(ev.key)) await setMeta(ev.key, { tags: tagList }); } }
+      else { const n = await saveEvent(out); if (etq) setMeta(n.key, { tags: tagList }); }
+    } catch (_) {}
   };
   if (!ev.id) setTimeout(() => f.title.focus(), 30);
 }
@@ -605,6 +826,7 @@ function buildTable() {
       { id: 'next', nombre: 'Próximos', filter: r => r.end >= day0(Date.now()) },
       { id: 'week', nombre: 'Esta semana', filter: r => inRange(r, weekStart(Date.now()), addDays(weekStart(Date.now()), 7)) },
       { id: 'past', nombre: 'Pasados', filter: r => r.end < day0(Date.now()) },
+      { id: 'cumple', nombre: 'Cumpleaños', filter: r => r.end >= day0(Date.now()) && esCumpleEv(events.get(r.id) || r) },
       { id: 'all', nombre: 'Todos' },
     ],
     props: () => [
@@ -618,7 +840,7 @@ function buildTable() {
     ],
     custom: () => col.cfg?.props || [],
     saveCustom: arr => col.setCfg({ ...(col.cfg || {}), props: arr }),
-    rows: () => { const [a, b] = tableRange(); return visibleEvents().filter(e => inRange(e, a, b)).map(rowOf); },
+    rows: () => { const [a, b] = tableRange(); return visibleEvents().filter(e => inRange(e, a, b) || (e.start >= b && e.start < addDays(day0(Date.now()), 365) && esCumpleEv(e))).map(rowOf); },
     save: r => {
       const m = metaFor(r.key);
       if (JSON.stringify(r.tags) !== JSON.stringify(m?.tags || []) || JSON.stringify(r.valores) !== JSON.stringify(m?.valores || {})) setMeta(r.key, { tags: r.tags, valores: r.valores });
@@ -862,7 +1084,7 @@ function openMenu(ev, x, y) {
   m.innerHTML = `<div class="cal-mh"><i style="--c:${colorOf(ev)}"></i><div><b>${esc(ev.title)}</b><span>${esc(cuando)}</span></div></div>
    ${item('open', rw ? 'Editar' : 'Ver detalles')}
    ${rw ? item('dup', 'Duplicar') : ''}
-   ${rw ? `<div class="cal-msep"></div><div class="cal-mcol" role="group" aria-label="Color">${Object.keys(COLNAMES).map(id => `<button type="button" data-color="${id}" title="${COLNAMES[id]}" aria-label="${COLNAMES[id]}" style="--c:${EVCOL[id]}" class="${ev.colorId === id ? 'on' : ''}"></button>`).join('')}<button type="button" data-color="" title="Color del calendario" aria-label="Color del calendario" style="--c:${c?.color || '#3e63dd'}" class="cal-mcal${!ev.colorId ? ' on' : ''}"></button></div>` : ''}
+   ${rw ? `<div class="cal-msep"></div><div class="cal-mcol" role="group" aria-label="Color">${coloresHTML(ev.colorId, c?.color)}</div>` : ''}
    ${otherCals.length ? `<div class="cal-msep"></div>${otherCals.map(k => item('mv', `Pasar a ${esc(calName(k))}`, `data-cal="${esc(k.id)}"`)).join('')}` : ''}
    ${ev.link ? `<div class="cal-msep"></div><a role="menuitem" href="${esc(ev.link)}" target="_blank" rel="noopener" data-mn="google">Abrir en Google Calendar</a>` : ''}
    ${rw ? `<div class="cal-msep"></div>${item('del', ev.recurring ? 'Eliminar (solo este día)' : 'Eliminar', 'class="danger"')}` : ''}`;
@@ -976,6 +1198,7 @@ export async function mount(el) {
   on('change', d => { if (d?.col === 'calendario' && view === 'tabla') table.render(); if (d?.col === 'viajes' && espOn && view === 'anio') render(); });
   on('remote', d => { if (d?.col === 'viajes' && espOn && view === 'anio') render(); });
   on('tags', () => { if (view === 'tabla') table.render(); });
+  on('sync', x => { if (x.state === 'ok') etiquetaCumples(); });
   gcal.onAuth(ok => { paintState(); if (ok) refresh(); dispatchEvent(new Event('pabe:cal')); });
   // se pinta ya con lo guardado en el dispositivo; Google se consulta en segundo plano (sin esperar al permiso)
   if (gcal.ready) refresh(); else gcal.load().catch(() => {});
@@ -1010,14 +1233,23 @@ export const agentDef = {
         if (texto) { const w = nrm(texto).split(/\s+/); l = l.filter(e => { const h = nrm([e.title, e.loc, e.desc, tagNames(e.key).join(' ')].join(' ')); return w.every(x => h.includes(x)); }); }
         l.sort((x, y) => x.start - y.start); return { total: l.length, eventos: l.slice(0, 60).map(brief) };
       } },
-    { name: 'crear_evento', label: 'Creando el evento', description: 'Crea un evento en Google Calendar. inicio/fin en hora local: «AAAA-MM-DDTHH:MM», o «AAAA-MM-DD» si es de todo el día. Si no hay fin, dura 1 hora (o un día). Calendario: «Personal» (por defecto) o «I&S Homes».',
-      input_schema: { type: 'object', properties: { titulo: { type: 'string' }, inicio: { type: 'string' }, fin: { type: 'string' }, todo_el_dia: { type: 'boolean' }, calendario: { type: 'string' }, lugar: { type: 'string' }, descripcion: { type: 'string' }, etiquetas: { type: 'array', items: { type: 'string' } } }, required: ['titulo', 'inicio'] },
-      run: async ({ titulo, inicio, fin, todo_el_dia, calendario, lugar, descripcion, etiquetas }) => {
+    { name: 'crear_evento', label: 'Creando el evento', description: 'Crea un evento en Google Calendar. inicio/fin en hora local: «AAAA-MM-DDTHH:MM», o «AAAA-MM-DD» si es de todo el día. Si no hay fin, dura 1 hora (o un día). Calendario: «Personal» (por defecto) o «I&S Homes». Puede repetirse: repetir + (si es por semanas) dias + hasta (último día, opcional).',
+      input_schema: { type: 'object', properties: { titulo: { type: 'string' }, inicio: { type: 'string' }, fin: { type: 'string' }, todo_el_dia: { type: 'boolean' }, calendario: { type: 'string' }, lugar: { type: 'string' }, descripcion: { type: 'string' }, etiquetas: { type: 'array', items: { type: 'string' } }, repetir: { type: 'string', enum: ['cada día', 'lunes a viernes', 'cada semana', 'cada 2 semanas', 'cada mes', 'cada año'] }, dias: { type: 'array', items: { type: 'string', enum: ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] } }, hasta: { type: 'string', description: 'AAAA-MM-DD' } }, required: ['titulo', 'inicio'] },
+      run: async ({ titulo, inicio, fin, todo_el_dia, calendario, lugar, descripcion, etiquetas, repetir, dias, hasta }) => {
         if (!gcal.ready) return { error: 'Google Calendar no está conectado' };
         const allDay = todo_el_dia ?? /^\d{4}-\d{2}-\d{2}$/.test(inicio), s = parseWhen(inicio); if (isNaN(s)) return { error: 'Fecha de inicio no válida' };
         let en = fin ? parseWhen(fin) : NaN; if (allDay && fin && /^\d{4}-\d{2}-\d{2}$/.test(fin)) en = addDays(en, 1); if (isNaN(en) || en <= s) en = allDay ? addDays(s, 1) : s + 36e5;
         const c = findCal(calendario); if (!c || !writable(c)) return { error: 'No encuentro ese calendario o es de solo lectura' };
-        const n = await saveEvent({ key: null, id: null, calId: c.id, title: titulo, allDay, start: allDay ? day0(s) : s, end: en, loc: lugar || '', desc: descripcion || '' });
+        const f = { key: null, id: null, calId: c.id, title: titulo, allDay, start: allDay ? day0(s) : s, end: en, loc: lugar || '', desc: descripcion || '' };
+        if (repetir) {
+          const tipo = { 'cada día': 'dia', 'lunes a viernes': 'lab', 'cada semana': 'sem', 'cada 2 semanas': 'sem2', 'cada mes': 'mes', 'cada año': 'anio' }[repetir]; if (!tipo) return { error: 'Repetición no válida' };
+          const D = (dias || []).map(x => DIAS2[WDN.findIndex(w => nrm(w) === nrm(x))]).filter(Boolean), k = await guardarSerie(f, f, { f: tipo, dias: D.length ? D : [DIAS2[new Date(s).getDay()]], hasta: /^\d{4}-\d{2}-\d{2}$/.test(hasta || '') ? hasta : '' }, 'todos');
+          if (etiquetas?.length) await setMeta(k, { tags: tagIds(etiquetas) });
+          const p = [...events.values()].filter(e => claveSerie(e.calId, e.serie) === k).sort((x, y) => x.start - y.start)[0];
+          cursor = day0(p ? p.start : s); if (view === 'tabla' || view === 'mes') view = 'semana'; render();
+          return { ok: true, se_repite: repetir, primer_evento: p ? brief(p) : undefined };
+        }
+        const n = await saveEvent(f);
         if (etiquetas?.length) await setMeta(n.key, { tags: tagIds(etiquetas) });
         cursor = day0(n.start); if (view === 'tabla' || view === 'mes') view = 'semana'; render();
         return { ok: true, evento: brief(n) };

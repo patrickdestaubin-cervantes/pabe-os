@@ -32,6 +32,13 @@ export const gcal = {
     } while (pt);
     return out;
   },
+  get(calId, id) { return this.req(`/calendars/${enc(calId)}/events/${enc(id)}`); },
+  // cuántas veces ha tocado ya un evento periódico antes de una fecha (las borradas también cuentan)
+  async vecesAntes(calId, id, antes) {
+    let n = 0, pt = '';
+    do { const j = await this.req(`/calendars/${enc(calId)}/events/${enc(id)}/instances?showDeleted=true&maxResults=2500${pt ? '&pageToken=' + enc(pt) : ''}`); n += (j.items || []).filter(i => new Date(i.originalStartTime?.dateTime || i.originalStartTime?.date).getTime() < antes).length; pt = j.nextPageToken || ''; } while (pt);
+    return n;
+  },
   insert(calId, body) { return this.req(`/calendars/${enc(calId)}/events`, { method: 'POST', body: JSON.stringify(body) }); },
   patch(calId, id, body) { return this.req(`/calendars/${enc(calId)}/events/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(body) }); },
   remove(calId, id) { return this.req(`/calendars/${enc(calId)}/events/${enc(id)}`, { method: 'DELETE' }); },

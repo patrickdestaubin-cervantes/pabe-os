@@ -411,6 +411,8 @@ path.mk{mix-blend-mode:multiply}@media (prefers-color-scheme:dark){path.mk{mix-b
 .mod .bdg{position:absolute;top:1px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--neg);color:#fff;font-size:10px;font-weight:600;line-height:16px;text-align:center;pointer-events:none}
 .dia-host{flex:1;overflow:auto;padding-bottom:40px}
 .dia-host>*{max-width:680px}
+.dia-cum{display:flex;align-items:center;gap:10px;flex:none;max-width:680px;margin:6px 0 2px;font-size:14px;color:var(--mut)}.dia-cum[hidden]{display:none}
+.dia-cum.si{padding:11px 14px;border-radius:12px;background:color-mix(in srgb,#D6409F 11%,var(--bg));color:var(--ink);font-size:16px}.dia-cum.si>span:first-child{font-size:20px;flex:none}
 .dia-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0 14px}
 .dia-nav{display:flex;align-items:center;gap:6px}.dia-nav .ico:disabled{opacity:.25}
 .dia-fecha{font-size:19px;font-weight:600}.dia-sub{font-size:13px;min-height:1em}

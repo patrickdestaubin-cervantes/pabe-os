@@ -10,6 +10,7 @@ import { supa } from '../supa.js';
 import { createTable, pickColor } from '../tabla.js';
 import { plantilla, TPL_V } from '../ot-plantilla.js';
 import { hojaPreview } from './notas.js';
+import { cumplesDe, proximoCumple, hayCalendario } from './calendario.js';
 import { agente } from '../agente.js';
 import { loadHand, paintHands, onHand, hasHand } from '../mano.js';
 import { loadHandFont } from '../handfont.js';
@@ -539,8 +540,17 @@ async function nuevoPlan() {
   await notasCol.put(m, { tabs: { [tab]: [] } }); location.hash = '#notas/' + m.id;
 }
 
+// quién cumple años ese día (arriba, en todas las pestañas); si nadie, el próximo
+function renderCumple() {
+  const el = $('#diaCum', root), k = section === 'hoy' ? dia : dkey(), hoy = k === dkey(), t = new Date(k + 'T00:00:00').getTime(), l = cumplesDe(t), y = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0];
+  el.hidden = !l.length && !hayCalendario(); el.classList.toggle('si', !!l.length); if (el.hidden) return;
+  if (l.length) { el.innerHTML = `<span aria-hidden="true">🎂</span><span>${hoy ? 'Hoy' : esc(fmtDia(k))} ${l.length > 1 ? 'cumplen' : 'cumple'} años <b>${esc(y(l))}</b></span>`; return; }
+  const p = proximoCumple(t), pk = p && dkey(new Date(p.d));
+  el.innerHTML = `<span>${hoy ? 'Hoy nadie cumple años' : 'Nadie cumplía años este día'}${p && hoy ? ` · ${pk === addDays(k, 1) ? 'mañana' : esc(fmtDia(pk).toLowerCase())}: ${esc(y(p.nombres))}` : ''}</span>`;
+}
 function render() {
   if (!root) return;
+  renderCumple();
   root.querySelectorAll('.fin-tab').forEach(b => b.classList.toggle('on', b.dataset.sec === section));
   $('#diaHoy', root).hidden = section !== 'hoy'; $('#diaTab', root).hidden = section !== 'lista'; $('#diaOT', root).hidden = section !== 'onething'; $('#diaPlan', root).hidden = section !== 'plan';
   if (drag) return badge();
@@ -600,7 +610,7 @@ export async function mount(el) {
   root = el;
   el.innerHTML = `<div class="fin dia">
    <header class="fin-head"><div class="fin-title"><h1>Orden del día</h1><nav class="fin-tabs"><a class="fin-tab" data-sec="plan" href="#dia/plan">Plan semanal</a><a class="fin-tab" data-sec="hoy" href="#dia/hoy">Hoy</a><a class="fin-tab" data-sec="lista" href="#dia/lista">Compromisos</a><a class="fin-tab" data-sec="onething" href="#dia/onething">One Thing</a></nav></div></header>
-   <div class="dia-host" id="diaPlan" hidden></div><div class="dia-host" id="diaHoy"></div><div class="tb-host" id="diaTab" hidden></div><div class="dia-host" id="diaOT" hidden></div></div>`;
+   <div class="dia-cum" id="diaCum" hidden></div><div class="dia-host" id="diaPlan" hidden></div><div class="dia-host" id="diaHoy"></div><div class="tb-host" id="diaTab" hidden></div><div class="dia-host" id="diaOT" hidden></div></div>`;
   if (!document.getElementById('diaEd')) { const ed = document.createElement('div'); ed.className = 'ed-back'; ed.id = 'diaEd'; ed.hidden = true; document.body.appendChild(ed); }
   await col.init(); await tags.init(); seedTags(); const gl = await loadHand(); if (!document.documentElement.classList.contains('mano-font')) loadHandFont(gl); // tu letra también al teclear
   // lo que viene de serie se crea después de traer lo de la nube (así no se duplica en cada dispositivo)
@@ -633,6 +643,7 @@ export async function mount(el) {
   on('remote', d => { if (d.col === 'dia') render(); });
   on('cfg', d => { if (d.col === 'dia') render(); });
   on('tags', () => render());
+  addEventListener('pabe:cal', renderCumple); on('ui', d => { if (d?.key === 'cal-fechas') renderCumple(); });
   onHand(() => render());
   // al cambiar el ancho (girar la tablet, ventana), la letra se recoloca
   let rw = 0; new ResizeObserver(() => { const w = el.clientWidth; if (Math.abs(w - rw) > 20) { rw = w; if (section !== 'lista') render(); } }).observe(el);
@@ -662,7 +673,7 @@ const frecId = n => ({ 'todos los dias': 'diario', 'lunes a viernes': 'laborable
 const otPlano = o => { const { historial, ...d } = o; return { ...d, versiones_anteriores: (historial || []).map(h => h.fecha) }; };
 export const agentDef = {
   nombre: 'Orden del día',
-  context: () => { const l = deHoy(), d = l.filter(r => hecho(r, dkey())).length; return `Sección: ${section === 'onething' ? 'One Thing (' + otTab + ')' : section}. Orden del día de hoy: ${d} de ${l.length} cumplidos. Pendientes por prioridad: ${l.filter(r => !hecho(r, dkey())).map(r => r.nombre + (r.hora ? ' (' + r.hora + ')' : '')).join('; ') || 'ninguno'}. En la pestaña One Thing están su 4-1-1, el GPS y su Someday Letter (herramienta ver_one_thing).`; },
+  context: () => { const l = deHoy(), d = l.filter(r => hecho(r, dkey())).length; return `Hoy cumplen años: ${cumplesDe(Date.now()).join(', ') || 'nadie que sepa el calendario'}. Sección: ${section === 'onething' ? 'One Thing (' + otTab + ')' : section}. Orden del día de hoy: ${d} de ${l.length} cumplidos. Pendientes por prioridad: ${l.filter(r => !hecho(r, dkey())).map(r => r.nombre + (r.hora ? ' (' + r.hora + ')' : '')).join('; ') || 'ninguno'}. En la pestaña One Thing están su 4-1-1, el GPS y su Someday Letter (herramienta ver_one_thing).`; },
   tools: [
     { name: 'ver_orden_del_dia', label: 'Mirando el orden del día', description: 'Lista los compromisos y hábitos importantes de Patrick para un día (por defecto hoy), por prioridad, con si están hechos y los días seguidos.',
       input_schema: { type: 'object', properties: { fecha: { type: 'string', description: 'AAAA-MM-DD; por defecto hoy' }, todos: { type: 'boolean', description: 'true = incluir los que no tocan ese día o están en pausa' } } },

@@ -305,3 +305,11 @@
 .cal-yd.y-viaj{background:color-mix(in srgb,var(--viaj) 24%,var(--bg));border-radius:4px;font-weight:600}
 .cal-dit.y-viaj i,.cal-dit.y-camp i{background:var(--k)}.cal-ylg i.pt{width:7px;height:7px;border-radius:50%}
 .cal-yi b small.esp-j{color:var(--ink);font-weight:500}
+/* editor: color, repetición y a qué días se aplica */
+.cal-form .cal-fcol{grid-template-columns:repeat(12,1fr);padding:4px 0;gap:4px}.cal-form .cal-fcol button{width:26px;height:26px}.cal-form .cal-fcol button.on::after{inset:8px}
+.cal-rep{display:flex;flex-direction:column;gap:12px}.cal-rep[hidden],.cal-rep [hidden]{display:none}
+.cal-wd{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal-wd button{height:38px;border:1px solid var(--line);border-radius:9px;background:var(--soft);color:var(--mut);font-size:14px;font-weight:500}
+.cal-wd button.on{background:var(--sel);border-color:var(--sel);color:#fff}
+.cal-alc button{flex:1;height:auto;min-height:32px;padding:4px 6px;line-height:1.2}.cal-alc button:disabled{opacity:.4}
+@media (pointer:coarse),(max-width:600px){.cal-form .cal-fcol{grid-template-columns:repeat(6,1fr);gap:6px}.cal-form .cal-fcol button{width:36px;height:36px}.cal-form .cal-fcol button.on::after{inset:12px}.cal-wd button,.cal-alc button{min-height:44px}}
