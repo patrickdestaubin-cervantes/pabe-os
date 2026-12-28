@@ -7,7 +7,7 @@ import { fitPop } from '../ui.js';
 import { drive } from '../drive.js';
 import { renderAnio as pintaAnio, renderNominas as pintaNominas } from './finanio.js';
 
-const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'], MESL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'], DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'], MESL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
 const eur = (v, s) => (v < -0.5 ? '−' : (s && v > 0.5 ? '+' : '')) + nf.format(Math.abs(Math.round(v))) + ' €';
 const nf2 = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
@@ -43,56 +43,6 @@ function seedTags(evs) {
 const color = (sys, name) => { if (name === SC) return '#E2A400'; const t = tags.list(sys).find(x => norm(x.nombre) === norm(name)); return t?.color || '#8B8B94'; };
 const chips = e => '<a href="#" class="tb-tag fcj-ch" style="--c:' + color('fin-cat', e.c) + '" data-c="' + esc(e.c) + '">' + esc(e.c) + '</a>' + (e.s && e.s !== e.c ? '<a href="#" class="tb-tag fcj-ch" style="--c:' + color('fin-sub', e.s) + '" data-c="' + esc(e.c) + '" data-s="' + esc(e.s) + '">' + esc(e.s) + '</a>' : '');
 const editBtn = (e, i) => '<button class="fcj-ed" data-ed="' + i + '" title="Cambiar categoría" aria-label="Cambiar categoría">✎</button>';
-
-/* ================= CAJA ================= */
-export function renderCaja(el, D = cajaData()) {
-  if (!D) { el.innerHTML = '<div class="fcj"><p class="sub">Aún no han llegado los datos de la caja. Se cargan solos cada mañana desde tu hoja de Finanzas.</p></div>'; return; }
-  seedTags(D.ev);
-  const hoy = pd(D.hoy), fin = pd(D.fin);
-  const days = new Map(); D.ev.forEach(e => { if (!days.has(e.d)) days.set(e.d, []); days.get(e.d).push(e); });
-  let bal = D.caja; const series = [{ t: hoy, b: bal, in: 0, out: 0 }], rows = [];
-  [...days.keys()].sort().forEach(k => { const es = days.get(k); let i = 0, o = 0; es.forEach(e => { bal += e.v; e.v > 0 ? i += e.v : o += e.v; }); series.push({ t: pd(k), b: bal, in: i, out: o }); rows.push({ k, es, b: bal }); });
-  const months = []; for (let m = new Date(hoy.getFullYear(), hoy.getMonth(), 1); m <= fin; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) months.push(m);
-  const G = ['Ingresos', 'Gastos fijos', 'Tarjeta de crédito', 'Gasto variable (media)', 'Puntuales'];
-  const sum = (g, m) => D.ev.filter(e => e.g === g && (!m || (pd(e.d).getMonth() === m.getMonth() && pd(e.d).getFullYear() === m.getFullYear()))).reduce((a, e) => a + e.v, 0);
-  const net = m => G.reduce((a, g) => a + sum(g, m), 0);
-  const list = []; // para editar etiquetas
-  el.innerHTML = `<div class="fcj">
-  <p class="sub">Próximos 3 meses (hasta el ${lab(fin)} ${fin.getFullYear()}) · saldo al cierre de cada día si todo se cobra y se paga en la fecha prevista · dato de ${esc(D.fuente)} · colchón ${eur(D.colchon)}</p>
-  <div class="leg"><span><span class="sq" style="border-color:var(--warn)"></span>bajo el colchón</span><span><span class="sq" style="border-color:var(--out)"></span>en negativo</span><span>gris = previsto, sin confirmar</span></div><hr>
-  <h2>PRÓXIMOS 45 DÍAS</h2><svg id="fcjC1"></svg><h2>PRÓXIMOS 3 MESES</h2><svg id="fcjC2"></svg>
-  <div class="keys"><span><i style="background:var(--ink)"></i>Saldo previsto</span><span><i style="background:var(--in)"></i>Cobro</span><span><i style="background:var(--out)"></i>Pago</span><span><i style="background:var(--warn)"></i>Colchón</span></div>
-  <div class="hoy"><div class="dd"><b>Hoy</b><span>${lab(hoy)}</span></div><div>${D.cuentas.map(c => '<div class="row"><span>' + esc(c[0]) + '</span><span>' + eur(c[1]) + '</span></div>').join('')}<div class="row tot"><span>Caja disponible</span></div><div class="sub">dato de ${esc(D.fuente)}</div></div><div class="big">${eur(D.caja)}</div></div>
-  <div>${rows.map(r => { const d = pd(r.k), c = r.b < 0 ? 'n' : r.b < D.colchon ? 'w' : '';
-    return '<div class="day ' + c + '"><div class="dd"><b>' + lab(d) + '</b><span>' + DIA[d.getDay()] + '</span></div><div>' + r.es.map(e => { list.push(e); return '<div class="it' + (e.p ? ' p' : '') + '"><span>' + esc(e.t) + (e.p ? ' · previsto' : '') + (e.c ? '<span class="ch">' + chips(e) + editBtn(e, list.length - 1) + '</span>' : '') + '</span><span class="am ' + (e.v > 0 ? 'pos' : 'neg') + '">' + eur(e.v, 1) + '</span></div>'; }).join('') + '</div><div class="bal"><small>Caja</small><b>' + eur(r.b) + '</b></div></div>'; }).join('')}</div>
-  <h3>Por tipo</h3><p class="sub">Próximos 3 meses, por mes</p>
-  <div class="scroll"><table>${'<tr><th>Tipo</th>' + months.map(m => '<th>' + MES[m.getMonth()] + ' ' + String(m.getFullYear()).slice(2) + '</th>').join('') + '<th>Total</th></tr>' + G.map(g => '<tr><td>' + g + '</td>' + months.map(m => '<td class="' + (sum(g, m) < 0 ? 'neg' : sum(g, m) > 0 ? 'pos' : '') + '">' + eur(sum(g, m), 1) + '</td>').join('') + '<td>' + eur(sum(g), 1) + '</td></tr>').join('') + '<tr class="tot"><td>Neto</td>' + months.map(m => '<td class="' + (net(m) < 0 ? 'neg' : 'pos') + '">' + eur(net(m), 1) + '</td>').join('') + '<td class="' + (net() < 0 ? 'neg' : 'pos') + '">' + eur(net(), 1) + '</td></tr>'}</table></div>
-  <p class="note">Mismos datos que la web de la caja personal, actualizados cada día desde la hoja Finanzas personales. Toca una etiqueta para ver sus movimientos; ✎ para cambiarla.</p></div>`;
-  el._list = list;
-  const chart = (svg, endDate) => { const draw = () => { const W = svg.clientWidth, Hh = 270, L = 44, R = 8, T = 10, B = 28; if (!W) return;
-    const pts = series.filter(p => p.t <= endDate), t0 = hoy.getTime(), t1 = endDate.getTime();
-    const vals = [0, D.colchon, ...pts.map(p => p.b), ...pts.map(p => p.in), ...pts.map(p => p.out)];
-    let lo = Math.min(...vals), hi = Math.max(...vals); const st = hi - lo > 15000 ? 5000 : 2000; lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
-    const x = t => L + (W - L - R) * (t - t0) / (t1 - t0), y = v => T + (Hh - T - B) * (hi - v) / (hi - lo);
-    let g = ''; for (let v = lo; v <= hi; v += st) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + (v / 1000) + 'k</text>';
-    [1, 15].forEach(dd => { for (let m = new Date(hoy.getFullYear(), hoy.getMonth(), dd); m <= endDate; m = new Date(m.getFullYear(), m.getMonth() + 1, dd)) { if (m < hoy) continue; g += '<text x="' + x(m.getTime()) + '" y="' + (Hh - 8) + '" text-anchor="middle">' + lab(m) + '</text>'; } });
-    const bw = Math.max(3, Math.min(9, (W - L - R) / ((t1 - t0) / 864e5) * 0.6));
-    pts.forEach(p => { const X = x(p.t.getTime()); if (p.in) g += '<rect x="' + (X - bw / 2) + '" y="' + y(p.in) + '" width="' + bw + '" height="' + (y(0) - y(p.in)) + '" fill="var(--in)" opacity=".85"/>'; if (p.out) g += '<rect x="' + (X - bw / 2) + '" y="' + y(0) + '" width="' + bw + '" height="' + (y(p.out) - y(0)) + '" fill="var(--out)" opacity=".85"/>'; });
-    let d = 'M' + x(t0) + ' ' + y(pts[0].b); for (let i = 1; i < pts.length; i++) { const X = x(pts[i].t.getTime()); d += ' H' + X + ' V' + y(pts[i].b); } d += ' H' + x(t1);
-    g = '<path d="' + d + ' V' + y(0) + ' H' + x(t0) + 'Z" fill="var(--fill)" opacity=".8"/>' + g;
-    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(D.colchon) + '" y2="' + y(D.colchon) + '" stroke="var(--warn)" stroke-dasharray="5 4" stroke-width="1.5"/>';
-    g += '<path d="' + d + '" fill="none" stroke="var(--ink)" stroke-width="2"/>';
-    pts.forEach(p => { g += '<circle cx="' + x(p.t.getTime()) + '" cy="' + y(p.b) + '" r="2.6" fill="var(--ink)"/>'; });
-    const mn = pts.reduce((a, p) => p.b < a.b ? p : a, pts[0]); if (mn.b < 0) g += '<text x="' + Math.min(x(mn.t.getTime()) + 6, W - 150) + '" y="' + (y(mn.b) + 16 > Hh - B - 4 ? y(mn.b) - 8 : y(mn.b) + 16) + '" style="fill:var(--out);font-size:12px">' + eur(mn.b) + ' · ' + lab(mn.t) + '</text>';
-    svg.innerHTML = g; };
-    new ResizeObserver(draw).observe(svg); };
-  chart(el.querySelector('#fcjC1'), new Date(hoy.getTime() + 45 * 864e5)); chart(el.querySelector('#fcjC2'), fin);
-}
-export function cajaKpis() {
-  const D = cajaData(); if (!D) return '';
-  let b = D.caja, mn = { b, d: D.hoy }; [...D.ev].sort((a, c) => a.d.localeCompare(c.d)).forEach(e => { b += e.v; if (b < mn.b) mn = { b, d: e.d }; });
-  return `<div class="fin-k"><span>Caja hoy</span><b>${eur(D.caja)}</b></div><div class="fin-k"><span>Mínimo · ${lab(pd(mn.d))}</span><b class="${mn.b < 0 ? 'neg' : ''}">${eur(mn.b)}</b></div><div class="fin-k"><span>Caja el ${lab(pd(D.fin))}</span><b class="${b < 0 ? 'neg' : ''}">${eur(b)}</b></div>`;
-}
 
 /* ================= AÑO Y NÓMINAS (mismo código que la web) ================= */
 const vacio = t => '<div class="fcj"><p class="sub">' + t + '</p></div>';

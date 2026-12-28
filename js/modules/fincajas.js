@@ -1,42 +1,48 @@
 // Finanzas · Caja: las dos cajas en una, con las etiquetas «Empresa» y «Personal».
-// Empresa: se lee en directo de la web de la caja de empresa. El enlace, con su clave, se pega una vez y queda en los ajustes de Finanzas en la nube (Patrick y Berna); nunca en este repositorio.
+// Empresa: tablas «caja_empresa» y «caja_peticiones» de la nube de PABE; solo las ven Patrick y Berna. La caja no se cambia desde aquí: se piden cambios.
 // Personal: lo que ya trae fincaja.js. El aparato de Patrick deja una copia en la colección «finanzas» para que Berna vea lo mismo.
 import { collection, tags, uiPrefs } from '../store.js';
+import { supa } from '../supa.js';
 import { space } from '../space.js';
-import { fitPop } from '../ui.js';
 import { unir, revisarRemesas } from '../cajas.js';
 import * as FC from './fincaja.js';
+import { pintar, esc, eur, ACCIONES, firma, fechaHora } from './cajaweb.js';
 
 const col = collection('finanzas');
 const COPIA = 'caja-personal';
-const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'], DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
-const eur = (v, s) => (v < -0.5 ? '−' : s && v > 0.5 ? '+' : '') + nf.format(Math.abs(Math.round(v))) + ' €';
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
 const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const lab = s => { const d = pd(s); return d.getDate() + ' ' + MES[d.getMonth()]; };
 const hoyLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
-let H = {}; export function setup(h) { H = h; }
+let H = {};
+export function setup(h) {
+  H = h; const v = () => { if (document.visibilityState === 'visible' && H.visible()) refresh(); };
+  document.addEventListener('visibilitychange', v); setInterval(v, 5 * 60e3);
+}
 let E = null, errE = '', ultimo = 0, trayendo = false, copia = null, copiando = false;
 try { E = JSON.parse(localStorage.getItem('pabe:caja-empresa') || 'null'); } catch (e) {}
 
 /* ---------- datos ---------- */
-const acceso = () => col.cfg?.cajaEmpresa || null;
-const api = (a, ruta, extra = '') => a.base + '/api/public/' + ruta + '?k=' + encodeURIComponent(a.k) + extra;
-async function leer(a) {
-  const j = async u => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'clave' : 'red'); return r.json(); };
-  const [est, con, pe, pc] = await Promise.all([j(api(a, 'caja')), j(api(a, 'caja', '&empresa=constructora')), j(api(a, 'caja-peticiones')), j(api(a, 'caja-peticiones', '&empresa=constructora'))]);
-  if (!Array.isArray(est.data?.movimientos)) throw new Error('red');
-  return { est: est.data, con: Array.isArray(con.data?.movimientos) ? con.data : null, act: est.updated_at, pet: [...(pe.peticiones || []), ...(pc.peticiones || [])], leido: Date.now() };
+const CAMPOS = 'id,created_at,caja,ref,fecha,concepto,importe,accion,texto,autor,estado,respuesta';
+async function leer() {
+  const desde = new Date(Date.now() - 60 * 864e5).toISOString();
+  const [cajas, pet] = await Promise.all([supa.rest('/caja_empresa?select=owner,id,data,updated_at,leido_at'), supa.rest(`/caja_peticiones?select=${CAMPOS}&created_at=gte.${desde}&order=created_at.desc`)]);
+  const est = cajas?.find(c => c.id === 'actual'), con = cajas?.find(c => c.id === 'constructora');
+  if (!est) throw new Error('vacia');
+  return { dueno: est.owner, est: est.data, con: con?.data || null, act: est.updated_at, actCon: con?.updated_at, copia: est.leido_at, pet: pet || [] };
 }
 const guardar = () => { try { localStorage.setItem('pabe:caja-empresa', JSON.stringify(E)); } catch (e) {} };
-export async function refresh(force) {
-  const a = acceso(); if (!a || trayendo || (!force && Date.now() - ultimo < 5 * 60e3)) return;
-  trayendo = true; ultimo = Date.now();
-  try { E = await leer(a); errE = ''; guardar(); } catch (e) { errE = e.message === 'clave' ? 'El enlace de la caja de empresa ya no vale. Vuelve a conectarla.' : 'Sin conexión con la caja de empresa.'; }
+export async function refresh() {
+  if (!supa.signedIn || trayendo || Date.now() - ultimo < 60e3) return;
+  trayendo = true; ultimo = Date.now(); const antes = JSON.stringify([E, errE]);
+  try {
+    E = await leer(); guardar();
+    // la copia se renueva cada 5 minutos: si se para, se dice
+    errE = Date.now() - new Date(E.copia) > 36e5 ? `La caja de empresa no se actualiza desde el ${fechaHora(E.copia)}.` : '';
+  } catch (e) { errE = e.message === 'vacia' ? 'Aún no hay datos de la caja de empresa.' : 'Sin conexión con la caja de empresa.'; }
   finally { trayendo = false; }
-  H.go?.(null);
+  if (JSON.stringify([E, errE]) !== antes) H.go?.(null);
 }
 // Patrick deja la copia; Berna la lee
 function personal() {
@@ -50,7 +56,7 @@ function personal() {
   return copia;
 }
 function datos() {
-  const per = personal(), e = acceso() && E; if (!per && !e) return null;
+  const per = personal(), e = E?.dueno && E; if (!per && !e) return null;
   const d = { est: e ? E.est : null, con: e ? E.con : null, per, hoy: hoyLocal() };
   return { d, U: unir(d), per, e };
 }
@@ -61,11 +67,13 @@ function personalUnida(X) {
   return { ...X.per, ev };
 }
 
-/* ---------- pantalla ---------- */
-const vista = () => uiPrefs.get('fin-cajas')?.v || 'todas';
-const chip = et => { const t = tags.list('fin-caja').find(x => x.id === et.toLowerCase()); return '<span class="tb-tag cj-tag" style="--c:' + esc(t?.color || '#8B8B94') + '">' + esc(t?.nombre || et) + '</span>'; };
-const NOM = { estudio: 'Estudio', constructora: 'Constructora', personal: 'Personal' };
-const etq = c => c === 'personal' ? 'Personal' : 'Empresa';
+/* ---------- pantalla: el mismo formato que la web de la caja de empresa ---------- */
+const VISTAS = [['todas', 'Todas'], ['estudio', 'Empresa · Estudio'], ['constructora', 'Empresa · Constructora'], ['personal', 'Personal']];
+const vista = () => { const v = uiPrefs.get('fin-cajas')?.v; return v === 'empresa' ? 'estudio' : VISTAS.some(x => x[0] === v) ? v : 'todas'; };
+const chip = (et, t = et) => { const c = tags.list('fin-caja').find(x => x.id === et.toLowerCase())?.color || '#8B8B94'; return `<span class="mchip cw-et" style="--c:${esc(c)}">${esc(t)}</span>`; };
+const autor = () => space.isOwner ? 'Patrick' : 'Berna';
+let S = { ui: null, abierta: null, anim: false, sello: '', lineas: [], v: '' }, quita = null;
+let gestion = false; try { gestion = localStorage.getItem('pabe:caja-gestion') === '1'; } catch (e) {}
 
 function avisos(X) {
   const { U } = X, a = [];
@@ -87,99 +95,125 @@ function avisos(X) {
   const v = { mal: 0, ojo: 1, nota: 2, bien: 3 };
   return a.sort((x, y) => v[x[0]] - v[y[0]]);
 }
-const ICO = { mal: '✕', ojo: '!', nota: '·', bien: '✓' };
 
-function dibuja(svg, U, c) {
-  const pinta = () => {
-    const W = svg.clientWidth, Hh = 150, L = 44, R = 8, T = 12, B = 22; if (!W) return;
-    const t0 = pd(U.hoy).getTime(), fin = U.fin > '9000' ? U.dias[U.dias.length - 1]?.d || U.hoy : U.fin, t1 = Math.max(pd(fin).getTime(), t0 + 864e5);
-    const pts = [{ t: t0, v: c.saldo }, ...U.dias.map(g => ({ t: pd(g.d).getTime(), v: g.saldo[c.id] }))];
-    const vals = [0, ...pts.map(p => p.v)], ran = Math.max(...vals) - Math.min(...vals) || 1, pot = 10 ** Math.floor(Math.log10(ran / 2)), st = Math.max(500, Math.ceil(ran / 3 / pot) * pot);
-    const lo = Math.floor(Math.min(...vals) / st) * st, hi = Math.max(st, Math.ceil(Math.max(...vals) / st) * st);
-    const x = t => L + (W - L - R) * (t - t0) / (t1 - t0), y = v => T + (Hh - T - B) * (hi - v) / (hi - lo);
-    let g = ''; for (let v = lo; v <= hi; v += st) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${(v / 1000).toLocaleString('es-ES')}k</text>`;
-    const h = pd(U.hoy); for (let m = new Date(h.getFullYear(), h.getMonth() + 1, 1); m.getTime() <= t1; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) g += `<text x="${x(m.getTime())}" y="${Hh - 5}" text-anchor="middle">1 ${MES[m.getMonth()]}</text>`;
-    let d = `M${x(t0)} ${y(pts[0].v)}`; pts.slice(1).forEach(p => { d += ` H${x(p.t)} V${y(p.v)}`; }); d += ` H${x(t1)}`;
-    g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink)"/><path d="${d} V${y(0)} H${x(t0)}Z" fill="var(--fill)" opacity=".7"/><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
-    g += `<circle cx="${x(pd(c.min.d).getTime())}" cy="${y(c.min.v)}" r="4" fill="${c.min.v < 0 ? 'var(--out)' : 'var(--warn)'}"/>`;
-    svg.innerHTML = g;
-  };
-  new ResizeObserver(pinta).observe(svg);
+// Las cuatro vistas, con la forma que espera el dibujo
+const dePersonal = (e, i) => ({ caja: 'personal', fecha: e.d, importe: e.v, concepto: e.t, categoria: e.c || 'Trabajo', subcategoria: e.c ? e.s : 'Nómina', proyecto: e.c || 'Trabajo', estado: e.p ? 'previsto' : '', ed: e.c ? i : null });
+function juntas(X, list) {
+  const { U } = X, movimientos = [], saldos = {}, suma = a => a.reduce((s, m) => s + m.v, 0);
+  for (const g of U.dias) {
+    saldos[g.d] = U.cajas.map(c => [c.nombre, g.saldo[c.id]]);
+    let ms = g.movs; const emp = ms.filter(m => m.nomina && m.caja !== 'personal'), per = ms.filter(m => m.nomina && m.caja === 'personal');
+    if (emp.length && per.length) { // la nómina es un solo movimiento: sale de Empresa y entra en Personal
+      ms = ms.filter(m => !m.nomina);
+      movimientos.push({ fecha: g.d, importe: suma(emp) + suma(per), concepto: 'Nómina de Patrick y Berna', nominas: emp.map(m => m.t), par: [suma(emp), suma(per)], etq: chip('Empresa') + chip('Personal') });
+    }
+    for (const m of ms) movimientos.push(m.caja === 'personal' ? { ...dePersonal({ ...m.src, t: m.t, v: m.v, p: m.prev, d: g.d }, list.push(m.src) - 1), proyecto: 'Personal', etq: chip('Personal') }
+      : { ...m.src, caja: m.caja, fecha: g.d, propia: m.src.fecha, etq: chip('Empresa', m.caja === 'constructora' ? 'Empresa · Constructora' : 'Empresa') });
+  }
+  const total = U.cajas.reduce((s, c) => s + c.saldo, 0), fechas = [X.e && E.est.fecha_txt && 'Empresa: ' + E.est.fecha_txt, X.per?.fuente && 'Personal: ' + X.per.fuente].filter(Boolean).join(' · ');
+  return { disponible: total, colchon: 0, fecha_txt: fechas, movimientos, saldos, hoy: [...U.cajas.map(c => [c.etiqueta === c.nombre ? c.nombre : c.etiqueta + ' · ' + c.nombre, eur(c.saldo), c.saldo < 0 ? 'neg' : '']), ['Total', eur(total), 'hoy-disponible']] };
 }
-
-function filas(U, ver, list) {
-  return U.dias.map(g => {
-    let ms = g.movs.filter(m => ver.includes(m.caja)); if (!ms.length) return '';
-    const nomE = ms.filter(m => m.nomina && m.caja !== 'personal'), nomP = ms.filter(m => m.nomina && m.caja === 'personal'), par = nomE.length && nomP.length;
-    if (par) ms = ms.filter(m => !m.nomina);
-    const suma = a => a.reduce((s, m) => s + m.v, 0);
-    const ped = m => m.caja !== 'personal' && m.ref ? `<button class="fcj-ed" data-pide="${list.push(m) - 1}" title="Pedir un cambio" aria-label="Pedir un cambio en ${esc(m.t.slice(0, 60))}">✎</button>${pendiente(m) ? '<span class="bdg">petición enviada</span>' : ''}` : '';
-    const nomina = par ? `<details class="cj-nom"><summary><span>Nómina de Patrick y Berna</span><span class="cj-par">${chip('Empresa')}<span class="am neg">${eur(suma(nomE), 1)}</span>${chip('Personal')}<span class="am pos">${eur(suma(nomP), 1)}</span></span></summary>${nomE.map(m => `<div class="it"><span>${esc(m.t)}${ped(m)}</span><span class="am neg">${eur(m.v, 1)}</span></div>`).join('')}</details>` : '';
-    const its = ms.map(m => `<div class="it${m.prev ? ' p' : ''}"><span>${esc(m.t)}${m.prev ? ' · previsto' : ''}<span class="ch">${chip(etq(m.caja))}${m.caja === 'constructora' ? '<span class="cj-sub">Constructora</span>' : ''}${ped(m)}</span></span><span class="am ${m.v > 0 ? 'pos' : 'neg'}">${eur(m.v, 1)}</span></div>`).join('');
-    const cs = U.cajas.filter(c => ver.includes(c.id)), rojo = cs.some(c => g.saldo[c.id] < 0);
-    return `<div class="day${rojo ? ' n' : ''}"><div class="dd"><b>${lab(g.d)}</b><span>${DIA[pd(g.d).getDay()]}</span></div><div>${nomina}${its}</div><div class="cj-sal">${cs.map(c => `<div><small>${c.nombre}</small><b class="${g.saldo[c.id] < 0 ? 'neg' : ''}">${eur(g.saldo[c.id])}</b></div>`).join('')}</div></div>`;
-  }).join('');
+function datosVista(X, v, list) {
+  if (!X) return null;
+  if (v === 'estudio') return X.e ? E.est : null;
+  if (v === 'constructora') return X.e && E.con ? { ...E.con, movimientos: E.con.movimientos.map(m => ({ ...m, caja: 'constructora' })) } : null;
+  if (v === 'todas') return juntas(X, list);
+  if (!X.per) return null;
+  const P = personalUnida(X); list.push(...P.ev);
+  return { disponible: P.caja, colchon: P.colchon, fecha_txt: P.fuente, unSaldo: true, movimientos: P.ev.map(dePersonal), hoy: [...(P.cuentas || []).map(([t, x]) => [t, eur(x)]), ['Caja disponible', eur(P.caja), 'hoy-disponible']] };
 }
-const pendiente = m => (E?.pet || []).some(p => p.estado === 'pendiente' && p.ref === m.ref && p.caja === (m.caja === 'constructora' ? 'constructora' : 'actual'));
+const TITULO = { todas: ['Finanzas', 'Caja · Empresa y Personal'], estudio: ['Irusta Finanzas', 'Caja'], constructora: ['Irusta Finanzas', 'Caja'], personal: ['Finanzas personales', 'Caja'] };
+const EUR2 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
+const peticion = p => `<div class="pend-item">${esc(firma(p))} · <b>${esc(ACCIONES[p.accion] || p.accion)}</b>${p.texto ? `: «${esc(p.texto)}»` : ''}<small>${esc([p.ref, p.concepto, p.importe != null && EUR2.format(p.importe) + ' €', p.fecha && p.fecha.split('-').reverse().join('/')].filter(Boolean).join(' · '))}</small>${p.respuesta ? `<small class="pend-resp">${esc(p.respuesta)}</small>` : ''}</div>`;
 
-const conectar = () => `<div class="cj-con"><b>Conecta la caja de empresa</b><p>Pega el enlace completo de la web de la caja de empresa. Solo hay que hacerlo una vez: vale para todos tus aparatos y para Berna.</p><form data-con><input type="url" inputmode="url" placeholder="https://…" aria-label="Enlace de la caja de empresa" required><button>Conectar</button></form><p class="cj-err" role="alert">${esc(errE)}</p></div>`;
+function revision(X, abierta) {
+  const a = avisos(X), mal = a.filter(x => x[0] === 'mal').length, ojo = a.filter(x => x[0] === 'ojo').length, ICO = { mal: '✕', ojo: '!', nota: '·', bien: '✓' };
+  const res = mal ? (mal === 1 ? '1 problema' : mal + ' problemas') : 'ninguna caja baja de cero y las nóminas cuadran';
+  const txt = !X.per || !X.e ? 'falta una de las cajas' : res + (ojo ? ` · ${ojo} ${ojo === 1 ? 'pago se puede pasar' : 'pagos se pueden pasar'} a una remesa` : '');
+  return `<details class="cw-rev${mal ? ' mal' : ''}"${abierta ?? mal > 0 ? ' open' : ''}><summary>Revisión: ${txt}</summary><ul>${a.map(([k, t]) => `<li class="${k}"><i aria-hidden="true">${ICO[k]}</i><span>${t}</span></li>`).join('')}</ul></details>`;
+}
 
 export function render(el) {
-  const X = datos(), v = vista(), list = [];
-  const seg = `<div class="mv-f"><div class="seg" data-k="caja">${[['todas', 'Todas'], ['empresa', 'Empresa'], ['personal', 'Personal']].map(([k, t]) => `<button data-caja="${k}" class="${v === k ? 'on' : ''}" aria-pressed="${v === k}">${t}</button>`).join('')}</div></div>`;
-  const con = acceso() && !/clave|Vuelve/.test(errE) ? '' : conectar();
-  if (v === 'personal') {
-    el.innerHTML = `<div class="fcj cj-top">${seg}</div><div data-per></div>`; const h = el.querySelector('[data-per]');
-    if (X?.per) FC.renderCaja(h, personalUnida(X)); else h.innerHTML = '<div class="fcj"><p class="sub">Aún no han llegado los datos de la caja personal.</p></div>';
-    el._list = h._list; el._cj = []; return;
-  }
-  const ver = v === 'empresa' ? ['estudio', 'constructora'] : ['estudio', 'constructora', 'personal'], U = X?.U, cs = (U?.cajas || []).filter(c => ver.includes(c.id));
-  const fuente = c => c.id === 'personal' ? X.per.fuente : (c.id === 'estudio' ? E.est : E.con)?.fecha_txt;
-  el.innerHTML = `<div class="fcj cj">${seg}${con}${errE && !con ? `<p class="cj-err" role="alert">${esc(errE)}${E ? ' Se muestra lo último que llegó.' : ''}</p>` : ''}${!U || !cs.length ? '<p class="sub">Aún no hay datos que mostrar.</p>' : `
-  <div class="cj-cajas">${cs.map(c => `<section><div class="cj-h">${chip(c.etiqueta)}<span>${c.nombre === c.etiqueta ? '' : c.nombre}</span></div><b class="cj-v${c.saldo < 0 ? ' neg' : ''}">${eur(c.saldo)}</b><small>${esc(fuente(c) || '')}</small><svg data-g="${c.id}" role="img" aria-label="Saldo previsto de ${c.nombre}. Mínimo ${eur(c.min.v)} el ${lab(c.min.d)}"></svg></section>`).join('')}</div>
-  <h2>REVISIÓN</h2><ul class="cj-rev">${avisos(X).filter(a => v === 'todas' || !/<b>Personal /.test(a[1])).map(([k, t]) => `<li class="${k}"><i aria-hidden="true">${ICO[k]}</i><span>${t}</span></li>`).join('')}</ul>
-  <h2>DÍA A DÍA</h2><p class="sub">Saldo de cada caja al cierre del día, si todo se cobra y se paga en su fecha.</p>${filas(U, ver, list)}`}</div>`;
-  el._list = []; el._cj = list;
-  el.querySelectorAll('svg[data-g]').forEach(s => dibuja(s, U, U.cajas.find(c => c.id === s.dataset.g)));
-}
-export function kpis() {
-  const X = datos(); if (!X) return '';
-  return X.U.cajas.map(c => `<div class="fin-k"><span>${c.nombre} · mín. ${lab(c.min.d)}</span><b class="${c.min.v < 0 ? 'neg' : ''}">${eur(c.min.v)}</b></div>`).join('');
+  const X = datos(), v = vista(), list = [], c = datosVista(X, v, list);
+  // con datos nuevos una línea puede cambiar de sitio: se cierra lo abierto para no enviar una petición sobre otra
+  const sello = [v, E?.act, E?.actCon, X?.per?.gen, hoyLocal()].join('|'); if (sello !== S.sello) S = { ...S, sello, ui: null, abierta: null };
+  const caja = v === 'constructora' ? 'constructora' : 'actual', pets = !X?.e || v === 'personal' ? [] : (E.pet || []).filter(p => v === 'todas' || p.caja === caja), espera = pets.filter(p => p.estado === 'pendiente');
+  const o = c && pintar(c, { peticiones: pets, ui: S.ui, gestion, abierta: S.abierta, anim: S.anim, titulo: v === 'personal' ? 'Categoría' : 'Proyecto' });
+  S.anim = false; S.lineas = o?.lineas || []; const g = gestion && v !== 'personal';
+  // al volver a pintar se conserva lo que estaba abierto, el foco y la posición
+  const y = el.scrollTop, act = document.activeElement, foco = el.contains(act) ? { ta: act.matches('textarea'), linea: act.dataset.linea } : null, rev = S.v ? el.querySelector('.cw-rev')?.open : undefined;
+  const abiertos = S.v === v ? [...el.querySelectorAll('.datos[open]')].map(d => d.closest('[data-key]').dataset.key) : []; S.v = v;
+  const [h1, h2] = TITULO[v];
+  el.innerHTML = `<div class="cw">
+  <div class="barra">${o && g ? `<div class="pend-top"><button type="button" data-ir="cwPet">Peticiones pendientes: ${espera.length}</button>${o.accesos ? `<button type="button" data-ir="cwEmi">Por emitir: ${o.nEmitir}</button><button type="button" data-ir="cwHoy">Por pagar hoy: ${o.nPagarHoy}</button>` : ''}</div>` : o?.nPendientes ? `<button type="button" class="pend-resumen" data-gestion>${o.nPendientes} ${o.nPendientes === 1 ? 'pendiente' : 'pendientes'}</button>` : ''}
+  ${v === 'personal' ? '' : `<span class="eres">Eres: ${autor()}</span><button type="button" role="switch" aria-checked="${gestion}" class="gestion-toggle" data-gestion><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 5h12M2 11h12"/><circle cx="6" cy="5" r="1.8" fill="var(--bg)"/><circle cx="10.5" cy="11" r="1.8" fill="var(--bg)"/></svg><span>Modo gestión</span><i class="gestion-track"></i></button>`}</div>
+  <div class="empresa-tabs" role="tablist" aria-label="Caja">${VISTAS.map(([k, t]) => `<button type="button" role="tab" class="empresa-tab empresa-tab-${k}" data-caja="${k}" aria-selected="${v === k}" tabindex="${v === k ? 0 : -1}">${t}</button>`).join('')}</div>
+  <div role="tabpanel">${errE ? `<p class="cj-err" role="alert">${esc(errE)}${E ? ' Se muestra lo último que llegó.' : ''}</p>` : ''}
+  <div class="top"><div><h1>${h1}</h1><div class="sub">${h2}</div><div class="sub">${o ? esc(o.sub) : trayendo ? 'Cargando…' : 'Aún no hay datos que mostrar.'}</div></div>
+  <div class="leg">${v === 'todas' ? '' : '<span><i class="cw-bajo"></i>bajo el colchón</span>'}<span><i class="cw-rojo"></i>en negativo</span><span>gris = previsto, sin confirmar</span></div></div>
+  ${!o ? '' : `${revision(X, rev)}
+  <h3 class="fh">Próximos 45 días</h3><div class="fig" data-g="45" role="img" aria-label="Caja prevista a 45 días"></div>
+  <h3 class="fh">Próximos 3 meses</h3><div class="fig" data-g="90" role="img" aria-label="Caja prevista a 3 meses"></div>
+  <div class="legend"><span style="--c:var(--ink)">${v === 'todas' ? 'Saldo previsto de todas las cajas' : 'Saldo previsto'}</span><span style="--c:var(--hecho)">Cobro</span><span style="--c:var(--bloq)">Pago</span>${v === 'todas' ? '' : '<span style="--c:var(--pat)">Colchón</span>'}</div>
+  <div>${o.tl}</div>
+  <h2 class="pjh2">${v === 'personal' ? 'Por categoría' : 'Por proyecto'}</h2><div class="sub">Qué entra y qué sale de cada ${v === 'personal' ? 'categoría' : 'proyecto'}, por fecha${v === 'todas' ? '. Las nóminas de Patrick y Berna no están: pasan de una caja a otra' : ''}</div><div>${o.pj}</div>
+  ${g && o.accesos ? `<section id="cwEmi" class="pend"><h2 class="pjh2">Por emitir</h2>${o.emitir || '<div class="empty">No hay facturas por emitir.</div>'}</section><section id="cwHoy" class="pend"><h2 class="pjh2">Por pagar hoy</h2>${o.pagarHoy || '<div class="empty">No hay pagos para hoy.</div>'}</section>` : ''}
+  ${g ? `<section id="cwPet" class="pend"><h2 class="pjh2">Peticiones pendientes</h2><div class="sub">Lo que se ha pedido y todavía no está aplicado</div>${espera.map(peticion).join('') || '<div class="empty">No hay peticiones pendientes.</div>'}</section>` : ''}
+  ${v !== 'personal' && E?.act ? `<div class="upd">Actualizado: ${fechaHora(v === 'constructora' ? E.actCon : E.act)}</div>` : ''}`}</div></div>`;
+  el._list = list;
+  abiertos.forEach(k => el.querySelectorAll(`[data-key="${k}"] .datos`).forEach(d => { d.open = true; }));
+  quita?.disconnect(); quita = null;
+  if (o) { const [a, b] = el.querySelectorAll('.fig'); quita = new ResizeObserver(() => o.draw(a, b)); quita.observe(b); o.draw(a, b); }
+  el.scrollTop = y;
+  const ta = S.ui?.mode === 'comentario' && el.querySelector(`[data-key="${S.ui.key}"] textarea`);
+  if (ta && (foco?.ta || S.enfoca)) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  else if (foco?.linea) el.querySelector(`[role="button"][data-linea="${foco.linea}"]`)?.focus({ preventScroll: true });
+  S.enfoca = false;
 }
 
 /* ---------- acciones ---------- */
+const pon = (ui, mas) => { S = { ...S, ui, ...mas }; H.go?.(null); };
+// Petición a la caja de empresa. La aplica quien lleva el cashflow; aquí no se cambia ninguna cifra. Quién la firma lo pone la nube.
+async function envia(m, accion, texto) {
+  const f = { owner: E.dueno, caja: m.caja === 'constructora' ? 'constructora' : 'actual', ref: String(m.ref).trim(), fecha: (m.propia || m.fecha).slice(0, 10), concepto: String(m.concepto || '').slice(0, 1000), importe: m.v, tipo: m.v > 0 ? 'cobro' : 'pago', accion, texto: texto || null };
+  const [p] = await supa.rest('/caja_peticiones?select=' + CAMPOS, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(f) });
+  E.pet = [p, ...(E.pet || [])]; guardar();
+}
+const linea = key => S.lineas[+key.slice(1)];
+function accion(b, key) {
+  const a = b.dataset.act, ac = b.dataset.accion, { ui } = S;
+  if (a === 'copiar') { const st = b.parentElement.querySelector('.copy-status'); navigator.clipboard.writeText(b.dataset.copy).then(() => { st.textContent = 'Copiado'; }, () => { st.textContent = 'No se pudo copiar'; }); }
+  else if (a === 'abrir') { if (linea(key)?.ref) envia(linea(key), ac).then(() => H.go?.(null)).catch(() => {}); } // el enlace se abre igual; solo se deja constancia
+  else if (a === 'menu') pon(ui?.key === key && ui.mode === 'menu' ? null : { key, mode: 'menu' });
+  else if (a === 'pedir') pon({ key, mode: 'confirm', accion: ac });
+  else if (a === 'comentar') pon({ key, mode: 'comentario' }, { enfoca: true });
+  else if (a === 'enviar-comentario') { const texto = b.closest('.pform').querySelector('textarea').value.trim(); if (texto) pon({ key, mode: 'confirm', accion: 'comentario', texto }); }
+  else if (a === 'cancelar') pon(null);
+  else if (a === 'no') pon(ui?.accion === 'comentario' ? { key, mode: 'comentario', texto: ui.texto } : null, { enfoca: true });
+  else if (a === 'si' && ui?.key === key && ui.mode === 'confirm') {
+    const env = { ...ui, mode: 'enviando' }; pon(env);
+    envia(linea(key), ui.accion, ui.texto).then(() => { if (S.ui === env) pon(null); else H.go?.(null); }, () => { if (S.ui === env) pon({ ...ui, error: true }); });
+  }
+}
+const alterna = k => pon(null, { anim: S.abierta !== k, abierta: S.abierta === k ? null : k });
+const cambia = v => { S = { ...S, ui: null, abierta: null }; uiPrefs.set('fin-cajas', { v }); H.go?.(null); };
 export function bind(el) {
   el.addEventListener('click', e => {
-    const b = e.target.closest('[data-caja]'); if (b) { uiPrefs.set('fin-cajas', { v: b.dataset.caja }); return H.go?.(null); }
-    const p = e.target.closest('[data-pide]'); if (p) { e.preventDefault(); pedir(p, el._cj?.[+p.dataset.pide]); }
+    const q = s => e.target.closest(s); let b;
+    if ((b = q('[data-caja]'))) return cambia(b.dataset.caja);
+    if (q('[data-gestion]')) { gestion = !gestion; try { localStorage.setItem('pabe:caja-gestion', gestion ? '1' : '0'); } catch (x) {} return pon(null, { abierta: null }); }
+    if ((b = q('[data-ir]'))) return el.querySelector('#' + b.dataset.ir)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (q('[data-c],[data-ed]')) return; // etiquetas personales: las lleva fincaja.js
+    if ((b = q('[data-act]'))) return accion(b, b.closest('[data-key]').dataset.key);
+    if (!q('[data-key]') && (b = q('[data-linea]'))) alterna(b.dataset.linea);
   });
-  el.addEventListener('submit', async e => {
-    const f = e.target.closest('[data-con]'); if (!f) return; e.preventDefault();
-    const out = f.parentElement.querySelector('.cj-err'), bt = f.querySelector('button'); let a = null;
-    try { const u = new URL(f.querySelector('input').value.trim()), k = u.searchParams.get('k'); if (u.protocol === 'https:' && k) a = { base: u.origin, k }; } catch (x) {}
-    if (!a) { out.textContent = 'A ese enlace le falta la clave. Cópialo entero desde la barra de direcciones de la caja de empresa.'; return; }
-    bt.disabled = true; out.textContent = 'Conectando…';
-    try { E = await leer(a); } catch (x) { bt.disabled = false; out.textContent = x.message === 'clave' ? 'La caja de empresa no acepta esa clave. Copia el enlace otra vez.' : 'No se ha podido leer la caja de empresa. Revisa el enlace y la conexión.'; return; }
-    errE = ''; ultimo = Date.now(); guardar(); await col.setCfg({ ...(col.cfg || {}), cajaEmpresa: a }); H.go?.(null);
+  el.addEventListener('keydown', e => {
+    const t = e.target;
+    if ((e.key === 'Enter' || e.key === ' ') && t.dataset.linea && t.getAttribute('role') === 'button') { e.preventDefault(); return alterna(t.dataset.linea); }
+    if (t.dataset.caja && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) {
+      e.preventDefault(); const n = VISTAS.length, i = VISTAS.findIndex(x => x[0] === t.dataset.caja), j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
+      cambia(VISTAS[j][0]); el.querySelector(`[data-caja="${VISTAS[j][0]}"]`)?.focus();
+    }
   });
-}
-// Petición a la caja de empresa: el mismo buzón de su web. La aplica quien lleva el cashflow; aquí no se cambia ninguna cifra.
-function pedir(anchor, m) {
-  if (!m) return; document.querySelector('.fcj-pop')?.remove();
-  const pop = document.createElement('div'); pop.className = 'fcj-pop';
-  pop.innerHTML = `<b>${esc(m.t)}</b><span class="sub">${eur(m.v, 1)} · ${lab(m.d)}</span><label>¿Qué hay que cambiar?<textarea rows="3" maxlength="900" placeholder="Por ejemplo: pasar al 29 de enero"></textarea></label><p class="cj-err" role="alert"></p><div class="fcj-pb"><button data-x>Cancelar</button><button class="on" data-ok>Enviar petición</button></div>`;
-  document.body.appendChild(pop); fitPop(pop, anchor);
-  const ta = pop.querySelector('textarea'), err = pop.querySelector('.cj-err'), ok = pop.querySelector('[data-ok]');
-  const close = () => { pop.remove(); removeEventListener('pointerdown', out, true); };
-  const out = e => { if (!pop.contains(e.target)) close(); }; setTimeout(() => addEventListener('pointerdown', out, true));
-  pop.querySelector('[data-x]').onclick = close;
-  ok.onclick = async () => {
-    const texto = ta.value.trim(), a = acceso(); if (!texto) { err.textContent = 'Escribe qué hay que cambiar.'; return ta.focus(); }
-    ok.disabled = true; err.textContent = '';
-    try {
-      const r = await fetch(api(a, 'caja-peticiones', m.caja === 'constructora' ? '&empresa=constructora' : ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref: m.ref, accion: 'comentario', autor: space.isOwner ? 'Patrick' : 'Berna', texto, fecha: m.src.fecha, concepto: m.t.slice(0, 1000), importe: m.v, tipo: m.v > 0 ? 'cobro' : 'pago' }) });
-      if (!r.ok) throw 0; const j = await r.json(); E.pet = [j.peticion, ...(E.pet || [])]; guardar(); close(); H.go?.(null);
-    } catch (x) { ok.disabled = false; err.textContent = 'No se ha enviado. Comprueba la conexión y vuelve a intentarlo.'; }
-  };
-  ta.focus();
+  el.addEventListener('input', e => { if (e.target.matches('.pform textarea') && S.ui) S.ui.texto = e.target.value; });
 }
