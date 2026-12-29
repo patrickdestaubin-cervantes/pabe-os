@@ -5,7 +5,7 @@
 import { collection, uiPrefs, kv } from '../store.js';
 import { supa } from '../supa.js';
 import { space } from '../space.js';
-import { plainClick } from '../ui.js';
+import { plainClick, irHoy } from '../ui.js';
 import { unir, revisarRemesas, aplazar } from '../cajas.js';
 import * as FC from './fincaja.js';
 import { pintar, esc, eur, ACCIONES, firma, fechaHora } from './cajaweb.js';
@@ -159,9 +159,11 @@ const navSec = () => `<nav class="seccion-tabs" aria-label="Sección">${SECS.map
 const contexto = () => ({
   fac: D.d['facturas|actual'], res: D.d['resultados|actual'], mov: D.d['movimientos|actual'], rem: Object.keys(D.d).filter(k => k.startsWith('remesa|')).map(k => ({ id: k.slice(7), data: D.d[k] })),
   facM: D.facturas_marcas, remM: D.remesas_marcas, marcar, recarga: () => traeDocs(true),
-  pinta: (foco, nuevo) => { H.go?.(null); H.sync?.(nuevo === 1); if (nuevo) raiz.scrollTop = 0; if (foco) raiz.querySelector(foco)?.focus({ preventScroll: true }); },
+  // nuevo: 1 = otra consulta (el botón Atrás vuelve a la anterior) · 2 = ir a la línea de hoy · 3 = más filas por encima, sin que se mueva lo que se está leyendo
+  pinta: (foco, nuevo) => { const abajo = raiz.scrollHeight - raiz.scrollTop; if (nuevo === 1 || nuevo === 2) { raiz.scrollTop = 0; llega = true; } H.go?.(null); H.sync?.(nuevo === 1); if (nuevo === 3) raiz.scrollTop = raiz.scrollHeight - abajo; if (foco) raiz.querySelector(foco)?.focus({ preventScroll: true }); },
 });
-let raiz = null, pintado = '';
+let raiz = null, pintado = '', llega = false; // llega: se acaba de entrar; Movimientos se abre en el día de hoy
+export const llegada = () => { llega = true; };
 // Al volver a pintar se conserva lo que se estaba usando: foco, lo escrito, lo desplegado y la posición
 function conserva(el, html) {
   const act = el.contains(document.activeElement) ? document.activeElement : null, igual = a => JSON.stringify({ ...a.dataset }), y = el.scrollTop, lados = [...el.querySelectorAll('.rwrap,.seccion-tabs')].map(x => x.scrollLeft), abiertos = new Map([...el.querySelectorAll('details[data-d]')].map(d => [d.dataset.d, d.open]));
@@ -178,8 +180,9 @@ function pintaSeccion(el) {
   const h = `<div class="cw" data-seccion="${sec}">${navSec()}<div class="barra"><span class="eres">Eres: ${autor()}</span></div>${err ? `<p class="cw-dato" role="status">${esc(err)}${hay ? ' Se muestra lo último que llegó.' : ''}</p>` : ''}
   <div class="top"><div><h1>Irusta Finanzas</h1><div class="sub">${M.titulo}</div><div class="sub">${esc(hay ? M.sub(C) : errD ? '' : 'Cargando…')}</div></div></div>${hay ? M.html(C) : ''}</div>`;
   if (h !== pintado) { conserva(el, h); pintado = h; }
+  if (llega && hay && el.clientHeight) { llega = false; if (sec === 'movimientos' && MOV.enHoy()) irHoy(el, el.querySelector('.mhoy')); }
 }
-const abreSec = (s, f) => { sec = s; if (s === 'movimientos') MOV.filtra(f || {}); H.go?.(null); H.sync?.(true); raiz.scrollTop = 0; };
+const abreSec = (s, f) => { sec = s; if (s === 'movimientos') MOV.filtra(f || {}); raiz.scrollTop = 0; llega = true; H.go?.(null); H.sync?.(true); };
 
 export function render(el, personales) {
   raiz = el; enPersonal = !!personales; if (!enCaja()) { quita?.disconnect(); quita = null; S = { ...S, v: '', ui: null, abierta: null }; if (!guardados || Date.now() - ultimoD > 5 * 60e3) traeDocs(); return pintaSeccion(el); }
