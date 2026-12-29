@@ -314,14 +314,18 @@ async function applyKV(r) {
    Filtros, orden y vista de cada tabla se guardan en la nube (kvs «ui:<tabla>») y llegan al resto de aparatos.
    Columnas y anchos NO: cada aparato tiene su pantalla. */
 const UIK = k => 'pabe:ui:' + k, uiPend = {}; let uiT = null;
+// lo que falta por subir se apunta: si PABE se recarga antes de que salga (⟳ justo después de un cambio), se sube al volver a abrir
+const UIP = 'pabe:uiPend', pendLee = () => { try { return JSON.parse(localStorage.getItem(UIP) || '[]'); } catch (e) { return []; } };
+const pendPon = (k, si) => { try { const s = new Set(pendLee()); si ? s.add(k) : s.delete(k); s.size ? localStorage.setItem(UIP, JSON.stringify([...s])) : localStorage.removeItem(UIP); } catch (e) {} };
+let porSubir = pendLee();
 export const uiPrefs = {
   get(k) { try { return JSON.parse(localStorage.getItem(UIK(k)) || 'null'); } catch (e) { return null; } },
   seed(k, data) { try { localStorage.setItem(UIK(k), JSON.stringify({ ...data, updated: 1 })); } catch (e) {} },
-  set(k, data) { const v = { ...data, updated: Date.now() }; try { localStorage.setItem(UIK(k), JSON.stringify(v)); } catch (e) {} uiPend[k] = v; clearTimeout(uiT); uiT = setTimeout(pushUi, 800); },
+  set(k, data) { const v = { ...data, updated: Date.now() }; try { localStorage.setItem(UIK(k), JSON.stringify(v)); } catch (e) {} uiPend[k] = v; pendPon(k, true); clearTimeout(uiT); uiT = setTimeout(pushUi, 800); },
 };
 async function pushUi() {
   if (!supa.signedIn) return;
-  for (const [k, v] of Object.entries(uiPend)) { try { await upsertKV('ui:' + k, v, v.updated); if (uiPend[k] === v) delete uiPend[k]; } catch (e) { console.warn('ui', e); } }
+  for (const [k, v] of Object.entries(uiPend)) { try { await upsertKV('ui:' + k, v, v.updated); if (uiPend[k] === v) { delete uiPend[k]; pendPon(k, false); } } catch (e) { console.warn('ui', e); } }
 }
 
 // Cambios de otros dispositivos, al instante
@@ -408,6 +412,8 @@ export async function syncNow() {
       if (!space.allowed) throw Object.assign(new Error('noaccess'), { code: 'noaccess' });
       await migrateIfNeeded();
       await pullKV();
+      // lo de la vez anterior, después de traer la nube: si otro aparato guardó algo más nuevo, ya lo ha sustituido
+      if (porSubir.length) { for (const k of porSubir) { const v = uiPrefs.get(k); if (v && !uiPend[k]) uiPend[k] = v; } porSubir = []; pushUi(); }
       for (const c of Object.values(cols)) if (c.loaded) await c.pull();   // primero traer lo de otros dispositivos
       if (drive.ready || await drive.ensure()) { await files.push(); await shareFinFolders().catch(e => console.warn('compartir Finanzas', e)); } // adjuntos al Drive
       await tags.push();

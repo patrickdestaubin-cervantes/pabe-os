@@ -176,11 +176,11 @@ function editTags(anchor, ev) {
 }
 on('ui', d => { if (['finc-caja', 'finc-movs', 'fin-ovr'].includes(d.key)) H.go?.(null); });
 
-/* ---------- traer los datos del Drive (como mucho cada 5 minutos) ---------- */
+/* ---------- traer los datos del Drive (como mucho cada 4 minutos; con la caja abierta se mira solo cada 5) ---------- */
 const FILE = 'PABE caja personal (datos).json'; // solo el propio: uno compartido por otra persona con el mismo nombre no vale
 let lastTry = 0, busy = false;
 export async function refresh(force) {
-  if (busy || (!force && Date.now() - lastTry < 5 * 60e3)) return; lastTry = Date.now(); busy = true;
+  if (busy || (!force && Date.now() - lastTry < 4 * 60e3)) return; lastTry = Date.now(); busy = true;
   try {
     if (!drive.ready && !(await drive.ensure())) return;
     const q = encodeURIComponent(`name='${FILE}' and 'me' in owners and trashed=false`);
