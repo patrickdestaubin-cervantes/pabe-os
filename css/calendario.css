@@ -313,3 +313,39 @@
 .cal-wd button.on{background:var(--sel);border-color:var(--sel);color:#fff}
 .cal-alc button{flex:1;height:auto;min-height:32px;padding:4px 6px;line-height:1.2}.cal-alc button:disabled{opacity:.4}
 @media (pointer:coarse),(max-width:600px){.cal-form .cal-fcol{grid-template-columns:repeat(6,1fr);gap:6px}.cal-form .cal-fcol button{width:36px;height:36px}.cal-form .cal-fcol button.on::after{inset:12px}.cal-wd button,.cal-alc button{min-height:44px}}
+/* formulario de evento 2 (29 dic): tarjetas con icono, resumen de cuándo, duraciones rápidas, etiquetas con sugerencias */
+.cal-form2{gap:10px;--ev:#3e63dd}
+.cal-form2 .cal-fbar{height:5px;flex:none;margin:calc(-16px - env(safe-area-inset-top)) -18px 4px;background:var(--ev);border-radius:3px 3px 0 0;transition:background .2s}
+.cal-form2 .cal-ft{font-size:24px;font-weight:600;border-bottom:2px solid color-mix(in srgb,var(--ev) 35%,var(--line))}
+.cal-form2 .cal-ft:focus{border-color:var(--ev)}
+.cal-smart{display:flex;align-items:center;gap:8px;align-self:flex-start;padding:7px 12px;border-radius:999px;background:color-mix(in srgb,var(--ev) 12%,var(--bg));color:var(--ink);font-size:14px;border:1px solid color-mix(in srgb,var(--ev) 35%,transparent)}
+.cal-smart[hidden]{display:none}.cal-smart span{color:var(--mut);font-size:13px}
+.cal-card{display:grid;grid-template-columns:30px 1fr;gap:8px;align-items:start;padding:10px 12px;border-radius:12px;background:var(--soft);border:1px solid transparent}
+.cal-card:focus-within{border-color:color-mix(in srgb,var(--ev) 45%,transparent);background:color-mix(in srgb,var(--ev) 5%,var(--soft))}
+.cal-ci{font-size:18px;line-height:36px;text-align:center;filter:saturate(.85)}
+.cal-cb{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cal-when b{display:block;font-size:16px;font-weight:600;color:var(--ink);text-transform:none}.cal-when b::first-letter{text-transform:uppercase}
+.cal-when span{font-size:14px;color:var(--mut)}
+.cal-qk{display:flex;flex-wrap:wrap;gap:6px}
+.cal-qk button{height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:13px;color:var(--ink)}
+.cal-qk button.on{background:var(--ev);border-color:var(--ev);color:#fff}.cal-qk button[hidden]{display:none}
+.cal-form2 .cal-dt{grid-template-columns:62px 1fr 120px}
+.cal-form2 .cal-dt input,.cal-form2 .cal-in,.cal-form2 .cal-fl input,.cal-form2 .cal-fl select{background:var(--bg)}
+.cal-in{width:100%;min-height:38px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px;color:var(--ink);outline:none}
+textarea.cal-in{padding:8px 10px;font:inherit;font-size:15px;resize:vertical}
+select.cal-in{height:38px}
+.cal-locw{display:flex;gap:6px;align-items:center}.cal-map{flex:none;font-size:13px;padding:0 10px;height:38px;line-height:38px;border-radius:8px;background:var(--bg);border:1px solid var(--line);color:var(--ink);text-decoration:none}.cal-map[hidden]{display:none}
+.cal-tagbox{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:38px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:text}
+.cal-tagbox .cal-tags{display:contents}
+.cal-tagbox input{flex:1;min-width:120px;border:0;outline:none;background:none;height:30px;font-size:16px;color:var(--ink)}
+.cal-sug{display:flex;flex-direction:column;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--pop);box-shadow:0 8px 24px rgba(0,0,0,.12);padding:4px}
+.cal-sug[hidden]{display:none}
+.cal-sugh{font-size:11px;color:var(--mut);padding:4px 8px;text-transform:uppercase;letter-spacing:.04em}
+.cal-sug button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;padding:0 8px;border-radius:7px;text-align:left;font-size:14px;color:var(--ink)}
+.cal-sug button.on,.cal-sug button:hover{background:var(--soft)}
+.cal-sug small{color:var(--mut);font-size:12px}
+.cal-sugn{color:var(--sel)!important;font-weight:500}
+.cal-form2 .cal-fcol{padding:4px 0}
+.cal-form2 .cal-rep .cal-fl,.cal-form2>.cal-card .cal-fl{font-size:12px}
+.cal-form2 .cal-note{margin:0;font-size:12px}.cal-form2 .cal-note[hidden]{display:none}
+@media (max-width:600px){.cal-form2 .cal-dt{grid-template-columns:1fr 1fr}.cal-card{grid-template-columns:24px 1fr;padding:10px}.cal-ci{font-size:16px}.cal-qk button{height:36px}.cal-sug button{min-height:44px}}

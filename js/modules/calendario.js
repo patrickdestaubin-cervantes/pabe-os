@@ -698,6 +698,33 @@ const closeDay = () => { const p = $('#calDay', root); if (p) p.hidden = true; }
 const ALC = [['este', 'Solo este día'], ['siguientes', 'Este y los siguientes'], ['todos', 'Todos']];
 const WDN = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 // los colores de Google (y el del calendario): los mismos en el editor y en el menú de la pulsación larga
+// «Dentista mañana a las 17:30», «Cena el viernes 21h», «Reunión 15 de enero 10:00» → {d, h, m, resto}
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function leeCuando(txt) {
+  let t = ' ' + String(txt || '') + ' ', d = null, h = null, m = 0; const hoy = day0(Date.now()), n = nrm(t);
+  const quita = re => { const x = nrm(t).search(re); if (x < 0) return null; const mm = nrm(t).match(re); t = t.slice(0, x) + ' ' + t.slice(x + mm[0].length); return mm; };
+  let k;
+  if ((k = quita(/\s(pasado manana)(?=\s)/))) d = addDays(hoy, 2);
+  else if ((k = quita(/(?<!\sla)\s(manana)(?=\s)/))) d = addDays(hoy, 1);
+  else if ((k = quita(/\s(hoy)(?=\s)/))) d = hoy;
+  if (d == null && (k = quita(/\s(?:el\s+)?(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+de\s+(\d{4}))?(?=\s)/))) {
+    const mi = k[2] === 'setiembre' ? 8 : MESES.indexOf(k[2]), y0 = new Date(hoy).getFullYear(); let x = new Date(k[3] ? +k[3] : y0, mi, +k[1]).getTime(); if (!k[3] && x < hoy) x = new Date(y0 + 1, mi, +k[1]).getTime(); d = x;
+  }
+  if (d == null && (k = quita(/\s(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s)/))) {
+    const y0 = new Date(hoy).getFullYear(); let y = k[3] ? (+k[3] < 100 ? 2000 + +k[3] : +k[3]) : y0, x = new Date(y, +k[2] - 1, +k[1]).getTime(); if (!k[3] && x < hoy) x = new Date(y0 + 1, +k[2] - 1, +k[1]).getTime(); if (+k[2] <= 12 && +k[1] <= 31) d = x;
+  }
+  if (d == null && (k = quita(/\s(?:el\s+|este\s+|el proximo\s+|proximo\s+)?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?=\s)/))) {
+    const w = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'].indexOf(k[1]), dd = (w - new Date(hoy).getDay() + 7) % 7 || 7; d = addDays(hoy, dd);
+  }
+  if ((k = quita(/\s(?:a\s+las?\s+|a\s+la\s+)?(\d{1,2})[:.h](\d{2})\s*(?:h|hs)?(?=\s)/))) { h = +k[1]; m = +k[2]; }
+  else if ((k = quita(/\s(?:a\s+las?\s+)?(\d{1,2})\s*(?:h|hs|horas)(?=\s)/))) { h = +k[1]; }
+  else if ((k = quita(/\s(?:a\s+las?\s+|a\s+la\s+)(\d{1,2})(?:\s+y\s+(media|cuarto))?(?:\s+de\s+la\s+(manana|tarde|noche))?(?=\s)/))) { h = +k[1]; m = k[2] === 'media' ? 30 : k[2] === 'cuarto' ? 15 : 0; if (k[3] !== 'manana' && h < 12 && (k[3] || h < 8)) h += 12; }
+  if (h != null && (h > 23 || m > 59)) h = null;
+  if (d == null && h == null) return null;
+  if (d == null) d = hoy;
+  const resto = t.replace(/\s+/g, ' ').replace(/\s+(?:a|el|de|para)\s*$/i, '').trim();
+  return { d, h, m, resto: resto ? resto.charAt(0).toUpperCase() + resto.slice(1) : '' };
+}
 const coloresHTML = (id, calColor) => Object.keys(COLNAMES).map(k => `<button type="button" data-color="${k}" title="${COLNAMES[k]}" aria-label="${COLNAMES[k]}" aria-pressed="${id === k}" style="--c:${EVCOL[k]}" class="${id === k ? 'on' : ''}"></button>`).join('') + `<button type="button" data-color="" title="Color del calendario" aria-label="Color del calendario" aria-pressed="${!id}" style="--c:${calColor || '#3e63dd'}" class="cal-mcal${!id ? ' on' : ''}"></button>`;
 function openEditor(ev) {
   editing = { ...ev };
@@ -705,43 +732,89 @@ function openEditor(ev) {
   const opts = cals.filter(x => writable(x) || x.id === ev.calId).map(x => `<option value="${esc(x.id)}" ${x.id === ev.calId ? 'selected' : ''}>${esc(calName(x))}</option>`).join('');
   const endDay = ev.allDay ? addDays(ev.end, -1) : ev.end;
   ed.hidden = false;
-  ed.innerHTML = `<div class="tb-sheet-bg" data-x></div><form class="tb-sheet cal-form" autocomplete="off">
+  const ico = k => `<span class="cal-ci" aria-hidden="true">${k}</span>`;
+  ed.innerHTML = `<div class="tb-sheet-bg" data-x></div><form class="tb-sheet cal-form cal-form2" autocomplete="off">
+   <div class="cal-fbar" id="calBar"></div>
    <div class="cal-fh"><b>${ev.id ? (ro ? 'Evento' : 'Editar evento') : 'Nuevo evento'}</b><button type="button" class="ico" data-x aria-label="Cerrar">×</button></div>
-   <input name="title" class="cal-ft" placeholder="Añade un título" value="${esc(ev.title === '(Sin título)' ? '' : ev.title)}" ${ro ? 'readonly' : ''}>
-   <label class="cal-row"><input type="checkbox" name="allDay" ${ev.allDay ? 'checked' : ''} ${ro ? 'disabled' : ''}> Todo el día</label>
-   <div class="cal-dt"><span>Empieza</span><input type="date" name="sd" value="${ymd(ev.start)}" ${ro ? 'readonly' : ''}><input type="time" name="st" step="300" value="${hm(ev.start)}" ${ro ? 'readonly' : ''}></div>
-   <div class="cal-dt"><span>Termina</span><input type="date" name="ed" value="${ymd(endDay)}" ${ro ? 'readonly' : ''}><input type="time" name="et" step="300" value="${hm(ev.end)}" ${ro ? 'readonly' : ''}></div>
-   ${ro ? '' : `${ev.serie ? `<div class="cal-fl">Cambiar<div class="cal-seg cal-alc" role="group" aria-label="A qué días se aplica">${ALC.map(([k, n]) => `<button type="button" data-alc="${k}" class="${k === 'este' ? 'on' : ''}" ${k === 'este' ? '' : 'disabled'}>${n}</button>`).join('')}</div></div>` : ''}
-   ${ev.cumple ? '' : `<div class="cal-rep" id="calRep" ${ev.serie ? 'hidden' : ''}><label class="cal-fl">Se repite<select name="rep">${REPS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+   <input name="title" class="cal-ft" placeholder="${ev.id ? 'Título' : '¿Qué vas a hacer? Ej.: Dentista mañana a las 17:30'}" value="${esc(ev.title === '(Sin título)' ? '' : ev.title)}" ${ro ? 'readonly' : ''}>
+   <button type="button" class="cal-smart" id="calSmart" hidden></button>
+   <section class="cal-card">${ico('🕒')}<div class="cal-cb">
+    <div class="cal-when" id="calWhen"></div>
+    ${ro ? '' : `<div class="cal-qk" id="calQk"><button type="button" data-ad class="${ev.allDay ? 'on' : ''}">Todo el día</button>${[[30, '30 min'], [60, '1 h'], [90, '1 h 30'], [120, '2 h'], [180, '3 h']].map(([m, n]) => `<button type="button" data-dur="${m}">${n}</button>`).join('')}</div>`}
+    <input type="checkbox" name="allDay" hidden ${ev.allDay ? 'checked' : ''} ${ro ? 'disabled' : ''}>
+    <div class="cal-dt"><span>Empieza</span><input type="date" name="sd" value="${ymd(ev.start)}" ${ro ? 'readonly' : ''}><input type="time" name="st" step="300" value="${hm(ev.start)}" ${ro ? 'readonly' : ''}></div>
+    <div class="cal-dt"><span>Termina</span><input type="date" name="ed" value="${ymd(endDay)}" ${ro ? 'readonly' : ''}><input type="time" name="et" step="300" value="${hm(ev.end)}" ${ro ? 'readonly' : ''}></div>
+   </div></section>
+   <section class="cal-card">${ico('🏷')}<div class="cal-cb"><div class="cal-tagbox" id="calTagBox"><div class="cal-tags" id="calTags"></div>${ro ? '' : '<input id="calTagIn" placeholder="Añadir etiqueta…" enterkeyhint="done" autocapitalize="sentences">'}</div><div class="cal-sug" id="calTagSug" hidden role="listbox"></div></div></section>
+   ${ro ? '' : `${ev.serie ? `<section class="cal-card">${ico('↻')}<div class="cal-cb"><div class="cal-fl">Cambiar<div class="cal-seg cal-alc" role="group" aria-label="A qué días se aplica">${ALC.map(([k, n]) => `<button type="button" data-alc="${k}" class="${k === 'este' ? 'on' : ''}" ${k === 'este' ? '' : 'disabled'}>${n}</button>`).join('')}</div></div></div></section>` : ''}
+   ${ev.cumple ? '' : `<section class="cal-card">${ico('🔁')}<div class="cal-cb"><div class="cal-rep" id="calRep" ${ev.serie ? 'hidden' : ''}><label class="cal-fl">Se repite<select name="rep">${REPS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
     <div class="cal-wd" role="group" aria-label="Días de la semana">${[1, 2, 3, 4, 5, 6, 0].map(i => `<button type="button" data-wd="${DIAS2[i]}" aria-label="${WDN[i]}">${WDN[i] === 'miércoles' ? 'X' : WDN[i].charAt(0).toUpperCase()}</button>`).join('')}</div>
-    <label class="cal-fl" data-hasta>Hasta (si lo dejas vacío, no termina)<input type="date" name="hasta"></label></div>`}
-   <div class="cal-fl">Color<div class="cal-mcol cal-fcol" id="calCol" role="group" aria-label="Color"></div></div>`}
-   <label class="cal-fl">Calendario<select name="calId" ${ro ? 'disabled' : ''}>${opts}</select></label>
-   <label class="cal-fl">Lugar<input name="loc" value="${esc(ev.loc)}" placeholder="Dirección o enlace" ${ro ? 'readonly' : ''}></label>
-   <label class="cal-fl">Descripción<textarea name="desc" rows="4" ${ro ? 'readonly' : ''}>${esc(ev.desc)}</textarea></label>
-   <div class="cal-fl">Etiquetas<div class="cal-tags" id="calTags"></div><input id="calTagIn" placeholder="Escribe y pulsa Intro (si no existe, se crea)"></div>
+    <label class="cal-fl" data-hasta>Hasta (si lo dejas vacío, no termina)<input type="date" name="hasta"></label></div>${ev.serie ? '<p class="mut cal-note" id="calRepNo">Para cambiar la repetición, elige arriba «Este y los siguientes» o «Todos».</p>' : ''}</div></section>`}
+   <section class="cal-card">${ico('🎨')}<div class="cal-cb"><div class="cal-mcol cal-fcol" id="calCol" role="group" aria-label="Color"></div></div></section>`}
+   <section class="cal-card">${ico('📍')}<div class="cal-cb"><div class="cal-locw"><input name="loc" class="cal-in" value="${esc(ev.loc)}" placeholder="Lugar, dirección o enlace" ${ro ? 'readonly' : ''}><a class="cal-map" id="calMap" target="_blank" rel="noopener" hidden>Mapa ↗</a></div></div></section>
+   <section class="cal-card">${ico('📝')}<div class="cal-cb"><textarea name="desc" class="cal-in" rows="3" placeholder="Notas" ${ro ? 'readonly' : ''}>${esc(ev.desc)}</textarea></div></section>
+   <section class="cal-card">${ico('📅')}<div class="cal-cb"><select name="calId" class="cal-in" ${ro ? 'disabled' : ''}>${opts}</select></div></section>
    ${ev.recurring && ro ? '<p class="mut cal-note">Evento periódico.</p>' : ''}
    ${ro ? '<p class="mut cal-note">Este calendario es de solo lectura.</p>' : ''}
    <p class="msg" id="calMsg"></p>
    <div class="cal-fb">${ev.id && !ro ? '<button type="button" class="cal-del" data-del>Eliminar</button>' : ''}${ev.link ? `<a class="cal-lnk" href="${esc(ev.link)}" target="_blank" rel="noopener">Abrir en Google</a>` : ''}<span class="sp"></span>${ro ? '' : '<button class="cal-pri">Guardar</button>'}</div>
   </form>`;
   const f = ed.querySelector('form');
-  const syncAD = () => { f.st.hidden = f.et.hidden = f.allDay.checked; };
-  syncAD(); f.allDay.onchange = syncAD;
+  const syncAD = () => { f.st.hidden = f.et.hidden = f.allDay.checked; ed.querySelectorAll('[data-dur]').forEach(b => { b.hidden = f.allDay.checked; }); $('[data-ad]', ed)?.classList.toggle('on', f.allDay.checked); drawWhen(); };
+  // resumen legible de cuándo es («Mañana, miércoles 30 dic · 17:30 – 18:30 · 1 h»)
+  const drawWhen = () => {
+    const w = $('#calWhen', ed); if (!w) return; const s0 = readStart(), e0 = readEnd(); if (isNaN(s0) || isNaN(e0)) { w.textContent = ''; return; }
+    const hoy = day0(Date.now()), d0 = day0(s0), rel = d0 === hoy ? 'Hoy, ' : d0 === addDays(hoy, 1) ? 'Mañana, ' : d0 === addDays(hoy, -1) ? 'Ayer, ' : '';
+    const fd = t => new Date(t).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short' }).replace('.', '');
+    const mins = Math.round((e0 - s0) / 6e4), dur = f.allDay.checked ? '' : mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h' + (mins % 60 ? ' ' + (mins % 60) : '');
+    const multi = f.allDay.checked ? addDays(e0, -1) > d0 : day0(e0) !== d0;
+    w.innerHTML = `<b>${esc(rel + fd(s0))}</b>${multi ? ' → ' + esc(fd(f.allDay.checked ? addDays(e0, -1) : e0)) : ''}<span>${f.allDay.checked ? 'Todo el día' : esc(hm(s0) + ' – ' + hm(e0)) + (dur ? ' · ' + esc(dur) : '')}</span>`;
+    ed.querySelectorAll('[data-dur]').forEach(b => b.classList.toggle('on', !f.allDay.checked && +b.dataset.dur === mins));
+  };
   let tagList = ev.key ? [...(metaFor(ev.key)?.tags || [])] : [];
-  const drawTags = () => { $('#calTags', ed).innerHTML = tagList.map(id => tagChip(tags.get(SYS, id), true)).join(''); };
+  const drawTags = () => { $('#calTags', ed).innerHTML = tagList.map(id => tagChip(tags.get(SYS, id), !ro)).join(''); };
   drawTags();
-  $('#calTags', ed).onclick = e => { const x = e.target.closest('[data-untag]'); if (x) { tagList = tagList.filter(t => t !== x.dataset.untag); drawTags(); } };
-  $('#calTagIn', ed).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const id = tagIds([e.target.value])[0]; if (id && !tagList.includes(id)) tagList.push(id); e.target.value = ''; drawTags(); } };
+  $('#calTags', ed).onclick = e => { const x = e.target.closest('[data-untag]'); if (x) { tagList = tagList.filter(t => t !== x.dataset.untag); drawTags(); drawSug(); } };
+  // etiquetas: al escribir salen las que ya existen (las más usadas primero); si no está, «Crear …»
+  const tin = $('#calTagIn', ed), sug = $('#calTagSug', ed); let sugSel = 0, sugList = [];
+  const uso = () => { const n = {}; for (const m of col.list()) if (!m.deleted) for (const id of m.tags || []) n[id] = (n[id] || 0) + 1; return n; };
+  const drawSug = () => {
+    if (!tin || document.activeElement !== tin) { if (sug) sug.hidden = true; return; }
+    const q = nrm(tin.value.trim()), n = uso();
+    const all = tags.list(SYS).filter(t => !tagList.includes(t.id) && (!q || nrm(t.nombre).includes(q))).sort((a, b) => (q ? (nrm(b.nombre).startsWith(q) - nrm(a.nombre).startsWith(q)) : 0) || (n[b.id] || 0) - (n[a.id] || 0) || a.nombre.localeCompare(b.nombre, 'es')).slice(0, 8);
+    sugList = all.map(t => ({ t })); if (q && !tags.list(SYS).some(t => nrm(t.nombre) === q)) sugList.push({ nuevo: tin.value.trim() });
+    if (!sugList.length) { sug.hidden = true; return; }
+    sugSel = Math.min(sugSel, sugList.length - 1);
+    sug.innerHTML = (q ? '' : '<div class="cal-sugh">Tus etiquetas</div>') + sugList.map((o, i) => o.t ? `<button type="button" role="option" data-sug="${i}" class="${i === sugSel ? 'on' : ''}"><span class="tb-tag" style="--c:${o.t.color}">${esc(o.t.nombre)}</span>${n[o.t.id] ? `<small>${n[o.t.id]}</small>` : ''}</button>` : `<button type="button" role="option" data-sug="${i}" class="cal-sugn${i === sugSel ? ' on' : ''}">+ Crear «${esc(o.nuevo)}»</button>`).join('');
+    sug.hidden = false;
+  };
+  const pickSug = i => { const o = sugList[i]; if (!o) return; const id = o.t ? o.t.id : tagIds([o.nuevo])[0]; if (id && !tagList.includes(id)) tagList.push(id); tin.value = ''; sugSel = 0; drawTags(); drawSug(); tin.focus(); };
+  if (tin) {
+    tin.oninput = () => { sugSel = 0; drawSug(); };
+    tin.onfocus = () => { sugSel = 0; drawSug(); setTimeout(() => $('#calTagBox', ed)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 250); };
+    tin.onblur = () => setTimeout(() => { if (document.activeElement !== tin) sug.hidden = true; }, 120);
+    tin.onkeydown = e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sugSel = (sugSel + (e.key === 'ArrowDown' ? 1 : -1) + sugList.length) % Math.max(1, sugList.length); return drawSug(); }
+      if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); if (!sug.hidden && sugList.length) pickSug(sugSel); else if (tin.value.trim()) { sugList = [{ nuevo: tin.value.trim() }]; pickSug(0); } return; }
+      if (e.key === 'Backspace' && !tin.value && tagList.length) { tagList.pop(); drawTags(); drawSug(); }
+      if (e.key === 'Escape' && !sug.hidden) { e.stopPropagation(); sug.hidden = true; }
+    };
+    sug.addEventListener('pointerdown', e => e.preventDefault()); // no pierde el teclado
+    sug.onclick = e => { const b = e.target.closest('[data-sug]'); if (b) pickSug(+b.dataset.sug); };
+    $('#calTagBox', ed).onclick = e => { if (!e.target.closest('[data-untag]')) tin.focus(); };
+  }
+  // lugar: enlace al mapa
+  const drawMap = () => { const m = $('#calMap', ed), v = f.loc.value.trim(); m.hidden = !v; if (v) m.href = /^https?:/i.test(v) ? v : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v); m.textContent = /^https?:/i.test(v) ? 'Abrir ↗' : 'Mapa ↗'; };
+  drawMap(); f.loc.addEventListener('input', drawMap);
   // color
   let color = ev.colorId || '';
-  const drawCol = () => { const b = $('#calCol', ed); if (b) b.innerHTML = coloresHTML(color, calOf(f.calId.value)?.color); };
+  const drawCol = () => { const b = $('#calCol', ed); if (b) b.innerHTML = coloresHTML(color, calOf(f.calId.value)?.color); f.style.setProperty('--ev', EVCOL[color] || calOf(f.calId.value)?.color || '#3e63dd'); };
   drawCol(); f.calId.onchange = drawCol;
   // repetición y a qué días se aplica
   let alcance = 'este', rep = { f: '', dias: [DIAS2[new Date(ev.start).getDay()]], hasta: '' }, diaIni = f.sd.value;
   const drawRep = () => {
     const b = $('#calRep', ed); if (b) {
-      b.hidden = !!ev.serie && alcance === 'este'; f.rep.value = rep.f; f.hasta.value = rep.hasta;
+      b.hidden = !!ev.serie && alcance === 'este'; const rn = $('#calRepNo', ed); if (rn) rn.hidden = !b.hidden; f.rep.value = rep.f; f.hasta.value = rep.hasta;
       $('.cal-wd', b).hidden = !/^sem/.test(rep.f); $('[data-hasta]', b).hidden = !rep.f || rep.f === 'otra';
       b.querySelectorAll('[data-wd]').forEach(x => { const o = rep.dias.includes(x.dataset.wd); x.classList.toggle('on', o); x.setAttribute('aria-pressed', o); });
       f.rep.onchange = () => { rep.f = f.rep.value; if (/^sem/.test(rep.f) && !rep.dias.length) rep.dias = [DIAS2[new Date(parseDay(f.sd.value)).getDay()]]; drawRep(); };
@@ -758,6 +831,9 @@ function openEditor(ev) {
   }).catch(() => { if (f.isConnected) $('#calMsg', ed).textContent = 'Sin conexión con Google: ahora solo se puede cambiar este día'; });
   f.addEventListener('click', e => {
     const k = e.target.closest('[data-color]'); if (k) { color = k.dataset.color; return drawCol(); }
+    if (e.target.closest('[data-ad]')) { f.allDay.checked = !f.allDay.checked; if (!f.allDay.checked && !f.st.value) { f.st.value = '09:00'; f.et.value = '10:00'; } return syncAD(); }
+    const du = e.target.closest('[data-dur]'); if (du) { const s0 = readStart(); if (!isNaN(s0)) { const e2 = s0 + +du.dataset.dur * 6e4; dur = e2 - s0; f.ed.value = ymd(e2); f.et.value = hm(e2); } return drawWhen(); }
+    if (e.target.closest('#calSmart')) return aplicaSmart();
     const a = e.target.closest('[data-alc]'); if (a) { alcance = a.dataset.alc; return drawRep(); }
     const w = e.target.closest('[data-wd]'); if (w) { const d = w.dataset.wd; if (!rep.dias.includes(d)) rep.dias = [...rep.dias, d]; else if (rep.dias.length > 1) rep.dias = rep.dias.filter(x => x !== d); drawRep(); }
   });
@@ -767,7 +843,18 @@ function openEditor(ev) {
   const readEnd = () => f.allDay.checked ? addDays(parseDay(f.ed.value), 1) : new Date(f.ed.value + 'T' + (f.et.value || '00:00')).getTime();
   f.sd.onchange = f.st.onchange = () => { const s = readStart(); if (!isNaN(s)) { const e2 = s + dur; f.ed.value = ymd(f.allDay.checked ? addDays(e2, -1) : e2); f.et.value = hm(e2); }
     if (f.sd.value && f.sd.value !== diaIni) { const v = DIAS2[new Date(parseDay(diaIni)).getDay()], n = DIAS2[new Date(parseDay(f.sd.value)).getDay()]; diaIni = f.sd.value; if (rep.dias.length === 1 && rep.dias[0] === v) { rep.dias = [n]; drawRep(); } } };
-  f.ed.onchange = f.et.onchange = () => { const d = readEnd() - readStart(); if (d > 0) dur = d; };
+  f.ed.onchange = f.et.onchange = () => { const d = readEnd() - readStart(); if (d > 0) dur = d; drawWhen(); };
+  f.sd.addEventListener('change', drawWhen); f.st.addEventListener('change', drawWhen);
+  syncAD();
+  // escribir la fecha en el título: «Dentista mañana a las 17:30» → propone mañana 17:30
+  let smart = null;
+  const drawSmart = () => { const b = $('#calSmart', ed); if (!b || ev.id) return; smart = leeCuando(f.title.value); b.hidden = !smart;
+    if (smart) b.innerHTML = `✨ <b>${esc(new Date(smart.d).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, ''))}${smart.h != null ? ' · ' + String(smart.h).padStart(2, '0') + ':' + String(smart.m).padStart(2, '0') : ''}</b><span>Usar esta fecha</span>`; };
+  const aplicaSmart = () => { if (!smart) return; const t = smart.h != null;
+    if (t) { const d0 = f.allDay.checked || dur <= 0 || dur >= 864e5 ? 36e5 : dur, s0 = smart.d + (smart.h * 60 + smart.m) * 6e4; f.allDay.checked = false; dur = d0; f.sd.value = ymd(s0); f.st.value = hm(s0); f.ed.value = ymd(s0 + d0); f.et.value = hm(s0 + d0); }
+    else { const keep = (readEnd() - readStart()); f.sd.value = ymd(smart.d); const e2 = readStart() + keep; f.ed.value = ymd(f.allDay.checked ? addDays(e2, -1) : e2); f.et.value = hm(e2); }
+    f.title.value = smart.resto; smart = null; syncAD(); drawSmart(); f.title.focus(); };
+  f.title.addEventListener('input', drawSmart);
   const close = () => { ed.hidden = true; ed.innerHTML = ''; editing = null; root.querySelectorAll('.cal-ghost').forEach(g => g.remove()); };
   ed.onclick = async e => {
     if (Date.now() < swallowClick) return; // el «clic» que sigue al toque que abrió el editor
