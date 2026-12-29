@@ -108,8 +108,9 @@ function datos() {
 }
 // Caja personal con las nóminas de la empresa: entran el día que las paga la empresa
 function personalUnida(X) {
+  // una nómina adelantada por la empresa se enseña en la fecha en que se ha calculado
   if (!X.e) return X.per;
-  const ev = X.U.dias.flatMap(g => g.movs.filter(m => m.caja === 'personal').map(m => m.src.d ? m.src : { ...m.src, d: m.d, t: m.t, v: m.v, p: m.prev, g: 'Ingresos' }));
+  const ev = X.U.dias.flatMap(g => g.movs.filter(m => m.caja === 'personal').map(m => m.src.d ? (m.src.d > m.d ? { ...m.src, d: m.d } : m.src) : { ...m.src, d: m.d, t: m.t, v: m.v, p: m.prev, g: 'Ingresos' }));
   return { ...X.per, ev };
 }
 
