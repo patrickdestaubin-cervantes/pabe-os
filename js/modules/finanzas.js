@@ -425,7 +425,7 @@ export async function mount(el) {
     saveOld: (id, c, s) => { const r = col.index.get(id); if (!r) return; r.cat = c === 'Sin clasificar' ? [] : [ensureTag('cat', c)]; r.sub = s === c ? [] : [ensureTag('sub', s)]; save(r); },
     go: (sec, keep) => { if (sec) { section = sec; syncHash(); } const q = keep && document.activeElement?.id === 'fcjQ' ? document.activeElement.selectionStart : null; render(); if (q != null) { const i = $('#fcjQ', root); i?.focus(); i?.setSelectionRange(q, q); } },
   });
-  CJ.setup({ go: () => { if (enCaja()) render(); }, sync: nuevo => syncHash(nuevo), visible: () => enCaja() && location.hash.startsWith('#finanzas') }); CJ.bind($('#finCaja', el));
+  CJ.setup({ go: () => { if (enCaja()) render(); }, sync: nuevo => syncHash(nuevo), visible: () => enCaja() && location.hash.startsWith('#finanzas'), personal: () => FC.refresh() }); CJ.bind($('#finCaja', el));
   FC.bind($('#finCaja', el), 'caja'); FC.bind($('#finMv', el), 'movs');
   tMov = buildMov($('#finMov', el)); tCta = buildCta($('#finCta', el));
   $('#finCf', el).addEventListener('click', e => { const b = e.target.closest('[data-cf],[data-cfm]'); if (!b) return; if (b.dataset.cfm) cfMeses = +b.dataset.cfm; else cfOpen.has(b.dataset.cf) ? cfOpen.delete(b.dataset.cf) : cfOpen.add(b.dataset.cf); render(); });

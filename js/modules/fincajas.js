@@ -32,7 +32,7 @@ export function setQuery(qs) { const { sec: s, ...f } = Object.fromEntries(new U
 
 let H = {};
 export function setup(h) {
-  H = h; const v = () => { if (document.visibilityState === 'visible' && H.visible()) refresh(); };
+  H = h; const v = () => { if (document.visibilityState === 'visible' && H.visible()) { refresh(); H.personal?.(); } };
   document.addEventListener('visibilitychange', v); setInterval(v, 5 * 60e3);
 }
 let E = null, errE = '', ultimo = 0, trayendo = false, copia = null, copiando = false;
