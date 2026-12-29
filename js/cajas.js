@@ -44,9 +44,10 @@ export function unir({ est, con, per, hoy, tope }) {
     const total = (a, d) => cent(a.filter(x => x.d === d).reduce((s, x) => s + x.v, 0)), fechas = a => [...new Set(a.map(x => x.d))].sort();
     // La misma nómina con distinta fecha en cada caja (la empresa la ha movido y la personal aún no lo sabe): es una sola y manda la fecha de la empresa.
     const solas = fechas(nomPer).filter(d => !total(nomEmp, d)), unidas = new Map();
+    // días entre las dos, con sus fechas de origen: lo vencido se enseña hoy, pero no por eso está más cerca
+    const lejos = (d, p) => Math.max(...nomEmp.filter(x => x.d === d).flatMap(e => nomPer.filter(x => x.d === p).map(q => Math.abs(Date.parse(e.src.fecha) - Date.parse(q.src.d)) / 864e5)));
     for (const d of fechas(nomEmp).filter(d => !total(nomPer, d))) {
-      const cerca = solas.filter(p => Math.abs(total(nomPer, p) + total(nomEmp, d)) < 1 && Math.abs(Date.parse(p) - Date.parse(d)) <= 14 * 864e5)
-        .sort((a, b) => Math.abs(Date.parse(a) - Date.parse(d)) - Math.abs(Date.parse(b) - Date.parse(d)))[0];
+      const cerca = solas.filter(p => Math.abs(total(nomPer, p) + total(nomEmp, d)) < 1 && lejos(d, p) <= 14).sort((a, b) => lejos(d, a) - lejos(d, b))[0];
       if (cerca) { unidas.set(d, cerca); solas.splice(solas.indexOf(cerca), 1); }
     }
     const quitadas = new Set(unidas.values());
