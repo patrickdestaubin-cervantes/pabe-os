@@ -50,16 +50,23 @@ export function unir({ est, con, per, hoy, tope }) {
       const cerca = solas.filter(p => Math.abs(total(nomPer, p) + total(nomEmp, d)) < 1 && lejos(d, p) <= 14).sort((a, b) => lejos(d, a) - lejos(d, b))[0];
       if (cerca) { unidas.set(d, cerca); solas.splice(solas.indexOf(cerca), 1); }
     }
+    // Nómina de hoy (o vencida) de la que la empresa ya ha pagado una parte: le queda menos por pagar que lo que espera Personal, que aún no ha apuntado esa parte o la tiene aparte.
+    // Sigue siendo una sola nómina: entra en la fecha de la empresa y por lo que dice Personal (la parte pagada más la que falta).
+    const aMedias = new Set();
+    for (const d of fechas(nomEmp).filter(d => d <= hoy && !unidas.has(d) && total(nomPer, d) < -total(nomEmp, d))) {
+      const e = -total(nomEmp, d), ya = total(nomPer, d), p = solas.filter(p => p !== d && ya + total(nomPer, p) > e - 1 && ya + total(nomPer, p) <= 2 * e && lejos(d, p) <= 14).sort((a, b) => lejos(d, a) - lejos(d, b))[0];
+      if (p) { unidas.set(d, p); aMedias.add(d); solas.splice(solas.indexOf(p), 1); }
+    }
     const quitadas = new Set(unidas.values());
     for (const d of [...new Set([...nomEmp, ...nomPer].map(x => x.d))].sort()) {
       if (quitadas.has(d)) continue;
-      const E = nomEmp.filter(x => x.d === d), P = nomPer.filter(x => x.d === (unidas.get(d) || d));
+      const E = nomEmp.filter(x => x.d === d), P = nomPer.filter(x => x.d === (unidas.get(d) || d) || (x.d === d && aMedias.has(d)));
       const emp = cent(-E.reduce((s, x) => s + x.v, 0)), pers = cent(P.reduce((s, x) => s + x.v, 0));
       // Hoy o antes: puede haber salido ya de una caja y no haberse apuntado aún en la otra; vale lo que dice cada una.
       // Más allá del último dato de la empresa no hay con qué comparar: vale la personal.
-      const propia = !unidas.has(d) && (d <= hoy || d > hasta);
+      const propia = aMedias.has(d) || (!unidas.has(d) && (d <= hoy || d > hasta));
       nominas.push({ d, emp, per: pers, dif: cent(pers - emp), ok: Math.abs(pers - emp) < 1, propia, lineas: E });
-      if (propia) movs.push(...P);
+      if (propia) movs.push(...P.map(x => ({ ...x, d })));
       E.filter(x => !propia || x.src.movida).forEach(x => movs.push({ caja: 'personal', d, t: x.t, v: -x.v, prev: x.prev, nomina: true, src: { c: 'Trabajo', s: /paga extra/.test(norm(x.t)) ? 'Paga extra / bonus' : 'Nómina' } }));
     }
   }
