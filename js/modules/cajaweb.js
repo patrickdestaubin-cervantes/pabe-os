@@ -21,7 +21,7 @@ export const firma = p => [p?.autor, fechaHora(p?.created_at)].filter(Boolean).j
 
 /* ---------- acciones de cada línea ---------- */
 // Sin acciones: lo personal, combustible, tarjeta y domiciliados. Ni punto, ni panel, ni botones.
-const sinAcciones = m => m.caja === 'personal' || m.nominas || /coche|combustible|gasolina/i.test(String(m.concepto || '')) || /^\s*no necesita factura/i.test(String(m.factura || ''));
+const sinAcciones = m => m.caja === 'personal' || /coche|combustible|gasolina/i.test(String(m.concepto || '')) || /^\s*no necesita factura/i.test(String(m.factura || ''));
 const facCls = f => /por emitir|falta factura/i.test(f) ? 'fac-warn' : /emitida|recibida/i.test(f) ? 'fac-ok' : 'fac-gris';
 const tipoDe = m => m.tipo === 'cobro' || m.tipo === 'pago' ? m.tipo : m.v > 0 ? 'cobro' : 'pago';
 const ICO = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 3h12v8H7.5L4.5 14v-3H2z" stroke-linejoin="round"/></svg>';
@@ -55,16 +55,16 @@ export const tono = n => { let h = 0; for (let i = 0; i < n.length; i++) h = (h 
 function etiquetasHTML(m, editar) {
   const c = String(m.categoria || '').trim(), s = String(m.subcategoria || '').trim(), st = `style="--h:${tono(c)}"`, per = m.caja === 'personal';
   // cada etiqueta abre todos sus movimientos: las personales, en Movimientos de PABE; las de empresa, en la sección Movimientos de la caja
-  const emp = sub => `<a class="mchip ${sub ? 'mchip-sub' : ''}" ${st} href="#finanzas/caja?${esc(new URLSearchParams({ sec: 'movimientos', ...(sub ? { sub: c + '>' + s } : { cat: c }) }))}" data-emp title="Ver todos sus movimientos">${esc(sub ? s : c)}</a>`;
+  const emp = sub => `<a class="mchip ${sub ? 'mchip-sub' : ''}" ${st} href="#finanzas/empresa?${esc(new URLSearchParams({ sec: 'movimientos', ...(sub ? { sub: c + '>' + s } : { cat: c }) }))}" data-emp title="Ver todos sus movimientos">${esc(sub ? s : c)}</a>`;
   const uno = (cls, t, sub) => per ? `<a class="mchip ${cls}" ${st} href="#finanzas/movs" data-c="${esc(c)}"${sub ? ` data-s="${esc(s)}"` : ''}>${esc(t)}</a>` : emp(sub);
-  const h = (m.etq || '') + (c ? uno('', c) + (s && (s !== c || !per) ? uno('mchip-sub', s, 1) : '') : '') + (editar && per && m.ed != null ? `<button type="button" class="cw-ed" data-ed="${m.ed}" title="Cambiar categoría" aria-label="Cambiar categoría">✎</button>` : '');
+  const h = (c ? uno('', c) + (s && (s !== c || !per) ? uno('mchip-sub', s, 1) : '') : '') + (editar && per && m.ed != null ? `<button type="button" class="cw-ed" data-ed="${m.ed}" title="Cambiar categoría" aria-label="Cambiar categoría">✎</button>` : '');
   return h ? `<span class="mcats">${h}</span>` : '';
 }
 
 // Panel de una línea: solo en modo gestión o en la línea abierta
 function lineaHTML(m, key, pets, ui, refN, v) {
   const abierta = v.abierta === key, libre = sinAcciones(m);
-  if (m.caja === 'personal' || m.nominas || (!v.gestion && (!abierta || libre))) return '';
+  if (m.caja === 'personal' || (!v.gestion && (!abierta || libre))) return '';
   const tipo = tipoDe(m), fac = String(m.factura || '').trim(), ref = String(m.ref || '').trim();
   let h = `<span class="mx${v.gestion ? '' : ' mx-panel' + (v.anim ? ' mx-anim' : '')}" data-key="${esc(key)}">`;
   if (fac) h += `<span class="fac ${facCls(fac)}">${esc(fac)}</span>`;
@@ -98,8 +98,7 @@ function porProyecto(movs, linea, titulo) {
 }
 
 /* ---------- la caja ----------
-   c = { disponible, colchon, fecha_txt, movimientos, desglose?, hoy?: [[texto, importe, clase]], saldos?: { 'AAAA-MM-DD': [[nombre, saldo]] }, iniciales? }
-   `saldos` es para ver varias cajas juntas: el saldo del día se da caja por caja, porque la suma podría esconder una en negativo. */
+   c = { disponible, colchon, fecha_txt, movimientos, desglose?, hoy?: [[texto, importe, clase]], iniciales? } */
 export function pintar(c, { peticiones: pets = [], ui = null, gestion = false, abierta = null, anim = false, titulo = 'Proyecto' } = {}) {
   const fin = HZ(), movs = (c.movimientos || []).map(m => ({ ...m, d: pd(m.fecha), v: +m.importe })).filter(m => m.d && isFinite(m.v) && m.d <= fin).sort((a, b) => a.d - b.d);
   const refN = {}; movs.forEach((m, i) => { m.k = i; const r = String(m.ref || '').trim(); if (r) { const k = idCaja(m.caja) + r; refN[k] = (refN[k] || 0) + 1; } });
@@ -127,22 +126,20 @@ export function pintar(c, { peticiones: pets = [], ui = null, gestion = false, a
   const filasHoy = c.hoy || (hay && [['Caja real (Santander + Wallet)', eur(inicio), 'hoy-real'], ['Santander', eur(d.santander)], ['Holded Wallet', eur(d.wallet)], ...d.provisionado.map(p => [p.concepto, menos(p.importe), 'hoy-provisionado']), ['Provisionado (no disponible)', menos(d.provisionado_total), 'hoy-provisionado'], ['Caja disponible', eur(d.disponible_libre), 'hoy-disponible']]);
   const hoy = filasHoy ? '<div class="it hoy-detalle">' + filasHoy.map(([t, x, k = '']) => `<span class="${k}">${esc(t)}</span><span class="v ${k}">${esc(x)}</span>`).join('') + `<small class="hoy-source">${fuente}</small></div>`
     : `<div class="it"><span>Caja real (Santander + Wallet)</span><span class="v"></span></div><div class="sal">${eur(inicio)}<small>${fuente}</small></div>`;
-  let s = inicio, h = `<div class="tday ${c.saldos ? '' : cls(s)}"><div class="dt">Hoy<small>${fdl(today())}</small></div>${hoy}</div>`;
+  let s = inicio, h = `<div class="tday ${cls(s)}"><div class="dt">Hoy<small>${fdl(today())}</small></div>${hoy}</div>`;
 
   // Día a día
   for (const g of G) {
     s += g.ms.reduce((a, m) => a + m.v, 0);
-    const disp = s - pendingOn(g.d), varias = c.saldos?.[g.k];
+    const disp = s - pendingOn(g.d);
     const its = [...g.ms].sort((a, b) => b.v - a.v).map(m => { const key = 'd' + m.k, a = linea.attrs(m, key);
-      if (m.nominas) return `<span>${esc(m.concepto)}${m.nominas.map(n => `<small class="cw-nl">${esc(n)}</small>`).join('')}</span><span class="v"><span class="neg">${sg(m.par[0])}</span><br><span class="pos">${sg(m.par[1])}</span></span>${etiquetasHTML(m)}`;
       return `<span class="${m.estado === 'previsto' ? 'p' : ''}"${a[0]}>${esc(m.concepto || '')}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}"${a[1]}>${sg(m.v)}${linea.dot(m)}</span>${etiquetasHTML(m, 1)}${linea(m, key)}`; }).join('');
-    const sal = varias ? varias.map(([n, x]) => `<span class="sal-real"><small>${esc(n)}</small><span class="${x < 0 ? 'neg' : ''}">${eur(x)}</span></span>`).join('')
-      : c.unSaldo ? `<span class="sal-disponible"><small>Caja</small><strong>${eur(s)}</strong></span>`
+    const sal = c.unSaldo ? `<span class="sal-disponible"><small>Caja</small><strong>${eur(s)}</strong></span>`
         : `<span class="sal-real"><small>Caja real</small><span>${eur(s)}</span></span><span class="sal-disponible"><small>Caja disponible</small><strong>${eur(disp)}</strong></span>`;
-    h += `<div class="tday ${varias ? (varias.some(x => x[1] < 0) ? 'rojo' : '') : cls(disp)}"><div class="dt">${fdl(g.d)}<small>${wd(g.d)}</small></div><div class="it">${its}</div><div class="sal sal-detalle">${sal}</div></div>`;
+    h += `<div class="tday ${cls(disp)}"><div class="dt">${fdl(g.d)}<small>${wd(g.d)}</small></div><div class="it">${its}</div><div class="sal sal-detalle">${sal}</div></div>`;
   }
   out.tl = h + (movs.length ? '' : '<div class="empty">Sin movimientos previstos.</div>');
-  out.pj = porProyecto(movs.filter(m => !m.nominas), linea, titulo);
+  out.pj = porProyecto(movs, linea, titulo);
 
   // Gráficos
   const serie = [{ d: today(), s: inicio }]; let sb = inicio;

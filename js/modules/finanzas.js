@@ -66,7 +66,9 @@ const movs = () => col.list().filter(m => m.kind === 'mov');
 const ctas = () => col.list().filter(m => m.kind === 'cta');
 
 /* ---------- interfaz ---------- */
-let root, section = 'caja', tMov, tCta, flashT;
+// Finanzas tiene dos partes separadas: Empresa (sección «empresa») y Personal (todas las demás). Se abre en la última que se usó
+let root, section = 'caja', personal = 'caja', tMov, tCta, flashT;
+try { if (localStorage.getItem('pabe:fin-parte') !== 'personal') section = 'empresa'; } catch (e) {}
 function flash(t) { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(flashT); flashT = setTimeout(() => el.classList.remove('on'), 2400); }
 function save(r) { col.put(r); }
 function addFiles(r, p, list) {
@@ -370,7 +372,7 @@ async function showAjustes() {
   try { if (!ajMod) { ajMod = await import('./ajustes.js'); await ajMod.mount(el); } else ajMod.enter(); } catch (e) { console.error(e); }
 }
 function summary() {
-  if (['aj', 'anio', 'nom', 'caja'].includes(section)) return '';
+  if (['aj', 'anio', 'nom', 'caja', 'empresa'].includes(section)) return '';
   if (section === 'movs') return '';
   if (section === 'his') { const h = historico(); if (!h) return ''; const G = merge(Object.values(h.ag.gas).map(c => c.m)), I = merge(Object.values(h.ag.ing).map(c => c.m)); const g = hisStats(G, h), i = hisStats(I, h); return h.years.slice(-2).map(y => `<div class="fin-k"><span>Gasto medio/mes ${y}</span><b class="neg">${eur0.format(g[y].med)}</b></div>`).join('') + `<div class="fin-k"><span>Ahorro medio/mes ${h.cy}</span><b class="${i[h.cy].med - g[h.cy].med < 0 ? 'neg' : 'pos'}">${eur0.format(i[h.cy].med - g[h.cy].med)}</b></div>`; }
   if (section === 'cf') { const d = cashflow(); const last = d.fin[d.fin.length - 1]; return `<div class="fin-k"><span>Caja hoy</span><b>${eur.format(d.caja)}</b></div><div class="fin-k"><span>Caja en ${esc(mesCorto(d.meses[d.meses.length - 1]))}</span><b class="${last < 0 ? 'neg' : ''}">${eur.format(last)}</b></div><div class="fin-k"><span>Mes más bajo</span><b class="${Math.min(...d.fin) < 0 ? 'neg' : ''}">${eur.format(Math.min(...d.fin))}</b></div>`; }
@@ -387,12 +389,15 @@ function summary() {
 function render() {
   if (!root) return;
   root.querySelectorAll('.fin-tab').forEach(b => b.classList.toggle('on', b.dataset.sec === section));
+  const emp = section === 'empresa'; if (!emp) personal = section;
+  root.querySelectorAll('[data-parte]').forEach(b => { const si = (b.dataset.parte === 'empresa') === emp; b.classList.toggle('on', si); si ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  $('.fin-tabs', root).hidden = emp; try { localStorage.setItem('pabe:fin-parte', emp ? 'empresa' : 'personal'); } catch (e) {}
   $('#finKpis', root).innerHTML = summary();
-  $('#finCaja', root).hidden = section !== 'caja'; $('#finMv', root).hidden = section !== 'movs'; $('#finAnio', root).hidden = section !== 'anio'; $('#finNom', root).hidden = section !== 'nom';
+  $('#finCaja', root).hidden = section !== 'caja' && !emp; $('#finMv', root).hidden = section !== 'movs'; $('#finAnio', root).hidden = section !== 'anio'; $('#finNom', root).hidden = section !== 'nom';
   $('#finMov', root).hidden = !(section === 'movs' && FC.isTable()); $('#finCta', root).hidden = section !== 'ctas'; $('#finCf', root).hidden = section !== 'cf'; $('#finHis', root).hidden = section !== 'his'; $('#finAj', root).hidden = section !== 'aj';
   if (section === 'aj') return showAjustes();
-  if (['caja', 'movs', 'anio', 'nom', 'cf', 'his'].includes(section)) FC.refresh();
-  if (section === 'caja') { CJ.refresh(); return CJ.render($('#finCaja', root)); }
+  if (['empresa', 'caja', 'movs', 'anio', 'nom', 'cf', 'his'].includes(section)) FC.refresh();
+  if (emp || section === 'caja') { CJ.render($('#finCaja', root), !emp); return CJ.refresh(); }
   if (section === 'anio') return FC.renderAnio($('#finAnio', root));
   if (section === 'nom') return FC.renderNominas($('#finNom', root));
   if (section === 'movs') { FC.renderMovs($('#finMv', root), $('#finMov', root)); if (FC.isTable()) tMov?.render(); return; }
@@ -404,7 +409,7 @@ function render() {
 export async function mount(el) {
   root = el;
   el.innerHTML = `<div class="fin">
-   <header class="fin-head"><div class="fin-title"><h1>Finanzas</h1><nav class="fin-tabs"><a class="fin-tab" data-sec="caja" href="#finanzas/caja">Caja</a><a class="fin-tab" data-sec="movs" href="#finanzas/movs">Movimientos</a><a class="fin-tab" data-sec="anio" href="#finanzas/anio">Año</a><a class="fin-tab" data-sec="nom" href="#finanzas/nom">Nóminas</a><a class="fin-tab" data-sec="ctas" href="#finanzas/ctas">Cuentas y patrimonio</a><a class="fin-tab" data-sec="cf" href="#finanzas/cf">Cashflow</a><a class="fin-tab" data-sec="his" href="#finanzas/his">Histórico</a><a class="fin-tab" data-sec="aj" href="#finanzas/aj">Suscripciones y gastos</a></nav></div><div class="fin-kpis" id="finKpis"></div></header>
+   <header class="fin-head"><div class="fin-title"><div class="fin-partes"><h1>Finanzas</h1><nav aria-label="Parte"><a data-parte="empresa" href="#finanzas/empresa">Empresa</a><a data-parte="personal" href="#finanzas/caja">Personal</a></nav></div><nav class="fin-tabs" aria-label="Personal"><a class="fin-tab" data-sec="caja" href="#finanzas/caja">Caja</a><a class="fin-tab" data-sec="movs" href="#finanzas/movs">Movimientos</a><a class="fin-tab" data-sec="anio" href="#finanzas/anio">Año</a><a class="fin-tab" data-sec="nom" href="#finanzas/nom">Nóminas</a><a class="fin-tab" data-sec="ctas" href="#finanzas/ctas">Cuentas y patrimonio</a><a class="fin-tab" data-sec="cf" href="#finanzas/cf">Cashflow</a><a class="fin-tab" data-sec="his" href="#finanzas/his">Histórico</a><a class="fin-tab" data-sec="aj" href="#finanzas/aj">Suscripciones y gastos</a></nav></div><div class="fin-kpis" id="finKpis"></div></header>
    <div class="cf-host fcj-host" id="finCaja"></div><div class="cf-host fcj-host" id="finMv" hidden></div><div class="cf-host fcj-host" id="finAnio" hidden></div><div class="cf-host fcj-host" id="finNom" hidden></div><div class="tb-host" id="finMov" hidden></div><div class="tb-host" id="finCta" hidden></div><div class="cf-host" id="finCf" hidden></div><div class="cf-host" id="finHis" hidden></div><div class="fin-aj" id="finAj" hidden></div></div>`;
   await col.init(); await tags.init(); seedTags();
   // importación inicial desde la hoja «Finanzas_Personales_v2» (lo que había en la web de Finanzas)
@@ -420,7 +425,7 @@ export async function mount(el) {
     saveOld: (id, c, s) => { const r = col.index.get(id); if (!r) return; r.cat = c === 'Sin clasificar' ? [] : [ensureTag('cat', c)]; r.sub = s === c ? [] : [ensureTag('sub', s)]; save(r); },
     go: (sec, keep) => { if (sec) { section = sec; syncHash(); } const q = keep && document.activeElement?.id === 'fcjQ' ? document.activeElement.selectionStart : null; render(); if (q != null) { const i = $('#fcjQ', root); i?.focus(); i?.setSelectionRange(q, q); } },
   });
-  CJ.setup({ go: () => { if (section === 'caja') render(); }, sync: nuevo => syncHash(nuevo), visible: () => section === 'caja' && location.hash.startsWith('#finanzas') }); CJ.bind($('#finCaja', el));
+  CJ.setup({ go: () => { if (enCaja()) render(); }, sync: nuevo => syncHash(nuevo), visible: () => enCaja() && location.hash.startsWith('#finanzas') }); CJ.bind($('#finCaja', el));
   FC.bind($('#finCaja', el), 'caja'); FC.bind($('#finMv', el), 'movs');
   tMov = buildMov($('#finMov', el)); tCta = buildCta($('#finCta', el));
   $('#finCf', el).addEventListener('click', e => { const b = e.target.closest('[data-cf],[data-cfm]'); if (!b) return; if (b.dataset.cfm) cfMeses = +b.dataset.cfm; else cfOpen.has(b.dataset.cf) ? cfOpen.delete(b.dataset.cf) : cfOpen.add(b.dataset.cf); render(); });
@@ -431,6 +436,7 @@ export async function mount(el) {
     else hisSel = b.dataset.hsel || null;
     render();
   });
+  el.querySelector('.fin-partes').addEventListener('click', e => { const b = e.target.closest('[data-parte]'); if (!b || !plainClick(e)) return; e.preventDefault(); const emp = b.dataset.parte === 'empresa'; if (emp === (section === 'empresa')) return; section = emp ? 'empresa' : personal; $('#finCaja', el).scrollTop = 0; render(); syncHash(true); });
   el.querySelector('.fin-tabs').addEventListener('click', e => { const b = e.target.closest('[data-sec]'); if (!b || !plainClick(e)) return; e.preventDefault(); route(b.dataset.sec); });
   on('change', d => { if (d.col === 'finanzas') render(); });
   on('cfg', d => { if (d.col === 'finanzas') render(); });
@@ -438,18 +444,19 @@ export async function mount(el) {
   let rzT; addEventListener('resize', () => { if (section !== 'cf' && section !== 'his') return; clearTimeout(rzT); rzT = setTimeout(render, 200); });
   render();
 }
+const enCaja = () => section === 'caja' || section === 'empresa';
 export function enter() { render(); }
-// #finanzas/movs · #finanzas/ctas · #finanzas/cf · #finanzas/his (se pueden abrir en otra pestaña)
-export function route(sub) { const [s, qs] = String(sub || '').split('?'); if (!['caja', 'movs', 'anio', 'nom', 'ctas', 'cf', 'his', 'aj'].includes(s)) return; section = s; if (s === 'movs' && qs !== undefined) FC.setQuery(qs); if (s === 'caja') CJ.setQuery(qs || ''); render(); syncHash(); }
-// la dirección guarda la pestaña y los filtros de Movimientos (#finanzas/movs?r=real&c=…) y la sección de Caja; con «nuevo», el botón Atrás vuelve a lo anterior
-function syncHash(nuevo) { if (!location.hash.startsWith('#finanzas')) return; const q = section === 'movs' ? FC.query() : section === 'caja' ? CJ.query() : ''; const h = '#finanzas/' + section + (q ? '?' + q : ''); if (location.hash !== h) history[nuevo === true ? 'pushState' : 'replaceState'](null, '', h); }
+// #finanzas/empresa · #finanzas/empresa?sec=facturas · #finanzas/caja (la de Personal) · #finanzas/movs · #finanzas/ctas · #finanzas/cf · #finanzas/his (se pueden abrir en otra pestaña)
+export function route(sub) { let [s, qs] = String(sub || '').split('?'); if (s === 'caja' && /(^|&)sec=/.test(qs || '')) s = 'empresa'; /* enlaces de antes */ if (!['empresa', 'caja', 'movs', 'anio', 'nom', 'ctas', 'cf', 'his', 'aj'].includes(s)) return; section = s; if (s === 'movs' && qs !== undefined) FC.setQuery(qs); if (s === 'empresa') CJ.setQuery(qs || ''); render(); syncHash(); }
+// la dirección guarda la pestaña y los filtros de Movimientos (#finanzas/movs?r=real&c=…) y la sección de Empresa; con «nuevo», el botón Atrás vuelve a lo anterior
+function syncHash(nuevo) { if (!location.hash.startsWith('#finanzas')) return; const q = section === 'movs' ? FC.query() : section === 'empresa' ? CJ.query() : ''; const h = '#finanzas/' + section + (q ? '?' + q : ''); if (location.hash !== h) history[nuevo === true ? 'pushState' : 'replaceState'](null, '', h); }
 export function leave() {}
 
 /* ---------- herramientas para el asistente ---------- */
 const desc = m => ({ id: m.id, nombre: m.nombre || '', tipo: tagName('tipo', first(m, 'tipo')), fecha: m.fecha, repeticion: tagName('rep', first(m, 'rep')), hasta: m.hasta || '', importe: +m.importe || 0, categoria: tagName('cat', first(m, 'cat')), subcategoria: tagName('sub', first(m, 'sub')), estado: tagName('estado', first(m, 'estado')), cuenta: tagName('cuenta', first(m, 'cuenta')), nota: m.nota || '' });
 export const agentDef = {
   nombre: 'Finanzas',
-  context: () => `Sección abierta: ${({ caja: 'Caja', movs: 'Movimientos', ctas: 'Cuentas y patrimonio', cf: 'Cashflow', his: 'Histórico', aj: 'Suscripciones y gastos' })[section]}. ${movs().length} movimientos y ${ctas().length} cuentas.`,
+  context: () => `Sección abierta: ${({ empresa: 'Empresa (caja, facturas, resultados, movimientos y remesas)', caja: 'Caja personal', movs: 'Movimientos', ctas: 'Cuentas y patrimonio', cf: 'Cashflow', his: 'Histórico', aj: 'Suscripciones y gastos' })[section]}. ${movs().length} movimientos y ${ctas().length} cuentas.`,
   tools: [
     { name: 'buscar_movimientos', label: 'Buscando movimientos', description: 'Busca movimientos (ingresos y gastos) por texto, categoría, tipo, estado y rango de fechas. Devuelve hasta 50 y los totales. Los recurrentes se listan una vez con su repetición.',
       input_schema: { type: 'object', properties: { texto: { type: 'string' }, categoria: { type: 'string' }, tipo: { type: 'string', enum: ['Ingreso', 'Egreso'] }, estado: { type: 'string', enum: ['Previsto', 'Real', 'No contar'] }, desde: { type: 'string', description: 'AAAA-MM-DD' }, hasta: { type: 'string', description: 'AAAA-MM-DD' } } },
