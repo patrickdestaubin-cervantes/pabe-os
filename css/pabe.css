@@ -281,7 +281,10 @@ tr:hover .tb-sel input,.tb-sel input:checked,th .tb-sel input,.tb-selrow .tb-sel
 .fin{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(20px + env(safe-area-inset-top)) clamp(16px,3vw,36px) 84px;overflow:hidden}
 .fin-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-right:220px;margin-bottom:8px}
 .fin-title h1{margin:0 0 6px;font-size:26px;font-weight:600;letter-spacing:-.01em}
-.fin-tabs{display:flex;gap:4px}
+.fin-partes{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;margin-bottom:10px}.fin-partes h1{margin:0}
+.fin-partes nav{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--soft)}
+.fin-partes nav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:120px;padding:0 20px;border-radius:9px;font-size:16px;font-weight:600;color:var(--mut);text-decoration:none}.fin-partes nav a:hover{color:var(--ink)}.fin-partes nav a.on{background:var(--ink);color:var(--bg)}
+.fin-tabs{display:flex;gap:4px}.fin-tabs[hidden]{display:none}
 .fin-tab{height:32px;padding:0 12px;border-radius:8px;font-size:14px;color:var(--mut)}.fin-tab:hover{background:var(--soft);color:var(--ink)}.fin-tab.on{background:var(--ink);color:var(--bg)}
 .fin-kpis{display:flex;gap:22px;flex-wrap:wrap}
 .fin-k{display:flex;flex-direction:column;align-items:flex-end}.fin-k span{font-size:12px;color:var(--mut)}.fin-k b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
