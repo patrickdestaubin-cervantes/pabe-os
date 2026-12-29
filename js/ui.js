@@ -6,6 +6,8 @@ export const plainClick = e => !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKe
 // Ventanitas emergentes (etiquetas, menús): siempre dentro de la parte visible de la pantalla,
 // también cuando el teclado del móvil o del iPad ocupa la mitad de abajo.
 // Se recolocan solas al abrirse/cerrarse el teclado; se desenganchan al cerrarse la ventanita.
+// Movimientos en orden «Hoy»: deja la línea de hoy a la vista, con lo último real encima y lo previsto debajo
+export function irHoy(host, linea) { if (linea) host.scrollTop += linea.getBoundingClientRect().top - host.getBoundingClientRect().top - host.clientHeight * .4; }
 export function fitPop(pop, anchor, { gap = 6, focusBottom = false } = {}) {
   const vv = window.visualViewport;
   const place = () => {

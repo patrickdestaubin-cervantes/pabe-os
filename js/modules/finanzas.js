@@ -436,7 +436,7 @@ export async function mount(el) {
     else hisSel = b.dataset.hsel || null;
     render();
   });
-  el.querySelector('.fin-partes').addEventListener('click', e => { const b = e.target.closest('[data-parte]'); if (!b || !plainClick(e)) return; e.preventDefault(); const emp = b.dataset.parte === 'empresa'; if (emp === (section === 'empresa')) return; section = emp ? 'empresa' : personal; $('#finCaja', el).scrollTop = 0; render(); syncHash(true); });
+  el.querySelector('.fin-partes').addEventListener('click', e => { const b = e.target.closest('[data-parte]'); if (!b || !plainClick(e)) return; e.preventDefault(); const emp = b.dataset.parte === 'empresa'; if (emp === (section === 'empresa')) return; section = emp ? 'empresa' : personal; $('#finCaja', el).scrollTop = 0; llegada(); render(); syncHash(true); });
   el.querySelector('.fin-tabs').addEventListener('click', e => { const b = e.target.closest('[data-sec]'); if (!b || !plainClick(e)) return; e.preventDefault(); route(b.dataset.sec); });
   on('change', d => { if (d.col === 'finanzas') render(); });
   on('cfg', d => { if (d.col === 'finanzas') render(); });
@@ -445,9 +445,10 @@ export async function mount(el) {
   render();
 }
 const enCaja = () => section === 'caja' || section === 'empresa';
-export function enter() { render(); }
+const llegada = () => { FC.llegada(); CJ.llegada(); }; // al entrar, los movimientos se abren en el día de hoy
+export function enter() { llegada(); render(); }
 // #finanzas/empresa · #finanzas/empresa?sec=facturas · #finanzas/caja (la de Personal) · #finanzas/movs · #finanzas/ctas · #finanzas/cf · #finanzas/his (se pueden abrir en otra pestaña)
-export function route(sub) { let [s, qs] = String(sub || '').split('?'); if (s === 'caja' && /(^|&)sec=/.test(qs || '')) s = 'empresa'; /* enlaces de antes */ if (!['empresa', 'caja', 'movs', 'anio', 'nom', 'ctas', 'cf', 'his', 'aj'].includes(s)) return; section = s; if (s === 'movs' && qs !== undefined) FC.setQuery(qs); if (s === 'empresa') CJ.setQuery(qs || ''); render(); syncHash(); }
+export function route(sub) { let [s, qs] = String(sub || '').split('?'); if (s === 'caja' && /(^|&)sec=/.test(qs || '')) s = 'empresa'; /* enlaces de antes */ if (!['empresa', 'caja', 'movs', 'anio', 'nom', 'ctas', 'cf', 'his', 'aj'].includes(s)) return; section = s; if (s === 'movs' && qs !== undefined) FC.setQuery(qs); if (s === 'empresa') CJ.setQuery(qs || ''); llegada(); render(); syncHash(); }
 // la dirección guarda la pestaña y los filtros de Movimientos (#finanzas/movs?r=real&c=…) y la sección de Empresa; con «nuevo», el botón Atrás vuelve a lo anterior
 function syncHash(nuevo) { if (!location.hash.startsWith('#finanzas')) return; const q = section === 'movs' ? FC.query() : section === 'empresa' ? CJ.query() : ''; const h = '#finanzas/' + section + (q ? '?' + q : ''); if (location.hash !== h) history[nuevo === true ? 'pushState' : 'replaceState'](null, '', h); }
 export function leave() {}
