@@ -41,12 +41,22 @@ export function unir({ est, con, per, hoy, tope }) {
     abre('personal', 'Personal', 'Personal', per.caja, per.colchon);
     const nomPer = [];
     for (const e of per.ev || []) { const x = { caja: 'personal', d: e.d < hoy ? hoy : e.d, t: e.t, v: +e.v, prev: !!e.p, src: e }; if (est && esNominaPersonal(e)) { x.nomina = true; nomPer.push(x); } else movs.push(x); }
+    const total = (a, d) => cent(a.filter(x => x.d === d).reduce((s, x) => s + x.v, 0)), fechas = a => [...new Set(a.map(x => x.d))].sort();
+    // La misma nómina con distinta fecha en cada caja (la empresa la ha movido y la personal aún no lo sabe): es una sola y manda la fecha de la empresa.
+    const solas = fechas(nomPer).filter(d => !total(nomEmp, d)), unidas = new Map();
+    for (const d of fechas(nomEmp).filter(d => !total(nomPer, d))) {
+      const cerca = solas.filter(p => Math.abs(total(nomPer, p) + total(nomEmp, d)) < 1 && Math.abs(Date.parse(p) - Date.parse(d)) <= 14 * 864e5)
+        .sort((a, b) => Math.abs(Date.parse(a) - Date.parse(d)) - Math.abs(Date.parse(b) - Date.parse(d)))[0];
+      if (cerca) { unidas.set(d, cerca); solas.splice(solas.indexOf(cerca), 1); }
+    }
+    const quitadas = new Set(unidas.values());
     for (const d of [...new Set([...nomEmp, ...nomPer].map(x => x.d))].sort()) {
-      const E = nomEmp.filter(x => x.d === d), P = nomPer.filter(x => x.d === d), sum = a => cent(a.reduce((s, x) => s + x.v, 0));
-      const emp = -sum(E), pers = sum(P);
+      if (quitadas.has(d)) continue;
+      const E = nomEmp.filter(x => x.d === d), P = nomPer.filter(x => x.d === (unidas.get(d) || d));
+      const emp = cent(-E.reduce((s, x) => s + x.v, 0)), pers = cent(P.reduce((s, x) => s + x.v, 0));
       // Hoy o antes: puede haber salido ya de una caja y no haberse apuntado aún en la otra; vale lo que dice cada una.
       // Más allá del último dato de la empresa no hay con qué comparar: vale la personal.
-      const propia = d <= hoy || d > hasta;
+      const propia = !unidas.has(d) && (d <= hoy || d > hasta);
       nominas.push({ d, emp, per: pers, dif: cent(pers - emp), ok: Math.abs(pers - emp) < 1, propia, lineas: E });
       if (propia) movs.push(...P);
       E.filter(x => !propia || x.src.movida).forEach(x => movs.push({ caja: 'personal', d, t: x.t, v: -x.v, prev: x.prev, nomina: true, src: { c: 'Trabajo', s: /paga extra/.test(norm(x.t)) ? 'Paga extra / bonus' : 'Nómina' } }));
