@@ -21,8 +21,8 @@ function dif(actual, oficial, menor, dec = 0) {
 const triple = (r, a, o, color) => `<td class="rnum"><span class="rreal ${color ? sg(r) : ''}">${eu(r)}</span><span class="rano ${color ? sg(a) : ''}">${eu(a)}</span><span class="roficial ${color && o < 0 ? 'neg' : ''}">of. ${eu(o)}</span></td>`;
 const doble = (r, t) => `<td class="rnum"><span class="rreal">ya realizado: ${euros(num(r))}</span><span class="rano">${euros(num(t))}</span></td>`;
 
-const V = { ent: 'estudio', ano: null, repartir: false, completo: true, abierta: null };
-try { V.completo = localStorage.getItem('pabe:resultados-vista') !== 'solo'; V.repartir = localStorage.getItem('pabe:resultados-repartir') === '1'; } catch (e) {}
+const V = { ent: 'estudio', ano: null, repartir: false, completo: true, abierta: null, trim: false };
+try { V.completo = localStorage.getItem('pabe:resultados-vista') !== 'solo'; V.repartir = localStorage.getItem('pabe:resultados-repartir') === '1'; V.trim = localStorage.getItem('pabe:resultados-trim') === '1'; } catch (e) {}
 const guarda = (k, v) => { try { localStorage.setItem('pabe:resultados-' + k, v); } catch (e) {} };
 
 const vistaProyectos = ano => `<div class="fctl rctl rproyecto-vista" role="group" aria-label="Vista de proyectos"><button type="button" class="pb" aria-pressed="${V.completo}" data-e="completo" data-v="1">Proyecto completo</button><button type="button" class="pb" aria-pressed="${!V.completo}" data-e="completo" data-v="">Solo ${esc(ano)}</button></div>`;
@@ -58,6 +58,31 @@ function cashflow(F) {
   return `<section><h2 class="fh rh">Cashflow del año</h2><p class="rhint">Con IVA, según entra y sale del banco.</p><div class="rchart" role="img" aria-label="Saldo a fin de mes: ${esc(F.map((m, i) => txt(i, ' ') + (O[i] == null ? '' : ', oficial ' + euros(O[i]))).join(', '))}"><div class="rchart-area"><i class="rchart-cero" style="bottom:${cero}%"></i>${F.map((m, i) => { const h = Math.abs(S[i]) / rg * 100; return `<div class="rchart-col" title="${esc(txt(i, ': ') + (O[i] == null ? '' : ' · oficial ' + euros(O[i])))}"><i class="rbar${S[i] < 0 ? ' rbar-neg' : ''}${m.estado !== 'real' && m.estado !== 'en curso' ? ' rbar-prev' : ''}" style="bottom:${S[i] < 0 ? cero - h : cero}%;height:${h}%"></i></div>`; }).join('')}<svg class="rchart-oficial" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${tramos.filter(t => t.length).map(t => `<polyline points="${t.join(' ')}"/>`).join('')}</svg></div><div class="rchart-ejes">${F.map(m => `<span>${esc(mes(m.mes))}</span>`).join('')}</div><div class="rchart-leyenda"><span><i class="rley-barra"></i>Barras: previsto actual</span><span>·</span><span><i class="rley-linea"></i>Línea: presupuesto oficial</span></div></div>
   <div class="rwrap"><table class="rtabla rcash"><thead><tr>${['Mes', 'Cobros', 'Pagos', 'Neto', 'Saldo fin de mes', 'Saldo oficial'].map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${F.map((m, i) => { const [k, t] = ESTADO[m.estado] || ESTADO.previsto; return `<tr class="${k === 'prev' ? 'rprev' : ''}"><th scope="row">${esc(mes(m.mes))} <span class="fchip rest rest-${k}">${t}</span></th><td class="rnum">${euros(num(m.cobros))}</td><td class="rnum">${euros(num(m.pagos))}</td><td class="rnum ${m.neto < 0 ? 'neg' : ''}">${euros(num(m.neto))}</td><td class="rnum rfuerte ${S[i] < 0 ? 'neg' : ''}">${euros(S[i])}</td><td class="rnum rsaldo-oficial">${eu(O[i])}</td></tr>`; }).join('')}</tbody></table></div></section>`;
 }
+// Desglose por trimestre, plegado. Cobros y pagos se suman de los meses; el resto viene en «trimestres» y nunca se reparte ni se estima aquí.
+const TRIM = ['1T', '2T', '3T', '4T'];
+export function trimestres(E) {
+  const T = TRIM.map(t => (E.trimestres || []).find(x => x?.t === t)), F = TRIM.map((_, i) => (E.cashflow || []).filter(m => Math.ceil(+String(m.mes).slice(5, 7) / 3) === i + 1)), r = E.resumen || {};
+  const estado = F.map(M => !M.length ? '' : M.every(m => m.estado === 'real') ? 'real' : M.every(m => m.estado !== 'real' && m.estado !== 'en curso') ? 'previsto' : 'en curso');
+  const cab = t => `<tr class="rtrim-cab"><th scope="rowgroup" colspan="6">${t}</th></tr>`;
+  // q: [previsto, real] de cada trimestre; el real solo se enseña si es distinto. Si los cuatro no suman el año, se dice la diferencia
+  const fila = (t, q, ano, { real, color, saldo, cls = '' } = {}) => {
+    const S = q.map(x => opc(x[0])), dd = !saldo && opc(ano) != null && S.every(n => n != null) ? S.reduce((a, b) => a + b, 0) - ano : 0;
+    const celda = (a, b) => `<td class="rnum"><span class="rano ${color && a ? sg(a) : ''}">${eu(a)}</span>${opc(a) != null && opc(b) != null && Math.abs(a - b) >= .01 ? `<span class="rreal">real ${eu(b)}</span>` : ''}</td>`;
+    return `<tr class="${cls}"><th scope="row">${esc(t)}${Math.abs(dd) >= 1 ? `<small class="rfooter-nota">Los trimestres suman ${euros(Math.abs(dd))} ${dd > 0 ? 'más' : 'menos'} que el año</small>` : ''}</th>${q.map(x => celda(...x)).join('')}${celda(ano, real)}</tr>`;
+  };
+  const hay = T.some(Boolean), res = (t, k, o) => fila(t, T.map(x => [x?.resumen?.[k + '_ano'], x?.resumen?.[k + '_real']]), r[k + '_ano'], { real: r[k + '_real'], ...o });
+  // un proyecto o una línea que no sale en la lista de un trimestre no tuvo movimiento: cuenta como cero. Si falta la lista entera, no se sabe
+  const lineas = (lista, id, a, b, o) => {
+    if (!T.some(x => x?.[lista]?.length)) return '';
+    const Y = E[lista] || [], N = [...new Set([...Y, ...T.flatMap(x => x?.[lista] || [])].map(x => x[id]))];
+    return N.map(n => { const y = Y.find(x => x[id] === n); return fila(n, T.map(x => { if (!x?.[lista]) return []; const l = x[lista].find(z => z[id] === n); return l ? [l[a], l[b]] : [0, 0]; }), y ? y[a] : null, { real: y?.[b], ...o }); }).join('');
+  };
+  const P = lineas('proyectos', 'nombre', 'margen_ano', 'margen_real', { color: 1 }), G = lineas('estructura', 'linea', 'ano', 'real');
+  const suma = k => F.map(M => [M.length ? M.reduce((s, m) => s + num(m[k]), 0) : null]), total = q => q.every(x => x[0] == null) ? null : q.reduce((s, x) => s + num(x[0]), 0);
+  const banco = (t, k, o) => { const q = suma(k); return fila(t, q, total(q), o); }, fin = F.map(M => [M.length ? M[M.length - 1].saldo_fin : null]);
+  const luis = (t, k) => { const q = T.map(x => [x?.cierre?.[k]]); return fila(t, q, q.every(x => opc(x[0]) != null) ? total(q) : null); }, notas = T.filter(x => x?.cierre?.nota);
+  return `${hay ? '' : '<p class="rhint">Todavía no hay ingresos, costes ni resultado por trimestre.</p>'}<div class="rwrap"><table class="rtabla rtrim" aria-label="Resultados por trimestre"><thead><tr><th scope="col">Concepto</th>${TRIM.map((t, i) => `<th scope="col">${t}${estado[i] ? `<small>${ESTADO[estado[i]][1]}</small>` : ''}</th>`).join('')}<th scope="col">Año</th></tr></thead><tbody>${hay ? cab('Resultado, sin IVA') + res('Ingresos', 'ingresos') + res('Costes directos de proyectos', 'costes_directos') + res('Margen de proyectos', 'margen') + res('Gastos de estructura', 'estructura') + res('Resultado', 'resultado', { color: 1, cls: 'rtrim-res' }) : ''}${P && cab('Contribución de cada proyecto') + P}${G && cab('Gastos de estructura') + G}${T.some(x => x?.cierre) ? cab('Cierres de Luis, por fecha de factura') + luis('Ingresos', 'ingresos') + luis('Gastos', 'gastos') : ''}${F.some(M => M.length) ? cab('Banco, con IVA') + banco('Cobros', 'cobros') + banco('Pagos', 'pagos') + banco('Neto', 'neto', { color: 1 }) + fila('Saldo al final', fin, fin[3][0], { color: 1, cls: 'rtrim-res', saldo: 1 }) : ''}</tbody></table></div>${notas.length ? `<ul class="rnotas">${notas.map(x => `<li>${x.t}: ${esc(x.cierre.nota)}</li>`).join('')}</ul>` : ''}`;
+}
 function bloques(E, D, ano) {
   const r = E.resumen || {}, f4 = (t, a, b, c) => `<span>${t}</span><span>${euros(num(a))}</span><span>${euros(num(b))}</span><span>${eu(c)}</span>`;
   return `<section class="rcards" aria-label="Resumen">${tarjeta('Real acumulado', 'real', r)}${tarjeta('Previsto a 31/12 (proyección actual)', 'ano', r)}${tarjeta('Presupuesto oficial', 'oficial', r, D.oficial_meta)}</section>
@@ -67,7 +92,8 @@ function bloques(E, D, ano) {
     return !l.detalle?.length ? `<div class="rfila rfila4">${c}</div>` : `<div><button type="button" class="rfila rfila4 rfila-b" aria-expanded="${o}" data-e="linea" data-v="e${i}">${c}</button>${o ? `<div class="mx-panel rdet">${l.detalle.map(d => `<div class="rfila rfila4">${f4(esc(d.nombre), d.real, d.ano, d.oficial)}</div>`).join('')}</div>` : ''}</div>`;
   }).join('')}<div class="rfila rfila4 rfila-total">${f4('Total', r.estructura_real, r.estructura_ano, r.estructura_oficial)}</div></div></section>
   ${E.fuera?.length ? `<section class="rfuera"><h2 class="fh rh">Fuera del resultado</h2><div class="rfila rfila-h"><span></span><span>Real</span><span>Año</span></div>${E.fuera.map(f => `<div class="rfila"><span>${esc(f.concepto)}</span><span>${euros(num(f.real))}</span><span>${euros(num(f.ano))}</span></div>`).join('')}</section>` : ''}
-  ${E.cashflow?.length ? cashflow(E.cashflow) : ''}`;
+  ${E.cashflow?.length ? cashflow(E.cashflow) : ''}
+  ${E.cashflow?.length || E.trimestres?.length ? `<section><button type="button" class="gestion-toggle rtoggle" role="switch" aria-checked="${V.trim}" data-e="trim"><i class="gestion-track"></i>Ver por trimestres</button>${V.trim ? trimestres(E) : ''}</section>` : ''}`;
 }
 
 export const titulo = 'Resultados';
@@ -85,6 +111,7 @@ export function clic(b, C) {
   if (e === 'ent' || e === 'ano') { V[e] = v; V.abierta = null; }
   else if (e === 'completo') { V.completo = !!v; guarda('vista', v ? 'completo' : 'solo'); }
   else if (e === 'repartir') { V.repartir = !V.repartir; guarda('repartir', V.repartir ? '1' : '0'); }
+  else if (e === 'trim') { V.trim = !V.trim; guarda('trim', V.trim ? '1' : '0'); }
   else if (e === 'linea') V.abierta = V.abierta === v ? null : v;
   C.pinta();
 }

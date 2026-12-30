@@ -254,6 +254,8 @@ button.frow{cursor:pointer}
 .rtabla tfoot th,.rtabla tfoot td{border-bottom:0;border-top:1px solid var(--line)}
 .rtabla tfoot .rtotal th,.rtabla tfoot .rtotal td{border-top:1px solid var(--ink);font-weight:700}
 .rfooter-nota{display:block;font-size:11px;font-weight:400;color:var(--mute)}
+.rtrim{min-width:680px;margin-top:10px}.rtrim .rtrim-cab th{padding-top:18px;font:600 11px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}.rtrim td:last-child,.rtrim-res th,.rtrim-res td{font-weight:600}.rtrim .rreal{font-size:11px;font-weight:400}
+.rwrap+.rnotas{margin-top:10px}
 .rfila{display:grid;grid-template-columns:minmax(0,1fr) 104px 104px;gap:4px 10px;align-items:baseline;width:100%;padding:9px 6px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:14px;font-variant-numeric:tabular-nums;text-align:left}
 .rfila.rfila4{grid-template-columns:minmax(0,1fr) repeat(3,104px);min-width:520px}
 .rfila>span:nth-child(n+2){text-align:right;white-space:nowrap}
@@ -417,6 +419,7 @@ button.frow{cursor:pointer}
  .mv-tags{gap:8px 6px;margin:3px 0}
  .fexcel{display:inline-flex;align-items:center}
  .rfila-b{align-items:center}
+ .rtrim th:first-child{position:sticky;left:0;z-index:1;width:112px;min-width:112px;background:var(--bg)}.rtrim .rtrim-cab th{position:static}.rtrim tbody th{font-size:12px}
 }
 }
 @keyframes cw-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
