@@ -117,6 +117,13 @@ function personalUnida(X) {
   return { ...X.per, ev };
 }
 
+// Nóminas cobradas en el año hasta un día, de las previstas en todo el año: las mismas cuentas que Personal > Nóminas (la extraordinaria no se cuenta)
+function acumulado(X, d) {
+  const A = X.per?.nom?.find(a => String(a.y) === d.slice(0, 4)); if (!A) return '';
+  const s = f => A.pagos.reduce((t, p) => t + (f(p) ? +p.v : 0), 0);
+  return `Acumulado ${A.y}: ${eur(s(p => p.d <= d))} de ${eur(s(() => true))}`;
+}
+
 /* ---------- pantalla: el mismo formato que la web de la caja de empresa ---------- */
 const VISTAS = [['estudio', 'Estudio'], ['constructora', 'Constructora']];
 const vista = () => enPersonal ? 'personal' : uiPrefs.get('fin-cajas')?.v === 'constructora' ? 'constructora' : 'estudio';
@@ -208,7 +215,7 @@ function pintaCaja(el, personales) {
   // con datos nuevos una línea puede cambiar de sitio: se cierra lo abierto para no enviar una petición sobre otra
   const sello = [v, E?.act, E?.actCon, X?.per?.gen, hoyLocal()].join('|'); if (sello !== S.sello) S = { ...S, sello, ui: null, abierta: null };
   const caja = v === 'constructora' ? 'constructora' : 'actual', pets = !X?.e || v === 'personal' ? [] : (E.pet || []).filter(p => p.caja === caja), espera = pets.filter(p => p.estado === 'pendiente');
-  const o = c && pintar(c, { peticiones: pets, ui: S.ui, gestion, abierta: S.abierta, anim: S.anim, chip: ps => BUZ.chip(ps, autor()), titulo: v === 'personal' ? 'Categoría' : 'Proyecto' });
+  const o = c && pintar(c, { peticiones: pets, ui: S.ui, gestion, abierta: S.abierta, anim: S.anim, chip: ps => BUZ.chip(ps, autor()), acumulado: d => acumulado(X, d), titulo: v === 'personal' ? 'Categoría' : 'Proyecto' });
   S.anim = false; S.lineas = o?.lineas || []; const g = gestion && v !== 'personal';
   // al volver a pintar se conserva lo que estaba abierto, el foco y la posición
   const y = el.scrollTop, act = document.activeElement, foco = el.contains(act) ? { ta: act.matches('textarea'), linea: act.dataset.linea } : null, rev = S.v === v && el.querySelector('.cw-sug')?.open;
@@ -238,7 +245,7 @@ function pintaCaja(el, personales) {
   if (ta && (foco?.ta || S.enfoca)) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   else if (foco?.linea) el.querySelector(`[role="button"][data-linea="${foco.linea}"]`)?.focus({ preventScroll: true });
   S.enfoca = false;
-  if (va && o) { const i = o.lineaDe(va); if (i >= 0) { va = null; const l = el.querySelector(`[data-bz-l="${i}"]`); irHoy(el, l); l?.classList.add('bz-aqui'); } }
+  if (va && o) { const p0 = va, i = o.lineaDe(va); if (i >= 0) { va = null; const l = el.querySelector(`[data-bz-l="${i}"]`), gr = o.lineas[i].grupo?.d; if (!l && gr) { va = p0; S.abierta = gr; return pintaCaja(el, personales); } irHoy(el, l); l?.classList.add('bz-aqui'); } }
 }
 
 /* ---------- acciones ---------- */
@@ -265,7 +272,8 @@ function accion(b, key) {
     envia(linea(key), ui.accion, ui.texto).then(() => { if (S.ui === env) pon(null); else H.go?.(null); }, () => { if (S.ui === env) pon({ ...ui, error: true }); });
   }
 }
-const alterna = k => pon(null, { anim: S.abierta !== k, abierta: S.abierta === k ? null : k });
+// al cerrar una línea de dentro de un grupo, el grupo sigue abierto
+const alterna = k => { const g = /g/.test(k) ? null : linea(k)?.grupo?.[k[0]] || null, cierra = S.abierta === k || (/g/.test(k) && S.abierta && linea(S.abierta)?.grupo?.[k[0]] === k); pon(null, { anim: !cierra, abierta: cierra ? g : k }); };
 const cambia = v => { S = { ...S, ui: null, abierta: null }; uiPrefs.set('fin-cajas', { v }); H.go?.(null); };
 export function bind(el) {
   el.addEventListener('click', e => {

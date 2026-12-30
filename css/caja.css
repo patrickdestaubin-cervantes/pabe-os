@@ -407,6 +407,12 @@ button.frow{cursor:pointer}
 @keyframes cw-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.cw .mx-anim{animation:none}.cw .gestion-track,.cw .gestion-track::after{transition:none}}
 
+/* Nóminas del mismo mes en una línea: el acumulado del año debajo y, al pulsarla, los pagos que suma */
+.cw .nom-ac{grid-column:1/-1;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.cw .it.nom-det{grid-column:1/-1;font-size:13px;margin:2px 0 8px;padding-left:12px;border-left:2px solid var(--line)}
+.cw .it.nom-det .mchip{display:none}
+.cw .pj>.nom-det{padding-left:12px;border-left:2px solid var(--line)}
+
 /* Buzón: mensajes de Berna y de Patrick, a la derecha. El rojo solo quiere decir «hay un mensaje». */
 .cw .bz-chip{position:relative;display:inline-flex;align-items:center;gap:3px;vertical-align:1px;margin-left:4px;padding:1px 6px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--mute);font:600 11px/1.5 var(--sans);cursor:pointer}
 .cw .bz-chip.bz-rojo{background:#d93025;border-color:#d93025;color:#fff}
