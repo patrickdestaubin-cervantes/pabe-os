@@ -94,24 +94,25 @@ function porProyecto(movs, linea, titulo) {
   const L = Object.values(g).sort((a, b) => PJEND.indexOf(a.n) - PJEND.indexOf(b.n) || a.ms[0].d - b.ms[0].d);
   const f = d => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? '2-digit' : undefined });
   return `<div class="pjsum"><div class="pjr pjhd"><span>${titulo}</span><span>Entra</span><span>Sale</span><span>Neto</span></div>` + L.map((p, i) => `<div class="pjr"><span><button type="button" class="pjl" data-ir="cwPj${i}">${esc(p.n)}</button></span><span class="pos">${p.in ? sg(p.in) : '–'}</span><span class="neg">${p.out ? eur(p.out) : '–'}</span><span class="${p.in + p.out < 0 ? 'neg' : 'pos'}"><b>${sg(p.in + p.out)}</b></span></div>`).join('') + '</div>'
-    + L.map((p, i) => `<div class="pj" id="cwPj${i}"><div class="pjt"><b>${esc(p.n)}</b><span>${p.in ? `entra <span class="pos">${sg(p.in)}</span>` : ''}${p.in && p.out ? ' · ' : ''}${p.out ? `sale <span class="neg">${eur(p.out)}</span>` : ''}</span></div>` + p.ms.map(m => { const key = 'p' + m.k, a = linea.attrs(m, key); return `<div class="pjm"><span class="d"${a[1]}>${f(m.d)}</span><span class="${m.estado === 'previsto' ? 'p' : ''}"${a[0]}>${esc(m.concepto || '')}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}"${a[1]}>${sg(m.v)}${linea.dot(m)}</span>${linea(m, key)}</div>`; }).join('') + '</div>').join('');
+    + L.map((p, i) => `<div class="pj" id="cwPj${i}"><div class="pjt"><b>${esc(p.n)}</b><span>${p.in ? `entra <span class="pos">${sg(p.in)}</span>` : ''}${p.in && p.out ? ' · ' : ''}${p.out ? `sale <span class="neg">${eur(p.out)}</span>` : ''}</span></div>` + p.ms.map(m => { const key = 'p' + m.k, a = linea.attrs(m, key); return `<div class="pjm"><span class="d"${a[1]}>${f(m.d)}</span><span class="${m.estado === 'previsto' ? 'p' : ''}"${a[0]}>${esc(m.concepto || '')}${linea.msg(m)}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}"${a[1]}>${sg(m.v)}${linea.dot(m)}</span>${linea(m, key)}</div>`; }).join('') + '</div>').join('');
 }
 
 /* ---------- la caja ----------
    c = { disponible, colchon, fecha_txt, movimientos, desglose?, hoy?: [[texto, importe, clase]], iniciales? } */
-export function pintar(c, { peticiones: pets = [], ui = null, gestion = false, abierta = null, anim = false, titulo = 'Proyecto' } = {}) {
+export function pintar(c, { peticiones: pets = [], ui = null, gestion = false, abierta = null, anim = false, titulo = 'Proyecto', chip = () => '' } = {}) {
   const fin = HZ(), movs = (c.movimientos || []).map(m => ({ ...m, d: pd(m.fecha), v: +m.importe })).filter(m => m.d && isFinite(m.v) && m.d <= fin).sort((a, b) => a.d - b.d);
   const refN = {}; movs.forEach((m, i) => { m.k = i; const r = String(m.ref || '').trim(); if (r) { const k = idCaja(m.caja) + r; refN[k] = (refN[k] || 0) + 1; } });
   const v = { gestion, abierta, anim }, linea = (m, key) => lineaHTML(m, key, pets, ui, refN, v);
   linea.attrs = (m, key) => gestion || sinAcciones(m) ? ['', ''] : [` data-linea="${esc(key)}" role="button" tabindex="0" aria-expanded="${abierta === key}"`, ` data-linea="${esc(key)}"`];
   linea.dot = m => !gestion && !sinAcciones(m) && tienePendiente(m, petsDe(m, pets, refN)) ? '<i class="pdot" role="img" aria-label="Pendiente" title="Pendiente"></i>' : '';
+  linea.msg = m => m.caja === 'personal' ? '' : chip(petsDe(m, pets, refN)); // marca de mensajes, junto al concepto
   const activas = movs.filter(m => !sinAcciones(m)), vistas = new Set(movs.flatMap(m => petsDe(m, pets, refN)));
   const emitir = activas.filter(m => fichaDe(m) && (porEmitir(m) || pendiente(petsDe(m, pets, refN), 'emitir_factura')));
   const pagarHoy = activas.filter(m => tipoDe(m) === 'pago' && (m.d <= today() || pendiente(petsDe(m, pets, refN), 'pagar_urgente')));
   const trabajo = (ms, pre) => ms.map(m => `<div class="trabajo-linea"><b>${esc(m.concepto || '')}</b><span class="trabajo-importe">${dinero.format(m.v)} €</span>${lineaHTML(m, pre + m.k, pets, ui, refN, { gestion: true })}</div>`).join('');
   const col = +c.colchon || 0, inicio = +c.disponible || 0;
   const out = {
-    lineas: movs, nPendientes: activas.filter(m => tienePendiente(m, petsDe(m, pets, refN))).length + pets.filter(p => p.estado === 'pendiente' && !vistas.has(p)).length,
+    lineas: movs, lineaDe: p => movs.findIndex(m => petsDe(m, pets, refN).includes(p)), nPendientes: activas.filter(m => tienePendiente(m, petsDe(m, pets, refN))).length + pets.filter(p => p.estado === 'pendiente' && !vistas.has(p)).length,
     accesos: activas.some(m => fichaDe(m) || pagoDe(m)), nEmitir: emitir.length, nPagarHoy: pagarHoy.length, emitir: trabajo(emitir, 'e'), pagarHoy: trabajo(pagarHoy, 'h'),
     sub: `Próximos 3 meses (hasta el ${fin.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}) · saldo al cierre de cada día si todo se cobra y se paga en la fecha prevista · dato de ${c.fecha_txt || 'fecha sin indicar'}${col ? ' · colchón ' + eur(col) : ''}`,
   };
@@ -133,7 +134,7 @@ export function pintar(c, { peticiones: pets = [], ui = null, gestion = false, a
     s += g.ms.reduce((a, m) => a + m.v, 0);
     const disp = s - pendingOn(g.d);
     const its = [...g.ms].sort((a, b) => b.v - a.v).map(m => { const key = 'd' + m.k, a = linea.attrs(m, key);
-      return `<span class="${m.estado === 'previsto' ? 'p' : ''}"${a[0]}>${esc(m.concepto || '')}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}"${a[1]}>${sg(m.v)}${linea.dot(m)}</span>${etiquetasHTML(m, 1)}${linea(m, key)}`; }).join('');
+      return `<span class="${m.estado === 'previsto' ? 'p' : ''}" data-bz-l="${m.k}"${a[0]}>${esc(m.concepto || '')}${linea.msg(m)}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}"${a[1]}>${sg(m.v)}${linea.dot(m)}</span>${etiquetasHTML(m, 1)}${linea(m, key)}`; }).join('');
     const sal = c.unSaldo ? `<span class="sal-disponible"><small>Caja</small><strong>${eur(s)}</strong></span>`
         : `<span class="sal-real"><small>Caja real</small><span>${eur(s)}</span></span><span class="sal-disponible"><small>Caja disponible</small><strong>${eur(disp)}</strong></span>`;
     h += `<div class="tday ${cls(disp)}"><div class="dt">${fdl(g.d)}<small>${wd(g.d)}</small></div><div class="it">${its}</div><div class="sal sal-detalle">${sal}</div></div>`;

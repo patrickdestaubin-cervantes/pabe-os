@@ -2,7 +2,7 @@
 // Las dos están separadas del todo. El único punto de contacto son las nóminas líquidas de Patrick y Berna: salen de la empresa y entran en Personal.
 // Empresa: tablas «caja_empresa» y «caja_peticiones» de la nube de PABE; solo las ven Patrick y Berna. La caja no se cambia desde aquí: se piden cambios.
 // Personal: lo que ya trae fincaja.js. El aparato de Patrick deja una copia en la colección «finanzas» para que Berna vea lo mismo.
-import { collection, uiPrefs, kv } from '../store.js';
+import { collection, uiPrefs, kv, on } from '../store.js';
 import { supa } from '../supa.js';
 import { space } from '../space.js';
 import { plainClick, irHoy } from '../ui.js';
@@ -14,6 +14,7 @@ import * as FAC from './emp-facturas.js';
 import * as RES from './emp-resultados.js';
 import * as MOV from './emp-movimientos.js';
 import * as REM from './emp-remesas.js';
+import * as BUZ from './emp-buzon.js';
 
 const col = collection('finanzas');
 const COPIA = 'caja-personal';
@@ -33,6 +34,7 @@ export function setQuery(qs) { const { sec: s, ...f } = Object.fromEntries(new U
 let H = {};
 export function setup(h) {
   H = h; const v = () => { if (document.visibilityState === 'visible' && H.visible()) { refresh(); H.personal?.(); } };
+  on('ui', d => { if (d.key === 'caja-vistos') { BUZ.olvida(); if (raiz) H.go?.(null); } }); // lo visto en otro dispositivo
   document.addEventListener('visibilitychange', v); setInterval(v, 5 * 60e3);
 }
 let E = null, errE = '', ultimo = 0, trayendo = false, copia = null, copiando = false;
@@ -41,11 +43,11 @@ try { E = JSON.parse(localStorage.getItem('pabe:caja-empresa') || 'null'); } cat
 /* ---------- datos ---------- */
 const CAMPOS = 'id,created_at,caja,ref,fecha,concepto,importe,accion,texto,autor,estado,respuesta';
 async function leer() {
-  const desde = new Date(Date.now() - 60 * 864e5).toISOString();
-  const [cajas, pet] = await Promise.all([supa.rest('/caja_empresa?select=owner,id,data,updated_at,leido_at'), supa.rest(`/caja_peticiones?select=${CAMPOS}&created_at=gte.${desde}&order=created_at.desc`)]);
+  const desde = new Date(Date.now() - 365 * 864e5).toISOString();
+  const [cajas, pet, fm, rm] = await Promise.all([supa.rest('/caja_empresa?select=owner,id,data,updated_at,leido_at'), supa.rest(`/caja_peticiones?select=${CAMPOS}&created_at=gte.${desde}&order=created_at.desc`), supa.rest(`/facturas_marcas?select=${MARCA_F}&order=created_at.desc`), supa.rest(`/remesas_marcas?select=${MARCA_R}&order=created_at.desc`)]);
   const est = cajas?.find(c => c.id === 'actual'), con = cajas?.find(c => c.id === 'constructora');
   if (!est) throw new Error('vacia');
-  return { dueno: est.owner, est: est.data, con: con?.data || null, act: est.updated_at, actCon: con?.updated_at, copia: est.leido_at, pet: pet || [] };
+  return { dueno: est.owner, est: est.data, con: con?.data || null, act: est.updated_at, actCon: con?.updated_at, copia: est.leido_at, pet: pet || [], fm: fm || [], rm: rm || [] };
 }
 const guardar = () => { try { localStorage.setItem('pabe:caja-empresa', JSON.stringify(E)); } catch (e) {} };
 export async function refresh() {
@@ -87,6 +89,7 @@ async function traeDocs(ya) {
 const lleva = () => supa.rest('/rpc/empresa_enviar', { method: 'POST', body: '{}' });
 async function marcar(tabla, fila) {
   const [m] = await supa.rest(`/${tabla}?select=${tabla === 'facturas_marcas' ? MARCA_F : MARCA_R}`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ owner: D.dueno, ...fila }) });
+  const c = tabla === 'facturas_marcas' ? 'fm' : 'rm'; if (E) { E[c] = [m, ...(E[c] || [])]; guardar(); } // también en el buzón
   marcas++; D = { ...D, [tabla]: [m, ...D[tabla]] }; kv.set('empresa-docs', D).catch(() => {});
   lleva().then(() => traeDocs(true)).catch(() => {});
 }
@@ -158,6 +161,7 @@ const sugiere = (X, abierta) => { const a = sugerencias(X); return `<details cla
 const navSec = () => `<nav class="seccion-tabs" aria-label="Sección">${SECS.map(([k, t]) => `<a href="#finanzas/empresa${k === 'caja' ? '' : '?sec=' + k}" data-sec-caja="${k}"${k === sec ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 const contexto = () => ({
   fac: D.d['facturas|actual'], res: D.d['resultados|actual'], mov: D.d['movimientos|actual'], rem: Object.keys(D.d).filter(k => k.startsWith('remesa|')).map(k => ({ id: k.slice(7), data: D.d[k] })),
+  enRojo: ms => BUZ.enRojo(ms, autor()), chipMov: id => BUZ.chip((E?.pet || []).filter(p => p.caja === 'actual' && p.ref === id), autor()),
   facM: D.facturas_marcas, remM: D.remesas_marcas, marcar, recarga: () => traeDocs(true),
   // nuevo: 1 = otra consulta (el botón Atrás vuelve a la anterior) · 2 = ir a la línea de hoy · 3 = más filas por encima, sin que se mueva lo que se está leyendo
   pinta: (foco, nuevo) => { const abajo = raiz.scrollHeight - raiz.scrollTop; if (nuevo === 1 || nuevo === 2) { raiz.scrollTop = 0; llega = true; } H.go?.(null); H.sync?.(nuevo === 1); if (nuevo === 3) raiz.scrollTop = raiz.scrollHeight - abajo; if (foco) raiz.querySelector(foco)?.focus({ preventScroll: true }); },
@@ -184,14 +188,27 @@ function pintaSeccion(el) {
 }
 const abreSec = (s, f) => { sec = s; if (s === 'movimientos') MOV.filtra(f || {}); raiz.scrollTop = 0; llega = true; H.go?.(null); H.sync?.(true); };
 
-export function render(el, personales) {
+// Buzón: a la derecha, en todas las secciones de Empresa. En Personal no hay mensajes
+const buzon = el => BUZ.pinta(el.parentElement, { E, yo: autor(), oculto: enPersonal, go: () => H.go?.(null), ver });
+let va = null; // línea a la que se va desde el buzón
+function ver({ p, f, r }) {
+  if (f || r) { abreSec(f ? 'facturas' : 'remesas'); llega = false; const q = (f ? FAC : REM).ve(p, contexto()); H.go?.(null); return irHoy(raiz, raiz.querySelector(q)); }
+  va = p; sec = 'caja'; S = { ...S, ui: null, abierta: null }; const v = p.caja === 'constructora' ? 'constructora' : 'estudio';
+  if (vista() !== v) uiPrefs.set('fin-cajas', { v }); H.go?.(null); H.sync?.(true);
+  if (va) { va = null; // ya no está en los próximos 3 meses: se busca en Movimientos
+    const m = p.caja === 'actual' && (D.d['movimientos|actual']?.movimientos || []).find(x => x.id === p.ref);
+    abreSec('movimientos', { q: (m ? m.concepto : String(p.concepto || '').split(' · ')[0]).trim() }); }
+}
+
+export function render(el, personales) { pintaCaja(el, personales); buzon(el); }
+function pintaCaja(el, personales) {
   raiz = el; enPersonal = !!personales; if (!enCaja()) { quita?.disconnect(); quita = null; S = { ...S, v: '', ui: null, abierta: null }; if (!guardados || Date.now() - ultimoD > 5 * 60e3) traeDocs(); return pintaSeccion(el); }
   pintado = '';
   const X = datos(), v = vista(), list = [], c = datosVista(X, v, list);
   // con datos nuevos una línea puede cambiar de sitio: se cierra lo abierto para no enviar una petición sobre otra
   const sello = [v, E?.act, E?.actCon, X?.per?.gen, hoyLocal()].join('|'); if (sello !== S.sello) S = { ...S, sello, ui: null, abierta: null };
   const caja = v === 'constructora' ? 'constructora' : 'actual', pets = !X?.e || v === 'personal' ? [] : (E.pet || []).filter(p => p.caja === caja), espera = pets.filter(p => p.estado === 'pendiente');
-  const o = c && pintar(c, { peticiones: pets, ui: S.ui, gestion, abierta: S.abierta, anim: S.anim, titulo: v === 'personal' ? 'Categoría' : 'Proyecto' });
+  const o = c && pintar(c, { peticiones: pets, ui: S.ui, gestion, abierta: S.abierta, anim: S.anim, chip: ps => BUZ.chip(ps, autor()), titulo: v === 'personal' ? 'Categoría' : 'Proyecto' });
   S.anim = false; S.lineas = o?.lineas || []; const g = gestion && v !== 'personal';
   // al volver a pintar se conserva lo que estaba abierto, el foco y la posición
   const y = el.scrollTop, act = document.activeElement, foco = el.contains(act) ? { ta: act.matches('textarea'), linea: act.dataset.linea } : null, rev = S.v === v && el.querySelector('.cw-sug')?.open;
@@ -221,6 +238,7 @@ export function render(el, personales) {
   if (ta && (foco?.ta || S.enfoca)) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   else if (foco?.linea) el.querySelector(`[role="button"][data-linea="${foco.linea}"]`)?.focus({ preventScroll: true });
   S.enfoca = false;
+  if (va && o) { const i = o.lineaDe(va); if (i >= 0) { va = null; const l = el.querySelector(`[data-bz-l="${i}"]`); irHoy(el, l); l?.classList.add('bz-aqui'); } }
 }
 
 /* ---------- acciones ---------- */
@@ -253,6 +271,7 @@ export function bind(el) {
   el.addEventListener('click', e => {
     const q = s => e.target.closest(s); let b;
     if ((b = q('[data-sec-caja],[data-emp]'))) { if (!plainClick(e)) return; e.preventDefault(); return b.dataset.secCaja ? abreSec(b.dataset.secCaja) : abreSec('movimientos', Object.fromEntries(new URLSearchParams(b.hash.split('?')[1]))); }
+    if ((b = q('[data-bz]'))) return BUZ.abre(b.dataset.bz.split(' '));
     if (!enCaja()) { if ((b = q('button[data-e]'))) modulo().clic(b, contexto()); return; }
     if ((b = q('[data-caja]'))) { e.preventDefault(); return cambia(b.dataset.caja); }
     if (q('[data-gestion]')) { gestion = !gestion; try { localStorage.setItem('pabe:caja-gestion', gestion ? '1' : '0'); } catch (x) {} return pon(null, { abierta: null }); }

@@ -44,6 +44,8 @@ export function html(C) {
   return act.map(r => `<section class="rm-actual" aria-label="${esc(r.nombre)}"><div class="rm-cab"><h2>${esc(r.nombre)}</h2>${estado(r.estado)}</div><div class="sub">${cuando(r)}</div>${detalle(r, M)}</section>`).join('')
     + (otras.length ? `<section aria-label="Otras remesas">${act.length ? '<h3 class="fh">Otras remesas</h3>' : ''}${otras.map(r => { const o = V.abiertas.has(r.id); return `<div><button type="button" class="frow" aria-expanded="${o}" data-e="abrir" data-r="${esc(r.id)}"><span class="fmain"><span class="fnom">${esc(r.nombre)}</span><span class="fmeta">${estado(r.estado)}<span>${cuando(r)}</span></span></span><span class="fimp">${euros(totales(r, M).total)}</span></button>${o ? `<div class="rm-detalle">${detalle(r, M)}</div>` : ''}</div>`; }).join('')}</section>` : '');
 }
+// desde el buzón: abre la remesa del mensaje
+export function ve({ remesa_id }) { V.abiertas.add(remesa_id); return `[data-t="rem"][data-r="${CSS.escape(remesa_id)}"]`; }
 export function clic(b, C) {
   const { e, r, p, a } = b.dataset;
   if (e === 'abrir') { V.abiertas.has(r) ? V.abiertas.delete(r) : V.abiertas.add(r); return C.pinta(); }
