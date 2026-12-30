@@ -6,7 +6,7 @@ import { euros2 as euros } from './emp-formato.js';
 const PASO = 100, t = v => String(v ?? '').trim(), num = v => v == null || v === '' || !Number.isFinite(+v) ? null : +v;
 // elegido: lo que se ha puesto en el desplegable y aún no se ha guardado · abiertas: filas con respuesta o facturas que se están cambiando
 const V = { elegido: new Map(), abiertas: new Set(), enviando: new Set(), error: new Set(), limite: PASO };
-const fila = (x, i, pre) => ({ id: t(x.id), k: t(x.id) || pre + i, origen: t(x.origen), fecha: t(x.fecha).slice(0, 10), proveedor: t(x.proveedor), concepto: t(x.concepto), importe: num(x.importe), proyecto: t(x.proyecto), propuesta: t(x.propuesta), motivo: t(x.motivo) });
+const fila = (x, i, pre) => ({ id: t(x.id), k: t(x.id) || pre + i, origen: t(x.origen), fecha: t(x.fecha).slice(0, 10), proveedor: t(x.proveedor), concepto: t(x.concepto), importe: num(x.importe), proyecto: t(x.proyecto), propuesta: t(x.propuesta), motivo: t(x.motivo), tipo: t(x.tipo) });
 let cache = {};
 export function leer(C) {
   const r = C.mov?.revision; if (!r || typeof r !== 'object') return null;
@@ -41,9 +41,9 @@ export function porConfirmar(C, D) {
 export const proyectosF = (C, D) => { const R = respuestas(C), n = new Map(); D.facturas.forEach(f => { const p = actual(f, R); if (p) n.set(p, (n.get(p) || 0) + 1); }); return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')); };
 export function facturas(C, D, proys, q, plano) {
   const R = respuestas(C), L = D.facturas.filter(f => (!proys.length || proys.includes(actual(f, R))) && (!q || [f.proveedor, f.concepto, actual(f, R)].some(x => plano(x).includes(q)))).sort((a, b) => b.fecha.localeCompare(a.fecha)), quedan = L.length - V.limite;
-  return `<p class="fmostrando" aria-live="polite">${L.length} ${L.length === 1 ? 'factura' : 'facturas'} · ${euros(L.reduce((s, f) => s + (f.importe || 0), 0))}</p>${!L.length ? '<div class="empty">Ninguna factura con estos filtros.</div>' : `<ul class="mlista" aria-label="Facturas">${L.slice(0, V.limite).map(f => {
+  return `<p class="fmostrando" aria-live="polite">${L.length} ${L.length === 1 ? 'factura' : 'facturas'}</p>${!L.length ? '<div class="empty">Ninguna factura con estos filtros.</div>' : `<ul class="mlista" aria-label="Facturas">${L.slice(0, V.limite).map(f => {
     const p = R.get(f.id), pr = actual(f, R);
-    return caja(f, `${nota(f.proveedor && f.concepto)}<div class="rv-pie">${esperando(p) || p?.estado === 'rechazada' ? respuesta(p) : ''}${V.abiertas.has(f.k) ? elige(f, pr, D, 1) : `<span class="mv-tags"><span class="mchip mchip-neutro">${esc(pr || 'Sin proyecto')}</span>${cambiar(f)}</span>`}</div>`);
+    return caja(f, `${nota([/^(venta|abono)$/.test(f.tipo) && (f.tipo === 'venta' ? 'Venta' : 'Abono'), f.proveedor && f.concepto].filter(Boolean).join(' · '))}<div class="rv-pie">${esperando(p) || p?.estado === 'rechazada' ? respuesta(p) : ''}${V.abiertas.has(f.k) ? elige(f, pr, D, 1) : `<span class="mv-tags"><span class="mchip mchip-neutro">${esc(pr || 'Sin proyecto')}</span>${cambiar(f)}</span>`}</div>`);
   }).join('')}</ul>${quedan > 0 ? `<button type="button" class="pb mmas" data-e="masf">Ver ${Math.min(PASO, quedan)} más (quedan ${quedan})</button>` : ''}`}`;
 }
 export const alPrincipio = () => { V.limite = PASO; };
