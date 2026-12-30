@@ -313,6 +313,9 @@ button.frow{cursor:pointer}
 .mv-tags{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 .mv-tags small,.mv-n{color:var(--mute);font-size:11px}
 .mv-n{grid-column:2/-1;overflow-wrap:anywhere}
+.rv-pie{grid-column:2/-1;display:grid;gap:6px;margin-top:4px}
+.rv-form select{flex:1 1 170px;max-width:280px;min-width:0;min-height:34px;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font:14px/1.2 var(--sans)}
+.rv-pie .mv-tags{grid-column:auto}
 .mv-prev{border-left:2px dashed var(--mute);padding-left:8px}
 .mv-prev .mv-c{font-style:italic;color:var(--mute)}
 .mv-prev .mv-i{font-weight:400}
@@ -396,7 +399,7 @@ button.frow{cursor:pointer}
  .cw-ed{width:44px;height:44px;margin:-11px 0}
  .mcats{gap:8px 6px;margin:3px 0 9px}
  a.mchip::after,.mv .mchip-b::after{content:"";position:absolute;inset:-13px -2px}
- .seccion-tabs a,.fvistas button,.metq summary,.luis summary,.fexcel,.mcats-menu .mchip,.mdesplegar,.mtodo,.rtoggle,.rfila-b,.rctl .pb,.rm-toggle button,.mbuscar,.mrango input,.mquitar{min-height:44px}
+ .seccion-tabs a,.fvistas button,.metq summary,.luis summary,.fexcel,.mcats-menu .mchip,.mdesplegar,.mtodo,.rtoggle,.rfila-b,.rctl .pb,.rm-toggle button,.mbuscar,.mrango input,.mquitar,.rv-form select,.rv-pie .pb{min-height:44px}
  .mquitar,.fvistas button{min-width:44px}.rm-confirmar .pb-ok{min-height:46px}
  .mcats-menu .mchip{border-radius:22px}
  .mv-tags{gap:8px 6px;margin:3px 0}
