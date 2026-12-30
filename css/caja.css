@@ -143,8 +143,9 @@ h1{font:400 clamp(24px,3vw,32px)/1.1 var(--serif);letter-spacing:-.02em;margin:0
 
 /* Facturas */
 .fprog{margin:4px 0 12px}
-.fahorro-card{border:1px solid var(--hecho);border-radius:6px;background:light-dark(#f0f7f1,#17271c);padding:18px 20px;margin:0 0 18px;color:var(--hecho);font-size:14px;font-variant-numeric:tabular-nums}
-.fahorro-card h2{font:700 23px/1.35 var(--sans);margin:0 0 10px;letter-spacing:-.025em}
+.fahorro-card{border:1px solid var(--hecho);border-radius:6px;background:light-dark(#f0f7f1,#17271c);padding:10px 14px;margin:0 0 14px;color:var(--hecho);font-size:14px;font-variant-numeric:tabular-nums}
+.fahorro-card summary{font:700 15px/1.4 var(--sans);cursor:pointer}
+.fahorro-card[open] summary{margin-bottom:10px}
 .fahorro-card div+div{margin-top:3px}
 .fahorro-card p{font-size:12px;line-height:1.5;color:var(--mute);margin:12px 0 0}
 .fiva{font-weight:600}
@@ -168,6 +169,14 @@ h1{font:400 clamp(24px,3vw,32px)/1.1 var(--serif);letter-spacing:-.02em;margin:0
 .fchip.fiva-con{color:var(--bg)}
 .fctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
 .fctl .pb[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.ffiltros{display:grid;gap:8px;margin:4px 0 12px}
+.ffila{display:grid;grid-template-columns:78px minmax(0,1fr);gap:4px 10px;align-items:center}
+.ffila-t{font-size:12px;font-weight:600;color:var(--ink)}
+.fprovs select{min-height:34px;max-width:260px;min-width:0;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font:14px/1.2 var(--sans)}
+.fprovs .mbuscar{flex:1 1 180px;width:auto}
+.fresumen .mresumen{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fresumen dd small{display:block;font-size:11px;color:var(--mute)}
+.fresumen .mtodo{min-height:34px}
 .fvistas{display:flex;gap:18px;border-bottom:1px solid var(--ink);margin-top:12px}
 .fvistas button{min-height:40px;padding:8px 0;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:none;color:var(--mute);font:600 13px/1.2 var(--sans);cursor:pointer}
 .fvistas button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}
@@ -179,6 +188,9 @@ button.frow{cursor:pointer}
 .fd{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .fmain{display:grid;gap:3px;min-width:0}
 .fnom{font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.frow-q{grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) auto}
+.fque{display:grid;gap:3px;justify-items:start;align-content:start;min-width:0}
+.fque small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;color:var(--mute);font-size:12px;overflow-wrap:anywhere}
 .frow-f .fnom{font-weight:500;font-size:14px}
 .fmain small{color:var(--mute);font-size:12px;overflow-wrap:anywhere}
 .fmeta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12px;color:var(--mute)}
@@ -364,9 +376,9 @@ button.frow{cursor:pointer}
 
 @media(max-width:700px){.rcards{grid-template-columns:1fr}}
 @media(max-width:600px){
+ .ffila{grid-template-columns:minmax(0,1fr)}.ffila .fctl.rwrap{flex-wrap:nowrap}.ffila .rwrap .pb{flex:none}.fprovs select{max-width:none;flex:1 1 100%;font-size:16px}.fprovs .mbuscar{max-width:none;flex:1 1 100%;font-size:16px}
  .seccion-tabs{display:flex}.seccion-tabs a{flex:1 1 auto;justify-content:center;padding:6px 3px;font-size:12px}
- .fahorro-card{padding:14px}.fahorro-card h2{font-size:20px}
- .frow:has(.fahorro-num){grid-template-columns:minmax(0,1fr) minmax(0,145px);gap:4px 8px}.frow-f:has(.fahorro-num){grid-template-columns:36px minmax(0,1fr)}.frow-f:has(.fahorro-num) .fimp{grid-column:2}.fahorro-num{font-size:13px}
+ .frow:has(.fahorro-num){grid-template-columns:minmax(0,1fr) minmax(0,145px);gap:4px 8px}.frow-f:has(.fahorro-num),.frow-q{grid-template-columns:36px minmax(0,1fr)}.frow-f:has(.fahorro-num) .fimp,.frow-q .fimp,.fque{grid-column:2}.frow-q .fimp{text-align:left}.fahorro-num{font-size:13px}
  .rcard{padding:12px}.rcard dd{font-size:15px}.rcard .rcard-res dd{font-size:24px}.rcards{gap:8px}
  .rfila{grid-template-columns:minmax(0,1fr) 88px 88px;gap:4px 6px;font-size:13px}.rfila.rfila4{grid-template-columns:minmax(0,1fr) repeat(3,88px)}.rfila>span:nth-child(n+2){font-size:12px}.rtabla{font-size:12px}
  .mresumen{grid-template-columns:repeat(2,minmax(0,1fr))}.mv{grid-template-columns:56px minmax(0,1fr) auto;gap:2px 8px}.mv-tags .mchip,.mcats-menu .mchip{padding:3px 9px;font-size:12px}
@@ -399,7 +411,7 @@ button.frow{cursor:pointer}
  .cw-ed{width:44px;height:44px;margin:-11px 0}
  .mcats{gap:8px 6px;margin:3px 0 9px}
  a.mchip::after,.mv .mchip-b::after{content:"";position:absolute;inset:-13px -2px}
- .seccion-tabs a,.fvistas button,.metq summary,.luis summary,.fexcel,.mcats-menu .mchip,.mdesplegar,.mtodo,.rtoggle,.rfila-b,.rctl .pb,.rm-toggle button,.mbuscar,.mrango input,.mquitar,.rv-form select,.rv-pie .pb{min-height:44px}
+ .seccion-tabs a,.fvistas button,.metq summary,.luis summary,.fexcel,.mcats-menu .mchip,.mdesplegar,.mtodo,.rtoggle,.rfila-b,.rctl .pb,.rm-toggle button,.mbuscar,.mrango input,.mquitar,.rv-form select,.fprovs select,.fahorro-card summary,.rv-pie .pb{min-height:44px}
  .mquitar,.fvistas button{min-width:44px}.rm-confirmar .pb-ok{min-height:46px}
  .mcats-menu .mchip{border-radius:22px}
  .mv-tags{gap:8px 6px;margin:3px 0}
