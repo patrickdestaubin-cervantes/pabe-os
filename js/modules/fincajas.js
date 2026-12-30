@@ -28,8 +28,8 @@ const SECS = [['caja', 'Caja'], ['facturas', 'Facturas', FAC], ['resultados', 'R
 let sec = 'caja', enPersonal = false; // la Caja de Personal no tiene secciones
 const enCaja = () => enPersonal || sec === 'caja';
 const modulo = () => SECS.find(x => x[0] === sec)[2];
-export const query = () => sec === 'caja' ? '' : new URLSearchParams([['sec', sec], ...(sec === 'movimientos' ? MOV.consulta() : [])]).toString();
-export function setQuery(qs) { const { sec: s, ...f } = Object.fromEntries(new URLSearchParams(qs)); sec = SECS.some(x => x[0] === s) ? s : 'caja'; if (sec === 'movimientos') MOV.filtra(f); }
+export const query = () => sec === 'caja' ? '' : new URLSearchParams([['sec', sec], ...(modulo().consulta?.() || [])]).toString();
+export function setQuery(qs) { const { sec: s, ...f } = Object.fromEntries(new URLSearchParams(qs)); sec = SECS.some(x => x[0] === s) ? s : 'caja'; modulo()?.filtra?.(f); }
 
 let H = {};
 export function setup(h) {
@@ -199,7 +199,7 @@ function pintaSeccion(el) {
   if (h !== pintado) { conserva(el, h); pintado = h; }
   if (llega && hay && el.clientHeight) { llega = false; if (sec === 'movimientos' && MOV.enHoy()) irHoy(el, el.querySelector('.mhoy')); }
 }
-const abreSec = (s, f) => { sec = s; if (s === 'movimientos') MOV.filtra(f || {}); raiz.scrollTop = 0; llega = true; H.go?.(null); H.sync?.(true); };
+const abreSec = (s, f) => { sec = s; modulo()?.filtra?.(f || {}); raiz.scrollTop = 0; llega = true; H.go?.(null); H.sync?.(true); };
 
 // Buzón: a la derecha, en todas las secciones de Empresa. En Personal no hay mensajes
 const buzon = el => BUZ.pinta(el.parentElement, { E, yo: autor(), oculto: enPersonal, go: () => H.go?.(null), ver });
