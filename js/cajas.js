@@ -18,6 +18,24 @@ export function esNominaEmpresa(m) {
 // La misma nómina, vista desde la caja personal
 export const esNominaPersonal = e => e.v > 0 && e.c === 'Trabajo' && /nomina|paga extra/.test(norm(e.t + ' ' + e.s));
 
+// De qué mes es una nómina («2027-01»), para sumarlas en una sola línea. Manda el mes que dice el concepto, sin paréntesis ni notas; si no lo dice,
+// la que se paga desde el día 28 es la del mes siguiente (regla del 29/12/2026). La extraordinaria para el capital de la Constructora va aparte: «extra».
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export function mesNomina(m) {
+  const per = m.caja === 'personal'; if (per ? !esNominaPersonal({ v: +m.importe, c: m.categoria, t: m.concepto, s: m.subcategoria }) : !esNominaEmpresa(m)) return '';
+  const t = norm(m.concepto).replace(/\([^)]*(\)|$)/g, ' ').split(' · ').slice(0, 2).join(' · '); if (/extraordinaria/.test(t)) return 'extra';
+  const [a, me, d] = m.fecha.slice(0, 10).split('-').map(Number), x = new RegExp(`\\b(${MESES.join('|')})\\b(?: (?:de )?(20\\d\\d))?`).exec(t);
+  const n = x ? (x[2] ? +x[2] * 12 : [a - 1, a, a + 1].map(y => y * 12).sort((p, q) => Math.abs(p + MESES.indexOf(x[1]) - a * 12 - me + 1) - Math.abs(q + MESES.indexOf(x[1]) - a * 12 - me + 1))[0]) + MESES.indexOf(x[1]) : a * 12 + me - 1 + (d >= 28 ? 1 : 0);
+  return Math.floor(n / 12) + '-' + String(n % 12 + 1).padStart(2, '0');
+}
+// Título de la línea que suma varias nóminas del mismo mes
+export function tituloNominas(mes, ms) {
+  if (mes === 'extra') return 'Nómina extraordinaria · capital de la Constructora';
+  const todas = r => ms.every(m => r.test(norm(m.concepto + ' ' + (m.caja === 'personal' ? m.subcategoria : '')))), extra = m => /paga extra/.test(norm(m.concepto).split(' · ')[0] + ' ' + norm(m.subcategoria));
+  const f = MESES[+mes.slice(5) - 1] + ' ' + mes.slice(0, 4), solo = ms.every(extra);
+  return (solo ? (todas(/^anticipo/) ? 'Anticipo paga extra ' : 'Paga extra ') : 'Nómina ') + f + (!solo && ms.some(extra) ? ' y paga extra' : '') + (todas(/50 ?% estudio/) ? ' · parte Estudio' : todas(/50 ?% constructora/) ? ' · parte Constructora' : '');
+}
+
 // est, con = respuesta de la caja de empresa { disponible, colchon, movimientos }; per = caja personal { hoy, fin, caja, colchon, ev }
 // tope = último día con datos de la empresa, para las pruebas que mueven pagos: no debe cambiar al moverlos.
 export function unir({ est, con, per, hoy, tope }) {

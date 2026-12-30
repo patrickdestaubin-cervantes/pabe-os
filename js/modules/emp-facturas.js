@@ -21,7 +21,7 @@ const leer = d => ({ ...d, resumen: Number.isFinite(d?.resumen?.total) ? d.resum
 
 const chip = e => e ? `<span class="fchip fchip-${tono(e)}">${esc(e)}</span>` : '';
 const iva = x => num(x.iva_pct) == null ? '' : `<span class="fchip fiva ${x.iva_pct > 0 ? 'fiva-con' : 'fchip-gris'}" title="${esc(x.iva_etiqueta)}">${x.iva_pct > 0 ? `IVA ${esc(x.iva_pct)} %` : 'Sin IVA'}</span>`;
-const importe = (x, pend) => { const a = num(x.ahorro_total); return `<span class="fimp">${a != null ? `<b class="fahorro-num">Ahorro ≈ ${euros(a)}</b>` : ''}<span class="${a != null ? 'fimporte-menor' : ''}">${euros(x.importe || 0)}</span>${pend ? '<i class="pdot" role="img" aria-label="Pendiente"></i>' : ''}</span>`; };
+const importe = (x, pend, msg) => { const a = num(x.ahorro_total); return `<span class="fimp">${a != null ? `<b class="fahorro-num">Ahorro ≈ ${euros(a)}</b>` : ''}<span class="${a != null ? 'fimporte-menor' : ''}">${euros(x.importe || 0)}</span>${msg ? '<i class="pdot pdot-msg" role="img" aria-label="Mensaje por ver" title="Mensaje por ver"></i>' : pend ? '<i class="pdot" role="img" aria-label="Pendiente"></i>' : ''}</span>`; };
 const desglose = x => [x.ahorro_iva, x.ahorro_is, x.ahorro_total].some(v => num(v) == null) ? '' : `<p class="fahorro-desglose">IVA ${euros(x.ahorro_iva)} · Sociedades ${euros(x.ahorro_is)} · Total ${euros(x.ahorro_total)}</p>`;
 
 export const titulo = 'Facturas pendientes';
@@ -40,7 +40,7 @@ export function html(C) {
   };
   const filaF = (f, anidada) => {
     const key = 'f:' + f.n, luis = esLuis(f.estado), open = !luis && (anidada ? V.sub : V.abierta) === key;
-    const cuerpo = `<span class="fd">${esc(diaMes(f.fecha))}</span><span class="fmain"><span class="fnom">${esc(anidada ? f.concepto || f.proveedor : f.proveedor)}</span>${!anidada && f.concepto ? `<small>${esc(f.concepto)}</small>` : ''}<span class="fmeta">${chip(f.estado)}${iva(f)}</span></span>${importe(f, !luis && M.some(m => m.n === f.n && m.estado === 'pendiente'))}`;
+    const cuerpo = `<span class="fd">${esc(diaMes(f.fecha))}</span><span class="fmain"><span class="fnom">${esc(anidada ? f.concepto || f.proveedor : f.proveedor)}</span>${!anidada && f.concepto ? `<small>${esc(f.concepto)}</small>` : ''}<span class="fmeta">${chip(f.estado)}${iva(f)}</span></span>${importe(f, !luis && M.some(m => m.n === f.n && m.estado === 'pendiente'), C.enRojo(M.filter(m => m.n === f.n)))}`;
     if (luis) return `<div class="frow frow-f">${cuerpo}</div>`; // lo que decide Luis no se despliega ni admite acciones
     return `<div><button type="button" class="frow frow-f" aria-expanded="${open}" data-e="${anidada ? 'sub' : 'abrir'}" data-key="${key}">${cuerpo}</button>${open ? `<div class="mx-panel fpanel">${desglose(f)}${f.que ? `<p><b>Qué hay que hacer</b>${esc(f.que)}</p>` : ''}${f.nota ? `<p class="fnota">${esc(f.nota)}</p>` : ''}${acciones(key, f.n, f.proveedor, tono(f.estado) === 'ok' ? null : 'La tengo', f.enlace)}</div>` : ''}</div>`;
   };
@@ -59,13 +59,15 @@ export function html(C) {
   <div class="fmostrando" aria-live="polite">Mostrando ${nF(nM)}${porP ? ` de ${nP} ${nP === 1 ? 'proveedor' : 'proveedores'}` : ''}</div>
   ${porP ? provs.filter(({ x }) => !esLuis(x.estado)).map(({ x, i }) => {
     const key = 'p:' + i, open = V.abierta === key, suyas = open ? D.facturas.filter(f => f.proveedor === x.proveedor && (!repetido(x) || f.estado === x.estado)) : [], q = quienDe(x);
-    return `<div><button type="button" class="frow" aria-expanded="${open}" data-e="abrir" data-key="${key}"><span class="fmain"><span class="fnom">${esc(x.proveedor)} <span class="fprovn">· ${nF(x.n || 0)}</span></span><span class="fmeta">${chip(x.estado)}${iva(x)}${q ? `<span>${esc(q)}</span>` : ''}${x.prioridad ? `<span>Prioridad ${esc(x.prioridad.toLowerCase())}</span>` : ''}</span></span>${importe(x, M.some(m => m.proveedor === x.proveedor && m.estado === 'pendiente'))}</button>${open ? `<div class="mx-panel fpanel">${desglose(x)}${x.que ? `<p><b>Qué hay que hacer</b>${esc(x.que)}</p>` : ''}${acciones(key, null, x.proveedor, tono(x.estado) === 'ok' ? null : x.n === 1 ? 'La tengo' : 'Las tengo todas', x.enlace)}${suyas.length ? `<div class="fsub">${suyas.map(f => filaF(f, 1)).join('')}</div>` : ''}</div>` : ''}</div>`;
+    return `<div><button type="button" class="frow" aria-expanded="${open}" data-e="abrir" data-key="${key}"><span class="fmain"><span class="fnom">${esc(x.proveedor)} <span class="fprovn">· ${nF(x.n || 0)}</span></span><span class="fmeta">${chip(x.estado)}${iva(x)}${q ? `<span>${esc(q)}</span>` : ''}${x.prioridad ? `<span>Prioridad ${esc(x.prioridad.toLowerCase())}</span>` : ''}</span></span>${importe(x, M.some(m => m.proveedor === x.proveedor && m.estado === 'pendiente'), C.enRojo(M.filter(m => m.proveedor === x.proveedor)))}</button>${open ? `<div class="mx-panel fpanel">${desglose(x)}${x.que ? `<p><b>Qué hay que hacer</b>${esc(x.que)}</p>` : ''}${acciones(key, null, x.proveedor, tono(x.estado) === 'ok' ? null : x.n === 1 ? 'La tengo' : 'Las tengo todas', x.enlace)}${suyas.length ? `<div class="fsub">${suyas.map(f => filaF(f, 1)).join('')}</div>` : ''}</div>` : ''}</div>`;
   }).join('') : trimestres(facts.filter(f => !esLuis(f.estado))).map(t => `<section aria-label="${esc(t.t)}"><h3 class="fh ftrim">${esc(t.t)} · ${nF(t.l.length)} · ${euros(t.importe)}</h3>${t.l.map(f => filaF(f)).join('')}</section>`).join('')}
   ${!hay && !nLuis ? '<div class="empty">No hay facturas para este filtro.</div>' : ''}
   ${nLuis ? `<details class="luis" data-d="luis${V.vista}${V.quien}"${V.quien === 'Luis' ? ' open' : ''}><summary>Lo decide Luis (${nLuis})${num(r?.ahorro_is_luis) != null ? `<span class="fluis-ahorro"> (si Luis las acepta sin factura: ≈ ${euros(r.ahorro_is_luis)} de Sociedades)</span>` : ''}</summary>${porP ? pL.map(({ x }) => `<div class="frow"><span class="fmain"><span class="fnom">${esc(x.proveedor)} <span class="fprovn">· ${nF(x.n || 0)}</span></span><span class="fmeta">${iva(x)}</span></span>${importe(x)}</div>`).join('') : trimestres(fL).flatMap(t => t.l).map(f => filaF(f)).join('')}</details>` : ''}
   ${web(D.sheet_url) ? `<a class="fexcel" href="${esc(web(D.sheet_url))}" target="_blank" rel="noopener noreferrer">Abrir el Excel completo</a>` : ''}`;
 }
 
+// desde el buzón: abre la factura o el proveedor del mensaje
+export function ve({ n, proveedor }, C) { const i = (C.fac?.proveedores || []).filter(p => p?.proveedor).findIndex(p => p.proveedor === proveedor); Object.assign(V, { quien: 'Todos', sub: null, form: null, vista: n != null ? 'factura' : 'proveedor', abierta: n != null ? 'f:' + n : 'p:' + i }); return `[data-key="${V.abierta}"]`; }
 export function clic(b, C) {
   const { e, key, v } = b.dataset;
   if (e === 'quien' || e === 'vista') Object.assign(V, { [e]: v, abierta: null, sub: null, form: null });

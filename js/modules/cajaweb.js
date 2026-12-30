@@ -1,6 +1,7 @@
 // El dibujo de la caja, igual que la web de la caja de empresa (caja-render): gráficos, día a día, «Por proyecto» y modo gestión.
 // Solo pinta: recibe los datos y devuelve HTML. Lo que se pulsa y lo que se envía está en fincajas.js.
 import { SIN_IBAN } from './emp-formato.js';
+import { mesNomina, tituloNominas } from '../cajas.js';
 
 const PJK = [[/mik?[ck]?h?elet|miquelet|miqueletes/i, 'Mikeletes'], [/rodil|yboma/i, 'El Rodil'], [/idiak|hausammann/i, 'Idiakez'], [/miramar\s*fuenter/i, 'Miramar Fuenterrabía'], [/miramar\s*(san\s*seb|donosti|ss)/i, 'Miramar San Sebastián'], [/miramar/i, 'Miramar'], [/lekumberri/i, 'Lekumberri'], [/bergara/i, 'Bergara'], [/aldapeta/i, 'Aldapeta'], [/alkain/i, 'Alkain'], [/albatros/i, 'Albatros'], [/irusta|josh/i, 'Irusta OS'], [/francis/i, 'Francis y Marta'], [/lucas fox|irina/i, 'Lucas Fox (comisiones)'], [/proyectos? nuevos?/i, 'Proyectos nuevos (previsión)'], [/n[oó]mina|alquiler|renting|\biva\b|irpf|seguridad social|hacienda|diputaci|paga extra|leire|idoia|aplazamiento|autónomo|software|seguro|coche|combustible|amueblamiento|kave|sklum|infrared|redes|publicidad|comidas|provisi|retenci|andrew|roxana|plataformas|aparejador/i, 'Estructura']];
 const PJEND = ['Proyectos nuevos (previsión)', 'Estructura', 'Otros', 'Personal'];
@@ -88,30 +89,42 @@ function lineaHTML(m, key, pets, ui, refN, v) {
   return h + '</span>';
 }
 
+// Las nóminas del mismo día y del mismo mes salen en una sola línea con la suma; al pulsarla se ven los pagos que lleva dentro.
+// Solo cambia el dibujo: los movimientos siguen siendo los mismos. Devuelve movimientos sueltos y grupos { mes, ms, v, k }
+function agrupar(ms) {
+  const g = new Map(), out = [];
+  for (const m of ms) { const mes = mesNomina(m), k = mes && m.fecha.slice(0, 10) + mes; if (!mes) { out.push(m); continue; } if (g.has(k)) g.get(k).ms.push(m); else { g.set(k, { mes, ms: [m] }); out.push(g.get(k)); } }
+  return out.map(x => !x.ms ? x : x.ms.length < 2 ? Object.assign(x.ms[0], { mes: x.mes }) : { ...x, k: x.ms[0].k, d: x.ms[0].d, v: x.ms.reduce((a, m) => a + m.v, 0), estado: x.ms.some(m => m.estado === 'previsto') ? 'previsto' : '', concepto: tituloNominas(x.mes, x.ms), et: x.ms.find(m => /^n[oó]minas?/i.test(m.subcategoria || '')) || x.ms[0] });
+}
+
 function porProyecto(movs, linea, titulo) {
   if (!movs.length) return '<div class="empty">Sin movimientos previstos.</div>';
   const g = {}; movs.forEach(m => { const n = pjName(m); (g[n] ||= { n, ms: [], in: 0, out: 0 }).ms.push(m); m.v > 0 ? g[n].in += m.v : g[n].out += m.v; });
   const L = Object.values(g).sort((a, b) => PJEND.indexOf(a.n) - PJEND.indexOf(b.n) || a.ms[0].d - b.ms[0].d);
   const f = d => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? '2-digit' : undefined });
   return `<div class="pjsum"><div class="pjr pjhd"><span>${titulo}</span><span>Entra</span><span>Sale</span><span>Neto</span></div>` + L.map((p, i) => `<div class="pjr"><span><button type="button" class="pjl" data-ir="cwPj${i}">${esc(p.n)}</button></span><span class="pos">${p.in ? sg(p.in) : '–'}</span><span class="neg">${p.out ? eur(p.out) : '–'}</span><span class="${p.in + p.out < 0 ? 'neg' : 'pos'}"><b>${sg(p.in + p.out)}</b></span></div>`).join('') + '</div>'
-    + L.map((p, i) => `<div class="pj" id="cwPj${i}"><div class="pjt"><b>${esc(p.n)}</b><span>${p.in ? `entra <span class="pos">${sg(p.in)}</span>` : ''}${p.in && p.out ? ' · ' : ''}${p.out ? `sale <span class="neg">${eur(p.out)}</span>` : ''}</span></div>` + p.ms.map(m => { const key = 'p' + m.k, a = linea.attrs(m, key); return `<div class="pjm"><span class="d"${a[1]}>${f(m.d)}</span><span class="${m.estado === 'previsto' ? 'p' : ''}"${a[0]}>${esc(m.concepto || '')}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}"${a[1]}>${sg(m.v)}${linea.dot(m)}</span>${linea(m, key)}</div>`; }).join('') + '</div>').join('');
+    + L.map((p, i) => `<div class="pj" id="cwPj${i}"><div class="pjt"><b>${esc(p.n)}</b><span>${p.in ? `entra <span class="pos">${sg(p.in)}</span>` : ''}${p.in && p.out ? ' · ' : ''}${p.out ? `sale <span class="neg">${eur(p.out)}</span>` : ''}</span></div>` + agrupar(p.ms).map(function fila(m) { if (m.ms) { const [a, abierto] = linea.grupo(m, 'p'); return `<div class="pjm"><span class="d">${f(m.d)}</span><span class="${m.estado ? 'p' : ''}"${a}>${esc(m.concepto)}${linea.msg(m)}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}">${sg(m.v)}</span></div>${abierto ? `<div class="nom-det">${m.ms.map(fila).join('')}</div>` : ''}`; }
+      const key = 'p' + m.k, a = linea.attrs(m, key); return `<div class="pjm"><span class="d"${a[1]}>${f(m.d)}</span><span class="${m.estado === 'previsto' ? 'p' : ''}"${a[0]}>${esc(m.concepto || '')}${linea.msg(m)}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}"${a[1]}>${sg(m.v)}${linea.dot(m)}</span>${linea(m, key)}</div>`; }).join('') + '</div>').join('');
 }
 
 /* ---------- la caja ----------
    c = { disponible, colchon, fecha_txt, movimientos, desglose?, hoy?: [[texto, importe, clase]], iniciales? } */
-export function pintar(c, { peticiones: pets = [], ui = null, gestion = false, abierta = null, anim = false, titulo = 'Proyecto' } = {}) {
+export function pintar(c, { peticiones: pets = [], ui = null, gestion = false, abierta = null, anim = false, titulo = 'Proyecto', chip = () => '', acumulado = () => '' } = {}) {
   const fin = HZ(), movs = (c.movimientos || []).map(m => ({ ...m, d: pd(m.fecha), v: +m.importe })).filter(m => m.d && isFinite(m.v) && m.d <= fin).sort((a, b) => a.d - b.d);
   const refN = {}; movs.forEach((m, i) => { m.k = i; const r = String(m.ref || '').trim(); if (r) { const k = idCaja(m.caja) + r; refN[k] = (refN[k] || 0) + 1; } });
   const v = { gestion, abierta, anim }, linea = (m, key) => lineaHTML(m, key, pets, ui, refN, v);
   linea.attrs = (m, key) => gestion || sinAcciones(m) ? ['', ''] : [` data-linea="${esc(key)}" role="button" tabindex="0" aria-expanded="${abierta === key}"`, ` data-linea="${esc(key)}"`];
   linea.dot = m => !gestion && !sinAcciones(m) && tienePendiente(m, petsDe(m, pets, refN)) ? '<i class="pdot" role="img" aria-label="Pendiente" title="Pendiente"></i>' : '';
+  linea.msg = m => (m.ms || [m])[0].caja === 'personal' ? '' : chip([...new Set((m.ms || [m]).flatMap(x => petsDe(x, pets, refN)))]); // marca de mensajes, junto al concepto
+  // grupo de nóminas: abierto si se ha pulsado, si está abierta una línea de dentro o en modo gestión
+  linea.grupo = (g, pre) => { const key = pre + 'g' + g.k; g.ms.forEach(m => { (m.grupo ||= {})[pre] = key; }); const ab = gestion || abierta === key || g.ms.some(m => abierta === pre + m.k); return [gestion ? '' : ` data-linea="${key}" role="button" tabindex="0" aria-expanded="${ab}"`, ab]; };
   const activas = movs.filter(m => !sinAcciones(m)), vistas = new Set(movs.flatMap(m => petsDe(m, pets, refN)));
   const emitir = activas.filter(m => fichaDe(m) && (porEmitir(m) || pendiente(petsDe(m, pets, refN), 'emitir_factura')));
   const pagarHoy = activas.filter(m => tipoDe(m) === 'pago' && (m.d <= today() || pendiente(petsDe(m, pets, refN), 'pagar_urgente')));
   const trabajo = (ms, pre) => ms.map(m => `<div class="trabajo-linea"><b>${esc(m.concepto || '')}</b><span class="trabajo-importe">${dinero.format(m.v)} €</span>${lineaHTML(m, pre + m.k, pets, ui, refN, { gestion: true })}</div>`).join('');
   const col = +c.colchon || 0, inicio = +c.disponible || 0;
   const out = {
-    lineas: movs, nPendientes: activas.filter(m => tienePendiente(m, petsDe(m, pets, refN))).length + pets.filter(p => p.estado === 'pendiente' && !vistas.has(p)).length,
+    lineas: movs, lineaDe: p => movs.findIndex(m => petsDe(m, pets, refN).includes(p)), nPendientes: activas.filter(m => tienePendiente(m, petsDe(m, pets, refN))).length + pets.filter(p => p.estado === 'pendiente' && !vistas.has(p)).length,
     accesos: activas.some(m => fichaDe(m) || pagoDe(m)), nEmitir: emitir.length, nPagarHoy: pagarHoy.length, emitir: trabajo(emitir, 'e'), pagarHoy: trabajo(pagarHoy, 'h'),
     sub: `Próximos 3 meses (hasta el ${fin.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}) · saldo al cierre de cada día si todo se cobra y se paga en la fecha prevista · dato de ${c.fecha_txt || 'fecha sin indicar'}${col ? ' · colchón ' + eur(col) : ''}`,
   };
@@ -132,8 +145,12 @@ export function pintar(c, { peticiones: pets = [], ui = null, gestion = false, a
   for (const g of G) {
     s += g.ms.reduce((a, m) => a + m.v, 0);
     const disp = s - pendingOn(g.d);
-    const its = [...g.ms].sort((a, b) => b.v - a.v).map(m => { const key = 'd' + m.k, a = linea.attrs(m, key);
-      return `<span class="${m.estado === 'previsto' ? 'p' : ''}"${a[0]}>${esc(m.concepto || '')}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}"${a[1]}>${sg(m.v)}${linea.dot(m)}</span>${etiquetasHTML(m, 1)}${linea(m, key)}`; }).join('');
+    const filas = agrupar(g.ms).sort((a, b) => b.v - a.v), ult = filas.filter(m => m.mes && m.mes !== 'extra').sort((a, b) => b.mes.localeCompare(a.mes))[0], ac = ult && acumulado(g.k);
+    const suma = m => m === ult && ac ? `<small class="nom-ac">${esc(ac)}</small>` : '';
+    const its = filas.map(function fila(m) {
+      if (m.ms) { const [a, abierto] = linea.grupo(m, 'd'); return `<span class="${m.estado ? 'p' : ''}"${a}>${esc(m.concepto)}${linea.msg(m)}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}">${sg(m.v)}</span>${suma(m)}${etiquetasHTML(m.et)}${abierto ? `<div class="it nom-det">${m.ms.map(fila).join('')}</div>` : ''}`; }
+      const key = 'd' + m.k, a = linea.attrs(m, key);
+      return `<span class="${m.estado === 'previsto' ? 'p' : ''}" data-bz-l="${m.k}"${a[0]}>${esc(m.concepto || '')}${linea.msg(m)}</span><span class="v ${m.v < 0 ? 'neg' : 'pos'}"${a[1]}>${sg(m.v)}${linea.dot(m)}</span>${suma(m)}${etiquetasHTML(m, 1)}${linea(m, key)}`; }).join('');
     const sal = c.unSaldo ? `<span class="sal-disponible"><small>Caja</small><strong>${eur(s)}</strong></span>`
         : `<span class="sal-real"><small>Caja real</small><span>${eur(s)}</span></span><span class="sal-disponible"><small>Caja disponible</small><strong>${eur(disp)}</strong></span>`;
     h += `<div class="tday ${cls(disp)}"><div class="dt">${fdl(g.d)}<small>${wd(g.d)}</small></div><div class="it">${its}</div><div class="sal sal-detalle">${sal}</div></div>`;

@@ -406,3 +406,42 @@ button.frow{cursor:pointer}
 }
 @keyframes cw-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.cw .mx-anim{animation:none}.cw .gestion-track,.cw .gestion-track::after{transition:none}}
+
+/* Nóminas del mismo mes en una línea: el acumulado del año debajo y, al pulsarla, los pagos que suma */
+.cw .nom-ac{grid-column:1/-1;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.cw .it.nom-det{grid-column:1/-1;font-size:13px;margin:2px 0 8px;padding-left:12px;border-left:2px solid var(--line)}
+.cw .it.nom-det .mchip{display:none}
+.cw .pj>.nom-det{padding-left:12px;border-left:2px solid var(--line)}
+
+/* Buzón: mensajes de Berna y de Patrick, a la derecha. El rojo solo quiere decir «hay un mensaje». */
+.cw .bz-chip{position:relative;display:inline-flex;align-items:center;gap:3px;vertical-align:1px;margin-left:4px;padding:1px 6px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--mute);font:600 11px/1.5 var(--sans);cursor:pointer}
+.cw .bz-chip.bz-rojo{background:#d93025;border-color:#d93025;color:#fff}
+.cw .bz-chip::after{content:"";position:absolute;inset:-12px -8px}
+.cw span:has(>.bz-rojo){box-shadow:-3px 0 0 #d93025;padding-left:7px;color:light-dark(#b3261e,#ef8a83)}
+.cw .pdot-msg{width:9px;height:9px;margin-top:-4px;background:#d93025;opacity:1}
+.cw .bz-aqui{animation:bz-aqui 2.4s ease-out}
+@keyframes bz-aqui{0%,60%{background:light-dark(#fdeceb,#3a1a18)}}
+.cw.bz{max-width:none;margin:0;padding:0}
+.cw.bz[hidden],#finCaja[hidden]~.bz{display:none}
+.bz-tab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:24;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 8px;border:1px solid var(--line);border-right:0;border-radius:8px 0 0 8px;background:var(--bg);color:var(--ink);font:600 13px/1 var(--sans);cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.12)}
+.bz-tab>span{writing-mode:vertical-rl}
+.bz-tab>b{min-width:20px;padding:4px 5px;border-radius:10px;background:#d93025;color:#fff;font-size:12px;text-align:center}
+.bz-tab.bz-hay{border-color:#d93025}
+.bz-panel{position:fixed;right:0;top:0;bottom:0;z-index:40;width:min(400px,100vw);display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--bg);box-shadow:-2px 0 12px rgba(0,0,0,.08);padding:calc(14px + env(safe-area-inset-top)) 0 env(safe-area-inset-bottom)}
+.bz-panel header{display:flex;align-items:center;gap:8px;padding:0 16px 10px}
+.bz-panel h2{flex:1;font:400 24px/1.2 var(--serif);margin:0}
+.bz-panel .bz-x{min-width:36px;min-height:32px}
+.bz-f{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 12px;border-bottom:1px solid var(--line)}
+.bz-f .pb[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.bz-linea{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 16px 12px;border-bottom:1px solid var(--line);color:var(--mute);font-size:13px}
+.bz-lista{flex:1;min-height:0;overflow:auto;list-style:none;margin:0;padding:0 0 24px}
+.bz-lista>.empty{padding:20px 16px}
+.bz-it{padding:12px 16px;border-bottom:1px solid var(--line);border-left:3px solid transparent;font-size:14px;overflow-wrap:anywhere}
+.bz-nuevo{border-left-color:#d93025;background:light-dark(#fdf3f2,#251615)}
+.bz-cab{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:12px;color:var(--mute)}.bz-cab b{color:var(--ink);font-size:13px}.bz-cab .fchip{margin-left:auto}
+.bz-que{margin:4px 0}.bz-que>b+span::before{content:": "}
+.bz-donde{font-size:12px;color:var(--mute);line-height:1.4}.bz-donde small{display:block;font-size:12px}
+.bz-it .ped-resp{margin:6px 0 0;font-size:12px}.bz-it .acts{margin-top:8px}
+@media(min-width:1100px){.fin.bz-on{padding-right:424px}}
+@media(max-width:600px){.bz-tab{top:auto;bottom:calc(16px + env(safe-area-inset-bottom));right:max(12px,env(safe-area-inset-right));transform:none;flex-direction:row;min-height:44px;padding:8px 14px;border-right:1px solid var(--line);border-radius:22px}.bz-tab.bz-hay{border-color:#d93025}.bz-tab>span{writing-mode:horizontal-tb}.bz-panel .bz-x{min-width:44px}}
+@media(prefers-reduced-motion:reduce){.cw .bz-aqui{animation:none}}
