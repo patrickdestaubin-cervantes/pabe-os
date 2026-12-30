@@ -10,7 +10,7 @@ const deClaude = t => /^\s*\[[^\]]*claude/i.test(t || ''); // las escribe Claude
 const esAviso = p => !/^abre_/.test(p.accion); // «Abrió Holded» y «Abrió Santander» no son mensajes
 const pend = m => m.estado === 'pendiente';
 
-let vistos = null, V = { abierto: false, filtro: '', linea: null };
+let vistos = null, V = { abierto: false, filtro: '', linea: null, fuera: null };
 const leeVistos = () => vistos ||= new Set(uiPrefs.get('caja-vistos')?.ids || []);
 export const olvida = () => { vistos = null; };
 // En rojo: lo que ha escrito la otra persona y aún no se ha visto, y lo propio que sigue sin contestar (confirmar una remesa no espera respuesta)
@@ -42,7 +42,7 @@ function item(m) {
   <div class="bz-que">${p.accion === 'comentario' ? '' : `<b>${esc(m.hace || p.accion)}</b>`}${p.texto ? `<span>${esc(m.claude ? p.texto.replace(/^\s*\[[^\]]*\]\s*/, '') : p.texto)}</span>` : ''}</div>
   <div class="bz-donde">${esc(m.donde)}<small>${esc(m.det.filter(Boolean).join(' · '))}</small></div>
   ${p.respuesta ? `<div class="ped-resp">${esc(p.respuesta)}</div>` : ''}
-  <div class="acts"><button type="button" class="pb" data-b="ir" data-id="${p.id}">${m.f ? 'Ver factura' : m.r ? 'Ver remesa' : 'Ver movimiento'}</button>${m.rojo ? `<button type="button" class="pb" data-b="visto" data-id="${p.id}">Marcar como visto</button>` : ''}</div></li>`;
+  <div class="acts"><button type="button" class="pb" data-b="ir" data-id="${p.id}">${m.f ? 'Ver factura' : m.r ? 'Ver remesa' : 'Ver movimiento'}</button>${m.rojo ? `<button type="button" class="pb" data-b="visto" data-id="${p.id}">Marcar como visto</button>` : ''}</div>${V.fuera === p.id ? '<small role="status">Este movimiento ya no está en la caja de los próximos 3 meses.</small>' : ''}</li>`;
 }
 
 let caja = null, pintado = '';
@@ -62,10 +62,12 @@ export function pinta(host, { E, yo, ver, go, oculto }) {
   if (act) ([...el.querySelectorAll('button')].find(b => JSON.stringify({ ...b.dataset }) === act) || el.querySelector('[data-b="cierra"]'))?.focus({ preventScroll: true });
 }
 const cierra = () => { V = { ...V, abierto: false, linea: null }; caja.go(); };
+export function sinLinea(id) { V = { ...V, abierto: true, fuera: id }; caja.go(); }
 export function abre(ids) { V = { ...V, abierto: true, linea: ids?.length ? ids : null, arriba: true }; caja?.go(); }
 const guarda = (ids, L) => { const hay = new Set(L.map(m => m.id)); vistos = new Set([...leeVistos(), ...ids].filter(i => hay.has(i))); uiPrefs.set('caja-vistos', { ids: [...vistos] }); };
 function clic(e) {
   const b = e.target.closest('[data-b]'); if (!b) return; const { b: a, id, f } = b.dataset, L = caja.L;
+  V.fuera = null;
   if (a === 'abre') return abre();
   if (a === 'cierra') return cierra();
   if (a === 'f') V = { ...V, filtro: f, linea: null, arriba: true };

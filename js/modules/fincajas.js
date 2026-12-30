@@ -202,8 +202,9 @@ function ver({ p, f, r }) {
   if (f || r) { abreSec(f ? 'facturas' : 'remesas'); llega = false; const q = (f ? FAC : REM).ve(p, contexto()); H.go?.(null); return irHoy(raiz, raiz.querySelector(q)); }
   va = p; sec = 'caja'; S = { ...S, ui: null, abierta: null }; const v = p.caja === 'constructora' ? 'constructora' : 'estudio';
   if (vista() !== v) uiPrefs.set('fin-cajas', { v }); H.go?.(null); H.sync?.(true);
-  if (va) { va = null; // ya no está en los próximos 3 meses: se busca en Movimientos
-    const m = p.caja === 'actual' && (D.d['movimientos|actual']?.movimientos || []).find(x => x.id === p.ref);
+  if (va) { va = null; // ya no está en los próximos 3 meses: se busca en Movimientos, que solo tiene los del Estudio
+    if (v === 'constructora') return BUZ.sinLinea(p.id);
+    const m = (D.d['movimientos|actual']?.movimientos || []).find(x => x.id === p.ref);
     abreSec('movimientos', { q: (m ? m.concepto : String(p.concepto || '').split(' · ')[0]).trim() }); }
 }
 
