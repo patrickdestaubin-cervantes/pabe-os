@@ -44,7 +44,7 @@ try { E = JSON.parse(localStorage.getItem('pabe:caja-empresa') || 'null'); } cat
 const CAMPOS = 'id,created_at,caja,ref,fecha,concepto,importe,accion,texto,autor,estado,respuesta';
 async function leer() {
   const desde = new Date(Date.now() - 365 * 864e5).toISOString();
-  const [cajas, pet, fm, rm] = await Promise.all([supa.rest('/caja_empresa?select=owner,id,data,updated_at,leido_at'), supa.rest(`/caja_peticiones?select=${CAMPOS}&created_at=gte.${desde}&order=created_at.desc`), supa.rest(`/facturas_marcas?select=${MARCA_F}&order=created_at.desc`), supa.rest(`/remesas_marcas?select=${MARCA_R}&order=created_at.desc`)]);
+  const [cajas, pet, fm, rm] = await Promise.all([supa.rest('/caja_empresa?select=owner,id,data,updated_at,leido_at'), supa.rest(`/caja_peticiones?select=${CAMPOS}&accion=neq.proyecto&created_at=gte.${desde}&order=created_at.desc`), supa.rest(`/facturas_marcas?select=${MARCA_F}&order=created_at.desc`), supa.rest(`/remesas_marcas?select=${MARCA_R}&order=created_at.desc`)]);
   const est = cajas?.find(c => c.id === 'actual'), con = cajas?.find(c => c.id === 'constructora');
   if (!est) throw new Error('vacia');
   return { dueno: est.owner, est: est.data, con: con?.data || null, act: est.updated_at, actCon: con?.updated_at, copia: est.leido_at, pet: pet || [], fm: fm || [], rm: rm || [] };
@@ -65,13 +65,14 @@ export async function refresh() {
 }
 // Facturas, resultados, movimientos y remesas. Son documentos grandes: se guardan en el dispositivo y solo se descarga lo que ha cambiado
 const MARCA_F = 'id,created_at,n,proveedor,accion,texto,autor,estado,respuesta', MARCA_R = 'id,created_at,remesa_id,pago_id,accion,texto,autor,estado,respuesta';
-let D = { v: {}, d: {}, facturas_marcas: [], remesas_marcas: [] }, errD = '', ultimoD = 0, trayendoD = false, guardados = false, marcas = 0;
+const PROY = `/caja_peticiones?select=${CAMPOS}&accion=eq.proyecto&order=created_at.desc`;
+let D = { v: {}, d: {}, facturas_marcas: [], remesas_marcas: [], proyectos: [] }, errD = '', ultimoD = 0, trayendoD = false, guardados = false, marcas = 0;
 async function traeDocs(ya) {
   if (!supa.signedIn || trayendoD || (!ya && Date.now() - ultimoD < 60e3)) return;
   trayendoD = true; ultimoD = Date.now();
   try {
     if (!guardados) { const c = await kv.get('empresa-docs').catch(() => null); guardados = true; if (c?.d) { D = c; H.go?.(null); } }
-    const n = marcas, [idx, fm, rm] = await Promise.all([supa.rest('/empresa_docs?select=owner,tipo,id,updated_at'), supa.rest(`/facturas_marcas?select=${MARCA_F}&order=created_at.desc`), supa.rest(`/remesas_marcas?select=${MARCA_R}&order=created_at.desc`)]);
+    const n = marcas, [idx, fm, rm, pm] = await Promise.all([supa.rest('/empresa_docs?select=owner,tipo,id,updated_at'), supa.rest(`/facturas_marcas?select=${MARCA_F}&order=created_at.desc`), supa.rest(`/remesas_marcas?select=${MARCA_R}&order=created_at.desc`), supa.rest(PROY)]);
     if (!idx?.length) throw new Error('vacia');
     const k = x => x.tipo + '|' + x.id, v = {}, d = {};
     await Promise.all(idx.map(async x => {
@@ -79,7 +80,7 @@ async function traeDocs(ya) {
       const [f] = await supa.rest(`/empresa_docs?select=data,updated_at&tipo=eq.${x.tipo}&id=eq.${encodeURIComponent(x.id)}`); if (f) { v[k(x)] = f.updated_at; d[k(x)] = f.data; }
     }));
     // si mientras tanto se ha marcado algo aquí, lo que acaba de llegar no lo trae
-    D = { dueno: idx[0].owner, v, d, ...(n === marcas ? { facturas_marcas: fm || [], remesas_marcas: rm || [] } : { facturas_marcas: D.facturas_marcas, remesas_marcas: D.remesas_marcas }) };
+    D = { dueno: idx[0].owner, v, d, ...(n === marcas ? { facturas_marcas: fm || [], remesas_marcas: rm || [], proyectos: pm || [] } : { facturas_marcas: D.facturas_marcas, remesas_marcas: D.remesas_marcas, proyectos: D.proyectos || [] }) };
     errD = ''; kv.set('empresa-docs', D).catch(() => {});
   } catch (e) { errD = e.message === 'vacia' ? 'Aún no hay datos de la empresa.' : 'Sin conexión con los datos de la empresa.'; }
   finally { trayendoD = false; }
@@ -92,6 +93,11 @@ async function marcar(tabla, fila) {
   const c = tabla === 'facturas_marcas' ? 'fm' : 'rm'; if (E) { E[c] = [m, ...(E[c] || [])]; guardar(); } // también en el buzón
   marcas++; D = { ...D, [tabla]: [m, ...D[tabla]] }; kv.set('empresa-docs', D).catch(() => {});
   lleva().then(() => traeDocs(true)).catch(() => {});
+}
+// a qué proyecto va un movimiento o una factura: es una petición más, pero no un mensaje, así que no sale en la caja ni en el buzón
+async function proyecto(f) {
+  const [p] = await supa.rest('/caja_peticiones?select=' + CAMPOS, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ owner: D.dueno, caja: 'actual', accion: 'proyecto', ...f }) });
+  marcas++; D = { ...D, proyectos: [p, ...(D.proyectos || [])] }; kv.set('empresa-docs', D).catch(() => {});
 }
 // Patrick deja la copia; Berna la lee
 function personal() {
@@ -169,7 +175,7 @@ const navSec = () => `<nav class="seccion-tabs" aria-label="Sección">${SECS.map
 const contexto = () => ({
   fac: D.d['facturas|actual'], res: D.d['resultados|actual'], mov: D.d['movimientos|actual'], rem: Object.keys(D.d).filter(k => k.startsWith('remesa|')).map(k => ({ id: k.slice(7), data: D.d[k] })),
   enRojo: ms => BUZ.enRojo(ms, autor()), chipMov: id => BUZ.chip((E?.pet || []).filter(p => p.caja === 'actual' && p.ref === id), autor()),
-  facM: D.facturas_marcas, remM: D.remesas_marcas, marcar, recarga: () => traeDocs(true),
+  facM: D.facturas_marcas, remM: D.remesas_marcas, proyM: D.proyectos, marcar, proyecto, recarga: () => traeDocs(true),
   // nuevo: 1 = otra consulta (el botón Atrás vuelve a la anterior) · 2 = ir a la línea de hoy · 3 = más filas por encima, sin que se mueva lo que se está leyendo
   pinta: (foco, nuevo) => { const abajo = raiz.scrollHeight - raiz.scrollTop; if (nuevo === 1 || nuevo === 2) { raiz.scrollTop = 0; llega = true; } H.go?.(null); H.sync?.(nuevo === 1); if (nuevo === 3) raiz.scrollTop = raiz.scrollHeight - abajo; if (foco) raiz.querySelector(foco)?.focus({ preventScroll: true }); },
 });
