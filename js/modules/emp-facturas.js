@@ -49,7 +49,7 @@ const leer = d => ({ ...d, resumen: Number.isFinite(d?.resumen?.total) ? d.resum
 
 const chip = e => e ? `<span class="fchip fchip-${tono(e)}">${esc(e)}</span>` : '';
 const iva = x => num(x.iva_pct) == null ? '' : `<span class="fchip fiva ${x.iva_pct > 0 ? 'fiva-con' : 'fchip-gris'}" title="${esc(x.iva_etiqueta)}">${x.iva_pct > 0 ? `IVA ${esc(x.iva_pct)} %` : 'Sin IVA'}</span>`;
-const importe = (x, pend, msg) => { const a = num(x.ahorro_total); return `<span class="fimp">${a != null ? `<b class="fahorro-num">Ahorro ≈ ${euros(a)}</b>` : ''}<span class="${a != null ? 'fimporte-menor' : ''}">${euros(x.importe || 0)}</span>${msg ? '<i class="pdot pdot-msg" role="img" aria-label="Mensaje por ver" title="Mensaje por ver"></i>' : pend ? '<i class="pdot" role="img" aria-label="Pendiente"></i>' : ''}</span>`; };
+const importe = (x, pend, msg) => { const a = num(x.ahorro_total); return `<span class="fimp"><b class="fimporte">${num(x.importe) == null ? 'Sin importe' : euros(x.importe)}</b>${a != null ? `<small class="fahorro-num">Ahorro ≈ ${euros(a)}</small>` : ''}${msg ? '<i class="pdot pdot-msg" role="img" aria-label="Mensaje por ver" title="Mensaje por ver"></i>' : pend ? '<i class="pdot" role="img" aria-label="Pendiente"></i>' : ''}</span>`; };
 const desglose = x => [x.ahorro_iva, x.ahorro_is, x.ahorro_total].some(v => num(v) == null) ? '' : `<p class="fahorro-desglose">IVA ${euros(x.ahorro_iva)} · Sociedades ${euros(x.ahorro_is)} · Total ${euros(x.ahorro_total)}</p>`;
 
 export const titulo = 'Facturas pendientes';
