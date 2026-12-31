@@ -1,6 +1,7 @@
 // Empresa · Facturas: igual que la web de la caja de empresa. Reglas y dibujo; los datos y los envíos los lleva fincajas.js.
 import { esc, firma } from './cajaweb.js';
 import { euros2 as euros, tieneIban, SIN_IBAN } from './emp-formato.js';
+import * as REE from './emp-reembolsos.js';
 
 const QUIENES = ['Todos', 'Patrick', 'Berna', 'Proveedor', 'Luis'];
 const ACC = { la_tengo: 'La tengo', comentario: 'Comentario' };
@@ -45,7 +46,7 @@ function resumenF(l) {
 const trimestres = fs => { const g = new Map(); fs.forEach(f => { const k = f.trim || 'Sin trimestre'; g.has(k) ? g.get(k).push(f) : g.set(k, [f]); }); return [...g].map(([t, l]) => ({ t, l: l.sort((a, b) => (b.ahorro_total ?? 0) - (a.ahorro_total ?? 0)), importe: l.reduce((s, f) => s + (f.importe || 0), 0) })); };
 
 const V = { vista: 'factura', quien: 'Todos', abierta: null, sub: null, form: null, texto: '' };
-const leer = d => ({ ...d, resumen: Number.isFinite(d?.resumen?.total) ? d.resumen : null, estados: d?.estados || [], proveedores: (d?.proveedores || []).filter(p => p?.proveedor).map(p => ({ ...p, estado: p.estado || '' })), facturas: (d?.facturas || []).filter(f => f?.n > 0).map(f => ({ ...f, estado: f.estado || '' })) });
+const leer = (d, marcas) => ({ ...d, resumen: Number.isFinite(d?.resumen?.total) ? d.resumen : null, estados: d?.estados || [], proveedores: (d?.proveedores || []).filter(p => p?.proveedor).map(p => ({ ...p, estado: p.estado || '' })), facturas: (d?.facturas || []).filter(f => f?.n > 0).map(f => REE.esPersonal(f, marcas) ? REE.comoPersonal(f) : { ...f, estado: f.estado || '' }) });
 
 const chip = e => e ? `<span class="fchip fchip-${tono(e)}">${esc(e)}</span>` : '';
 const iva = x => num(x.iva_pct) == null ? '' : `<span class="fchip fiva ${x.iva_pct > 0 ? 'fiva-con' : 'fchip-gris'}" title="${esc(x.iva_etiqueta)}">${x.iva_pct > 0 ? `IVA ${esc(x.iva_pct)} %` : 'Sin IVA'}</span>`;
@@ -57,12 +58,12 @@ export const sub = C => C.fac?.actualizado ? 'Actualizado: ' + C.fac.actualizado
 
 export function html(C) {
   if (!C.fac) return '<div class="empty">Todavía no hay datos de facturas.</div>';
-  const D = leer(C.fac), M = C.facM, r = D.resumen;
+  const D = leer(C.fac, C.facM), M = C.facM, r = D.resumen;
   if (!D.proveedores.length && !D.facturas.length) return '<div class="empty">Todavía no hay datos de facturas.</div>';
   // botones, formulario e historial de una fila abierta
-  const acciones = (key, n, prov, tengo, enlace) => {
+  const acciones = (key, n, prov, tengo, enlace, per) => {
     const f = V.form?.key === key ? V.form : null, env = f?.enviando, d = `data-key="${esc(key)}" data-n="${n ?? ''}" data-prov="${esc(prov)}"`, ph = f?.accion === 'la_tengo' ? 'Comentario (opcional)' : 'Escribe tu comentario';
-    return (!f ? `<div class="acts">${web(enlace) ? `<a class="pb acceso" href="${esc(web(enlace))}" target="_blank" rel="noopener noreferrer">Abrir web</a>` : ''}${tengo ? `<button type="button" class="pb pb-ok" data-e="form" data-accion="la_tengo" ${d}>${tengo}</button>` : ''}<button type="button" class="pb" data-e="form" data-accion="comentario" ${d}>Comentar</button></div>`
+    return (!f ? `<div class="acts">${web(enlace) ? `<a class="pb acceso" href="${esc(web(enlace))}" target="_blank" rel="noopener noreferrer">Abrir web</a>` : ''}${tengo ? `<button type="button" class="pb pb-ok" data-e="form" data-accion="la_tengo" ${d}>${tengo}</button>` : ''}${n != null ? `<button type="button" class="pb" data-e="personal" data-v="${per ? 'no' : 'si'}" ${d}>${per ? 'No es personal' : 'Es personal'}</button>` : ''}<button type="button" class="pb" data-e="form" data-accion="comentario" ${d}>Comentar</button></div>`
       : `<div class="pform"><textarea data-t="fac" maxlength="1000"${env ? ' disabled' : ''} aria-label="${ph}" placeholder="${ph}">${esc(V.texto)}</textarea><button type="button" class="pb pb-ok" data-e="enviar"${env || (f.accion === 'comentario' && !V.texto.trim()) ? ' disabled' : ''}>${env ? 'Enviando…' : f.accion === 'la_tengo' ? 'Enviar «La tengo»' : 'Enviar'}</button><button type="button" class="pb" data-e="cancelar"${env ? ' disabled' : ''}>Cancelar</button>${f.error ? '<span class="pq neg" role="alert">' + (f.error === 'iban' ? SIN_IBAN : 'No se pudo enviar. Inténtalo de nuevo.') + '</span>' : ''}</div>`)
       + M.filter(m => n != null ? m.n === n : m.n == null && m.proveedor === prov).map(m => `<div class="ped">${esc([firma(m), ACC[m.accion] || m.accion, m.texto].filter(Boolean).join(' · '))}${m.respuesta ? `<div class="ped-resp">${esc(m.respuesta)}</div>` : ''}</div>`).join('');
   };
@@ -70,7 +71,7 @@ export function html(C) {
     const key = 'f:' + f.n, luis = esLuis(f.estado), open = !luis && (anidada ? V.sub : V.abierta) === key, qh = !luis && f.accion && !hecho(f), que = f.instruccion || f.que, lado = qh ? f.instruccion || ' ' : /^(nueva|dudosa|ya )/i.test(f.para_luis || '') ? f.para_luis_motivo || ' ' : '', cl = `frow frow-f${lado ? ' frow-q' : ''}`;
     const cuerpo = `<span class="fd">${esc(diaMes(f.fecha))}</span><span class="fmain"><span class="fnom">${esc(anidada ? f.concepto || f.proveedor : f.proveedor)}</span>${!anidada && f.concepto ? `<small>${esc(f.concepto)}</small>` : ''}<span class="fmeta">${chip(f.estado)}${iva(f)}</span></span>${lado ? `<span class="fque"><span class="fchip fchip-${qh ? 'gris' : tonoL(f.para_luis)}">${esc(qh ? f.accion : nombreL(f.para_luis))}</span>${lado.trim() ? `<small>${esc(lado)}</small>` : ''}</span>` : ''}${importe(f, !luis && M.some(m => m.n === f.n && m.estado === 'pendiente'), C.enRojo(M.filter(m => m.n === f.n)))}`;
     if (luis) return `<div class="${cl}">${cuerpo}</div>`; // lo que decide Luis no se despliega ni admite acciones
-    return `<div><button type="button" class="${cl}" aria-expanded="${open}" data-e="${anidada ? 'sub' : 'abrir'}" data-key="${key}">${cuerpo}</button>${open ? `<div class="mx-panel fpanel">${desglose(f)}${que && !(f.accion && hecho(f)) ? `<p><b>Qué hay que hacer</b>${esc(que)}</p>` : ''}${f.para_luis ? `<p><b>Para Luis</b>${esc([nombreL(f.para_luis), f.para_luis_motivo].filter(Boolean).join(' · '))}</p>` : ''}${'iva_real' in f ? `<p><b>IVA de la factura</b>${num(f.iva_real) == null ? '—' : euros(f.iva_real)}</p>` : ''}${f.nota ? `<p class="fnota">${esc(f.nota)}</p>` : ''}${acciones(key, f.n, f.proveedor, tono(f.estado) === 'ok' ? null : 'La tengo', f.enlace)}</div>` : ''}</div>`;
+    return `<div><button type="button" class="${cl}" aria-expanded="${open}" data-e="${anidada ? 'sub' : 'abrir'}" data-key="${key}">${cuerpo}</button>${open ? `<div class="mx-panel fpanel">${desglose(f)}${que && !(f.accion && hecho(f)) ? `<p><b>Qué hay que hacer</b>${esc(que)}</p>` : ''}${f.para_luis ? `<p><b>Para Luis</b>${esc([nombreL(f.para_luis), f.para_luis_motivo].filter(Boolean).join(' · '))}</p>` : ''}${'iva_real' in f ? `<p><b>IVA de la factura</b>${num(f.iva_real) == null ? '—' : euros(f.iva_real)}</p>` : ''}${f.nota ? `<p class="fnota">${esc(f.nota)}</p>` : ''}${acciones(key, f.n, f.proveedor, f.personal || tono(f.estado) === 'ok' ? null : 'La tengo', f.enlace, f.personal)}</div>` : ''}</div>`;
   };
   // con «accion» mandan los filtros nuevos; sin ella, se sigue eligiendo por quién
   const nuevo = D.facturas.some(f => f.accion), facts = D.facturas.filter(f => pasa(f) && (nuevo || coincide(f, V.quien))), porP = V.vista === 'proveedor' || !D.facturas.length;
@@ -86,13 +87,14 @@ export function html(C) {
   const sueltas = new Map(); quedan.forEach(f => { const k = f.proveedor + '|' + f.estado; sueltas.has(k) ? sueltas.get(k).push(f) : sueltas.set(k, [f]); });
   sueltas.forEach((l, k) => provs.push({ key: 'q:' + k, suyas: l, x: { proveedor: l[0].proveedor, estado: l[0].estado, n: l.length, importe: suma(l, 'importe') || 0, ahorro_iva: suma(l, 'ahorro_iva'), ahorro_is: suma(l, 'ahorro_is'), ahorro_total: suma(l, 'ahorro_total'), iva_pct: l.every(f => f.iva_pct === l[0].iva_pct) ? l[0].iva_pct : null, iva_etiqueta: l[0].iva_etiqueta, enlace: l[0].enlace } }));
   const luisP = p => p.suyas.length ? p.suyas.every(esDecide) : esLuis(p.x.estado), pL = provs.filter(luisP), pR = provs.filter(p => !luisP(p));
-  const fL = facts.filter(esDecide), fR = facts.filter(f => !esDecide(f)), hacer = nuevo ? porOrden(fR.filter(f => !hecho(f))) : [], hechas = nuevo ? fR.filter(hecho) : fR;
-  const nLuis = porP ? pL.reduce((s, { x }) => s + (x.n || 0), 0) : fL.length, hay = porP ? pR.length : fR.length, nM = D.facturas.length ? facts.length : cuantas(D, V.quien), nP = new Set(provs.map(({ x }) => x.proveedor)).size;
+  const fL = facts.filter(esDecide), fP = facts.filter(f => f.personal), fR = facts.filter(f => !esDecide(f) && !f.personal), hacer = nuevo ? porOrden(fR.filter(f => !hecho(f))) : [], hechas = nuevo ? fR.filter(hecho) : fR;
+  const nLuis = porP ? pL.reduce((s, { x }) => s + (x.n || 0), 0) : fL.length, hay = porP ? pR.length : fR.length + fP.length, nM = D.facturas.length ? facts.length : cuantas(D, V.quien), nP = new Set(provs.map(({ x }) => x.proveedor)).size;
   const total = r ? r.total : D.facturas.length, resc = r ? r.rescatadas || 0 : D.facturas.filter(f => tono(f.estado) === 'ok').length, falta = num(r?.importe_falta) ?? D.facturas.filter(f => tono(f.estado) !== 'ok').reduce((s, f) => s + (f.importe || 0), 0);
   const estados = new Map(D.estados.map(e => [e, 0])); if (!nuevo) facts.length ? facts.forEach(f => estados.set(f.estado, (estados.get(f.estado) || 0) + 1)) : provs.forEach(({ x }) => estados.set(x.estado, (estados.get(x.estado) || 0) + (x.n || 0)));
   const estadosP = (x, suyas) => { const l = [...new Set(suyas.map(f => f.estado))]; return hayFiltro() && l.length ? l.map(chip).join('') : chip(x.estado); };
   const bloque = (t, l) => `<section aria-label="${esc(t)}"><h3 class="fh ftrim">${esc(t)} · ${nF(l.length)} · ${euros(suma(l, 'importe') || 0)}</h3>${l.map(f => filaF(f)).join('')}</section>`;
   return `${num(r?.ahorro_total) != null ? `<details class="fahorro-card" data-d="ahorro"><summary>Si rescatamos todas, ahorramos ≈ ${euros(r.ahorro_total)}</summary>${num(r.ahorro_iva) != null ? `<div>IVA deducible: ${euros(r.ahorro_iva)}</div>` : ''}${num(r.ahorro_is) != null ? `<div>Impuesto de Sociedades${num(r.tipo_is) != null ? ` (${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(r.tipo_is * 100)} %)` : ''}: ${euros(r.ahorro_is)}</div>` : ''}${r.nota_ahorro ? `<p>${esc(r.nota_ahorro)}</p>` : ''}</details>` : ''}
+  ${REE.panel(C)}
   <div class="fprog"><div class="fprog-txt"><b>${resc} de ${total} rescatadas (${total > 0 ? Math.round(resc / total * 100) : 0} %)</b><span>Falta: ${euros(falta)}</span></div><div class="fprog-bar" role="progressbar" aria-label="Facturas rescatadas" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${resc}"><i style="width:${total > 0 ? Math.min(100, resc / total * 100) : 0}%"></i></div></div>
   ${nuevo ? filtros(D) + resumenF(facts) : `<div class="fchips" aria-label="Facturas por estado">${[...estados].filter(([e]) => e).map(([e, n]) => `<span class="fchip fchip-${tono(e)}">${esc(e)} <b>(${n})</b></span>`).join('')}</div>
   <div class="fctl" role="group" aria-label="Quién"><span>Quién:</span>${QUIENES.map(q => `<button type="button" class="pb" aria-pressed="${V.quien === q}" data-e="quien" data-v="${q}">${q} (${cuantas(D, q)})</button>`).join('')}</div>`}
@@ -101,7 +103,7 @@ export function html(C) {
   ${porP ? pR.map(({ x, key, suyas }) => {
     const open = V.abierta === key, q = nuevo ? '' : quienDe(x), que = x.instruccion || x.que;
     return `<div><button type="button" class="frow" aria-expanded="${open}" data-e="abrir" data-key="${esc(key)}"><span class="fmain"><span class="fnom">${esc(x.proveedor)} <span class="fprovn">· ${nF(x.n || 0)}</span></span><span class="fmeta">${estadosP(x, suyas)}${iva(x)}${q ? `<span>${esc(q)}</span>` : ''}${x.prioridad ? `<span>Prioridad ${esc(x.prioridad.toLowerCase())}</span>` : ''}</span></span>${importe(x, M.some(m => m.proveedor === x.proveedor && m.estado === 'pendiente'), C.enRojo(M.filter(m => m.proveedor === x.proveedor)))}</button>${open ? `<div class="mx-panel fpanel">${desglose(x)}${que && tono(x.estado) !== 'ok' ? `<p><b>Qué hay que hacer</b>${esc(que)}</p>` : ''}${acciones(key, null, x.proveedor, tono(x.estado) === 'ok' ? null : x.n === 1 ? 'La tengo' : 'Las tengo todas', x.enlace)}${suyas.length ? `<div class="fsub">${suyas.map(f => filaF(f, 1)).join('')}</div>` : ''}</div>` : ''}</div>`;
-  }).join('') : `${hacer.length ? bloque('Por hacer', hacer) : ''}${trimestres(hechas).map(t => bloque(nuevo ? `Hechas · ${t.t}` : t.t, t.l)).join('')}`}
+  }).join('') : `${hacer.length ? bloque('Por hacer', hacer) : ''}${fP.length ? `<section aria-label="Gastos personales"><h3 class="fh ftrim">Gastos personales · no necesitan factura</h3>${fP.map(f => filaF(f)).join('')}</section>` : ''}${trimestres(hechas).map(t => bloque(nuevo ? `Hechas · ${t.t}` : t.t, t.l)).join('')}`}
   ${!hay && !nLuis ? '<div class="empty">No hay facturas para este filtro.</div>' : ''}
   ${nLuis ? `<details class="luis" data-d="${esc('luis' + V.vista + V.quien + JSON.stringify(F))}"${V.quien === 'Luis' || !hay ? ' open' : ''}><summary>Lo decide Luis (${nLuis})${num(r?.ahorro_is_luis) != null && !hayFiltro() ? `<span class="fluis-ahorro"> (si Luis las acepta sin factura: ≈ ${euros(r.ahorro_is_luis)} de Sociedades)</span>` : ''}</summary>${porP ? pL.map(({ x }) => `<div class="frow"><span class="fmain"><span class="fnom">${esc(x.proveedor)} <span class="fprovn">· ${nF(x.n || 0)}</span></span><span class="fmeta">${iva(x)}</span></span>${importe(x)}</div>`).join('') : trimestres(fL).flatMap(t => t.l).map(f => filaF(f)).join('')}</details>` : ''}
   ${web(D.sheet_url) ? `<a class="fexcel" href="${esc(web(D.sheet_url))}" target="_blank" rel="noopener noreferrer">Abrir el Excel completo</a>` : ''}`;
@@ -118,7 +120,9 @@ export function clic(b, C) {
   else if (e === 'sub') Object.assign(V, { sub: V.sub === key ? null : key, form: null });
   else if (e === 'form') { V.form = { key, n: b.dataset.n ? +b.dataset.n : null, proveedor: b.dataset.prov, accion: b.dataset.accion }; V.texto = ''; return C.pinta('textarea[data-t="fac"]'); }
   else if (e === 'cancelar') V.form = null;
-  else if (e === 'enviar') {
+  else if (e === 'enviar' || e === 'personal') {
+    // «Es personal» se envía al pulsarlo; si falla, queda el texto escrito para volver a enviarlo
+    if (e === 'personal') { V.form = { key, n: +b.dataset.n, proveedor: b.dataset.prov, accion: 'comentario' }; V.texto = v === 'si' ? REE.SI : REE.NO; }
     const f = V.form, t = V.texto.trim(); if (!f || f.enviando || (f.accion === 'comentario' && !t)) return;
     if (tieneIban(t)) { V.form = { ...f, error: 'iban' }; return C.pinta(); }
     const env = V.form = { ...f, enviando: true, error: false };

@@ -15,6 +15,7 @@ import * as RES from './emp-resultados.js';
 import * as MOV from './emp-movimientos.js';
 import * as REM from './emp-remesas.js';
 import * as BUZ from './emp-buzon.js';
+import { panel as reembolsos } from './emp-reembolsos.js';
 
 const col = collection('finanzas');
 const COPIA = 'caja-personal';
@@ -51,7 +52,7 @@ async function leer() {
 }
 const guardar = () => { try { localStorage.setItem('pabe:caja-empresa', JSON.stringify(E)); } catch (e) {} };
 export async function refresh() {
-  if (!enCaja()) traeDocs();
+  if (!enPersonal) traeDocs(); // también en Caja: de ahí sale lo que hay que reembolsar
   if (!supa.signedIn || trayendo || Date.now() - ultimo < 60e3) return;
   trayendo = true; ultimo = Date.now(); const antes = JSON.stringify([E, errE]);
   try {
@@ -226,12 +227,13 @@ function pintaCaja(el, personales) {
   S.anim = false; S.lineas = o?.lineas || []; const g = gestion && v !== 'personal';
   // al volver a pintar se conserva lo que estaba abierto, el foco y la posición
   const y = el.scrollTop, act = document.activeElement, foco = el.contains(act) ? { ta: act.matches('textarea'), linea: act.dataset.linea } : null, rev = S.v === v && el.querySelector('.cw-sug')?.open;
-  const abiertos = S.v === v ? [...el.querySelectorAll('.datos[open]')].map(d => d.closest('[data-key]').dataset.key) : []; S.v = v;
+  const reem = S.v === v && el.querySelector('.freem')?.open; const abiertos = S.v === v ? [...el.querySelectorAll('.datos[open]')].map(d => d.closest('[data-key]').dataset.key) : []; S.v = v;
   const [h1, h2] = TITULO[v];
   el.innerHTML = `<div class="cw">${enPersonal ? '' : navSec()}
   <div class="barra">${o && g ? `<div class="pend-top"><button type="button" data-ir="cwPet">Peticiones pendientes: ${espera.length}</button>${o.accesos ? `<button type="button" data-ir="cwEmi">Por emitir: ${o.nEmitir}</button><button type="button" data-ir="cwHoy">Por pagar hoy: ${o.nPagarHoy}</button>` : ''}</div>` : o?.nPendientes ? `<button type="button" class="pend-resumen" data-gestion>${o.nPendientes} ${o.nPendientes === 1 ? 'pendiente' : 'pendientes'}</button>` : ''}
   ${v === 'personal' ? '' : `<span class="eres">Eres: ${autor()}</span><button type="button" role="switch" aria-checked="${gestion}" class="gestion-toggle" data-gestion><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 5h12M2 11h12"/><circle cx="6" cy="5" r="1.8" fill="var(--bg)"/><circle cx="10.5" cy="11" r="1.8" fill="var(--bg)"/></svg><span>Modo gestión</span><i class="gestion-track"></i></button>`}${o ? sugiere(X, rev) : ''}</div>
   ${enPersonal ? '' : `<div class="empresa-tabs" role="tablist" aria-label="Caja">${VISTAS.map(([k, t]) => `<button type="button" role="tab" class="empresa-tab empresa-tab-${k}" data-caja="${k}" aria-selected="${v === k}" tabindex="${v === k ? 0 : -1}">${t}</button>`).join('')}</div>`}
+  ${v === 'estudio' ? reembolsos(contexto()) : ''}
   <div${enPersonal ? '' : ' role="tabpanel"'}>${errE && !enPersonal ? `<p class="cw-dato" role="status">${esc(errE)}${E ? ' Se muestra lo último que llegó.' : ''}</p>` : ''}
   <div class="top"><div><h1>${h1}</h1><div class="sub">${h2}</div><div class="sub">${o ? esc(o.sub) : trayendo ? 'Cargando…' : 'Aún no hay datos que mostrar.'}</div></div>
   <div class="leg"><span><i class="cw-bajo"></i>bajo el colchón</span><span><i class="cw-rojo"></i>en negativo</span><span>gris = previsto, sin confirmar</span></div></div>
@@ -243,7 +245,7 @@ function pintaCaja(el, personales) {
   ${g && o.accesos ? `<section id="cwEmi" class="pend"><h2 class="pjh2">Por emitir</h2>${o.emitir || '<div class="empty">No hay facturas por emitir.</div>'}</section><section id="cwHoy" class="pend"><h2 class="pjh2">Por pagar hoy</h2>${o.pagarHoy || '<div class="empty">No hay pagos para hoy.</div>'}</section>` : ''}
   ${g ? `<section id="cwPet" class="pend"><h2 class="pjh2">Peticiones pendientes</h2><div class="sub">Lo que se ha pedido y todavía no está aplicado</div>${espera.map(peticion).join('') || '<div class="empty">No hay peticiones pendientes.</div>'}</section>` : ''}
   ${v !== 'personal' && E?.act ? `<div class="upd">Actualizado: ${fechaHora(v === 'constructora' ? E.actCon : E.act)}</div>` : ''}`}</div></div>`;
-  el._list = list;
+  el._list = list; if (reem) el.querySelector('.freem')?.setAttribute('open', '');
   abiertos.forEach(k => el.querySelectorAll(`[data-key="${k}"] .datos`).forEach(d => { d.open = true; }));
   quita?.disconnect(); quita = null;
   if (o) { const [a, b] = el.querySelectorAll('.fig'); quita = new ResizeObserver(() => o.draw(a, b)); quita.observe(b); o.draw(a, b); }
