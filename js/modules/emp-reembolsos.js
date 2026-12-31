@@ -8,15 +8,18 @@ export const SI = 'Es un gasto personal: lo reembolso a la empresa. No hace falt
 export const NO = 'No es un gasto personal: sí hace falta la factura.';
 const dice = t => { const s = String(t || '').trim(); return /^no\s+es\s+(un\s+)?(gasto\s+)?personal\b/i.test(s) ? false : /^((este|esto|eso)\s+)?(es\s+)?(un\s+)?(gasto\s+)?personal\b/i.test(s) ? true : null; };
 // manda lo último que se dijo de esa factura; null = no se ha dicho nada
-export function marcada(marcas, n) {
+const ultima = (marcas, n) => {
   let r = null, f = '';
-  for (const m of marcas || []) if (m.n === n && m.accion === 'comentario' && String(m.created_at) >= f) { const d = dice(m.texto); if (d != null) { r = d; f = String(m.created_at); } }
+  for (const m of marcas || []) if (m.n === n && m.accion === 'comentario' && String(m.created_at) >= f) { const d = dice(m.texto); if (d != null) { r = { si: d, texto: String(m.texto) }; f = String(m.created_at); } }
   return r;
-}
+};
+export const marcada = (marcas, n) => ultima(marcas, n)?.si ?? null;
+// de quién es: de Patrick, salvo que lo marcado diga «personal de Berna»
+export const deQuien = (marcas, n) => /personal\s+de\s+Berna\b/i.test(ultima(marcas, n)?.texto || '') ? 'Berna' : 'Patrick';
 const deLaEmpresa = f => /^reembolsa/i.test(f.accion || '');
 export const esPersonal = (f, marcas) => marcada(marcas, f.n) ?? deLaEmpresa(f);
 // una factura personal no se descarga, no va a Luis y no ahorra impuestos
-export const comoPersonal = f => ({ ...f, personal: true, accion: 'Reembolsa Patrick', estado: 'Personal · por reembolsar', quien: 'Patrick', instruccion: '', que: '', enlace: '', orden: null, iva_pct: null, ahorro_iva: null, ahorro_is: null, ahorro_total: null, para_luis: 'No va a Luis', para_luis_motivo: 'Gasto personal: se reembolsa a la empresa.' });
+export const comoPersonal = (f, quien = 'Patrick') => ({ ...f, personal: true, accion: 'Reembolsa ' + quien, estado: 'Personal · por reembolsar', quien, instruccion: '', que: '', enlace: '', orden: null, iva_pct: null, ahorro_iva: null, ahorro_is: null, ahorro_total: null, para_luis: 'No va a Luis', para_luis_motivo: 'Gasto personal: se reembolsa a la empresa.' });
 
 const anticipo = m => /^anticipo a socio/i.test(m.proyecto || '') || /^anticipo a socio/i.test(m.subcategoria || '');
 const cent = v => Math.round(v * 100);
@@ -28,7 +31,9 @@ export function pendientes(C) {
   for (const f of fs) {
     const p = marcada(marcas, f.n); if (p == null || !Number.isFinite(f.importe)) continue;
     const m = banco(f), k = m ? m.id : 'f' + f.n;
-    if (!p) L.delete(k); else if (!L.has(k)) linea(k, { fecha: f.fecha, concepto: f.concepto || f.proveedor, importe: -f.importe });
+    if (!p) { L.delete(k); continue; }
+    if (!L.has(k)) linea(k, { fecha: f.fecha, concepto: f.concepto || f.proveedor, importe: -f.importe });
+    L.get(k).berna = deQuien(marcas, f.n) === 'Berna';
   }
   // desde la última vez que quedó todo devuelto
   let s = 0, desde = 0; const l = [...L.values()].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || b.v - a.v);
@@ -37,5 +42,5 @@ export function pendientes(C) {
 }
 export function panel(C) {
   const { total, lista } = pendientes(C); if (total <= 0) return '';
-  return `<details class="freem" data-d="reembolsos"><summary><span>Por reembolsar a la empresa</span><b>${euros(total)}</b></summary><ul>${lista.map(x => `<li><span>${esc(fechaLarga(x.fecha))}</span><span>${esc(x.t)}${x.v < 0 ? '<small>Devuelto</small>' : ''}</span><b>${euros(x.v)}</b></li>`).join('')}</ul><p>Gastos personales pagados con la cuenta de la empresa. Al devolverlos, el total baja cuando el ingreso aparece en el banco.</p></details>`;
+  return `<details class="freem" data-d="reembolsos"><summary><span>Por reembolsar a la empresa</span><b>${euros(total)}</b></summary><ul>${lista.map(x => `<li><span>${esc(fechaLarga(x.fecha))}</span><span>${esc(x.t)}${x.v < 0 ? '<small>Devuelto</small>' : x.berna ? '<small>De Berna</small>' : ''}</span><b>${euros(x.v)}</b></li>`).join('')}</ul><p>Gastos personales pagados con la cuenta de la empresa. Al devolverlos, el total baja cuando el ingreso aparece en el banco.</p></details>`;
 }
