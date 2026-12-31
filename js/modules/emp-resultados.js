@@ -1,6 +1,7 @@
 // Empresa · Resultados: por proyecto, estructura y cashflow del año, igual que la web de la caja de empresa.
 import { esc } from './cajaweb.js';
 import { euros, MESES } from './emp-formato.js';
+import * as INV from './emp-inversion.js';
 
 const ENTIDADES = [['estudio', 'Estudio'], ['constructora', 'Constructora'], ['grupo', 'Grupo']];
 const ESTADO = { real: ['real', 'Real'], 'en curso': ['curso', 'En curso'], previsto: ['prev', 'Previsto'] };
@@ -89,9 +90,10 @@ export function trimestres(E) {
   const notas = [['cierre', 'Luis', C], ['factura', 'Holded', H]].flatMap(([d, n, hay]) => { const m = new Map(); if (hay) T.forEach((x, i) => { const t = x?.[d]?.nota; if (t && !(d === 'factura' && estado[i] === 'previsto')) m.set(t, [...m.get(t) || [], x.t]); }); return [...m].map(([t, q]) => `${n}, ${q.join(' y ')}: ${t}`); });
   return `${hay ? '' : '<p class="rhint">Todavía no hay ingresos, costes ni resultado por trimestre.</p>'}<div class="rwrap"><table class="rtabla rtrim" aria-label="Resultados por trimestre"><thead><tr><th scope="col">Concepto</th>${TRIM.map((t, i) => `<th scope="col">${t}${estado[i] ? `<small>${ESTADO[estado[i]][1]}</small>` : ''}</th>`).join('')}<th scope="col">Año</th></tr></thead><tbody>${hay ? cab('Resultado, sin IVA') + res('Ingresos', 'ingresos') + res('Costes directos de proyectos', 'costes_directos') + res('Margen de proyectos', 'margen') + res('Gastos de estructura', 'estructura') + res('Resultado', 'resultado', { color: 1, cls: 'rtrim-res' }) : ''}${P && cab('Contribución de cada proyecto') + P}${G && cab('Gastos de estructura') + G}${C && cab('Cierres de Luis, por fecha de factura') + C}${H && cab('Facturas en Holded, por fecha de factura') + H}${F.some(M => M.length) ? cab('Banco, con IVA') + banco('Cobros', 'cobros') + banco('Pagos', 'pagos') + banco('Neto', 'neto', { color: 1 }) + fila('Saldo al final', fin, fin[3][0], { color: 1, cls: 'rtrim-res', saldo: 1 }) : ''}</tbody></table></div>${notas.length ? `<ul class="rnotas">${notas.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
 }
-function bloques(E, D, ano) {
+function bloques(E, D, ano, C) {
   const r = E.resumen || {}, f4 = (t, a, b, c) => `<span>${t}</span><span>${euros(num(a))}</span><span>${euros(num(b))}</span><span>${eu(c)}</span>`;
   return `<section class="rcards" aria-label="Resumen">${tarjeta('Real acumulado', 'real', r)}${tarjeta('Previsto a 31/12 (proyección actual)', 'ano', r)}${tarjeta('Presupuesto oficial', 'oficial', r, D.oficial_meta)}</section>
+  ${INV.bloque(E, C, ano, V.ent)}
   <section>${vistaProyectos(ano)}${V.completo ? completos(D.proyectos_completos, ano) : soloAno(E)}</section>
   <section><h2 class="fh rh">Gastos de estructura</h2><div class="rwrap restructura"><div class="rfila rfila4 rfila-h"><span></span><span>Real</span><span>Año</span><span>Oficial</span></div>${(E.estructura || []).map((l, i) => {
     const o = V.abierta === 'e' + i, c = f4(esc(l.linea), l.real, l.ano, l.oficial).replace('<span>', '<span class="rlinea">');
@@ -109,11 +111,12 @@ export function html(C) {
   const hoy = String(D.hoy || '').slice(0, 4), ano = anos.includes(V.ano) ? V.ano : anos.includes(hoy) ? hoy : anos[anos.length - 1], E = D.anos[ano]?.[V.ent], notas = (D.notas || []).filter(n => String(n).trim());
   return `<div class="fctl rctl" role="group" aria-label="Empresa">${ENTIDADES.map(([k, t]) => `<button type="button" class="pb" aria-pressed="${V.ent === k}" data-e="ent" data-v="${k}">${t}</button>`).join('')}</div>
   <div class="fctl rctl" role="group" aria-label="Año">${anos.map(a => `<button type="button" class="pb" aria-pressed="${ano === a}" data-e="ano" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>
-  ${E ? bloques(E, D, ano) : `<div class="empty">No hay datos de ${ENTIDADES.find(x => x[0] === V.ent)[1]} para ${esc(ano)}.</div><section>${vistaProyectos(ano)}${V.completo ? completos(D.proyectos_completos, ano) : ''}</section>`}
+  ${E ? bloques(E, D, ano, C) : `<div class="empty">No hay datos de ${ENTIDADES.find(x => x[0] === V.ent)[1]} para ${esc(ano)}.</div><section>${vistaProyectos(ano)}${V.completo ? completos(D.proyectos_completos, ano) : ''}</section>`}
   ${notas.length ? `<section><h2 class="fh rh">Cómo se calcula</h2><ul class="rnotas">${notas.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}`;
 }
 export function clic(b, C) {
   const { e, v } = b.dataset;
+  if (INV.clic(e, v)) return C.pinta();
   if (e === 'ent' || e === 'ano') { V[e] = v; V.abierta = null; }
   else if (e === 'completo') { V.completo = !!v; guarda('vista', v ? 'completo' : 'solo'); }
   else if (e === 'repartir') { V.repartir = !V.repartir; guarda('repartir', V.repartir ? '1' : '0'); }
