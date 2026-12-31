@@ -1,5 +1,5 @@
 // Empresa · Reembolsos: gastos personales que salieron de la cuenta de la empresa y hay que devolverle. Solo cálculo y dibujo.
-// Se marcan en Facturas con «Es personal», que es un comentario más de la factura: vale también si se escribe a mano («Es gasto personal», «Personal, reembolsar»).
+// Se marcan en Facturas con «Es gasto personal», que es un comentario más de la factura: vale también si se escribe a mano («Es gasto personal», «Personal, reembolsar»).
 // Los ya anotados en el banco están en el proyecto «Anticipo a socio (a devolver)»; lo devuelto entra en ese mismo proyecto y baja el total.
 import { esc } from './cajaweb.js';
 import { euros2 as euros, fechaLarga, FECHA } from './emp-formato.js';
