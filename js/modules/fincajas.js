@@ -174,7 +174,7 @@ const sugiere = (X, abierta) => { const a = sugerencias(X); return `<details cla
 /* ---------- Facturas, Resultados, Movimientos y Remesas ---------- */
 const navSec = () => `<nav class="seccion-tabs" aria-label="Sección">${SECS.map(([k, t]) => `<a href="#finanzas/empresa${k === 'caja' ? '' : '?sec=' + k}" data-sec-caja="${k}"${k === sec ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 const contexto = () => ({
-  fac: D.d['facturas|actual'], res: D.d['resultados|actual'], mov: D.d['movimientos|actual'], rem: Object.keys(D.d).filter(k => k.startsWith('remesa|')).map(k => ({ id: k.slice(7), data: D.d[k] })),
+  fac: D.d['facturas|actual'], res: D.d['resultados|actual'], ideas: D.d['resultados|ideas'], mov: D.d['movimientos|actual'], rem: Object.keys(D.d).filter(k => k.startsWith('remesa|')).map(k => ({ id: k.slice(7), data: D.d[k] })),
   enRojo: ms => BUZ.enRojo(ms, autor()), chipMov: id => BUZ.chip((E?.pet || []).filter(p => p.caja === 'actual' && p.ref === id), autor()),
   facM: D.facturas_marcas, remM: D.remesas_marcas, proyM: D.proyectos, marcar, proyecto, recarga: () => traeDocs(true),
   // nuevo: 1 = otra consulta (el botón Atrás vuelve a la anterior) · 2 = ir a la línea de hoy · 3 = más filas por encima, sin que se mueva lo que se está leyendo
