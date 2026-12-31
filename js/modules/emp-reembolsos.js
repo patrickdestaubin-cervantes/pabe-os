@@ -18,8 +18,9 @@ export const marcada = (marcas, n) => ultima(marcas, n)?.si ?? null;
 export const deQuien = (marcas, n) => /personal\s+de\s+Berna\b/i.test(ultima(marcas, n)?.texto || '') ? 'Berna' : 'Patrick';
 const deLaEmpresa = f => /^reembolsa/i.test(f.accion || '');
 export const esPersonal = (f, marcas) => marcada(marcas, f.n) ?? deLaEmpresa(f);
+// todas van en «Reembolsa Patrick», también las de Berna: es donde Patrick las busca
 // una factura personal no se descarga, no va a Luis y no ahorra impuestos
-export const comoPersonal = (f, quien = 'Patrick') => ({ ...f, personal: true, accion: 'Reembolsa ' + quien, estado: 'Personal · por reembolsar', quien, instruccion: '', que: '', enlace: '', orden: null, iva_pct: null, ahorro_iva: null, ahorro_is: null, ahorro_total: null, para_luis: 'No va a Luis', para_luis_motivo: 'Gasto personal: se reembolsa a la empresa.' });
+export const comoPersonal = (f, quien = 'Patrick') => ({ ...f, personal: true, accion: 'Reembolsa Patrick', estado: quien === 'Berna' ? 'Personal de Berna · por reembolsar' : 'Personal · por reembolsar', quien, instruccion: '', que: '', enlace: '', orden: null, iva_pct: null, ahorro_iva: null, ahorro_is: null, ahorro_total: null, para_luis: 'No va a Luis', para_luis_motivo: 'Gasto personal: se reembolsa a la empresa.' });
 
 const anticipo = m => /^anticipo a socio/i.test(m.proyecto || '') || /^anticipo a socio/i.test(m.subcategoria || '');
 const cent = v => Math.round(v * 100);
