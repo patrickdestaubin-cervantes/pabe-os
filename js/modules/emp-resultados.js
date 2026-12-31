@@ -2,6 +2,7 @@
 import { esc } from './cajaweb.js';
 import { euros, MESES } from './emp-formato.js';
 import * as INV from './emp-inversion.js';
+import * as IDEAS from './emp-ideas.js';
 
 const ENTIDADES = [['estudio', 'Estudio'], ['constructora', 'Constructora'], ['grupo', 'Grupo']];
 const ESTADO = { real: ['real', 'Real'], 'en curso': ['curso', 'En curso'], previsto: ['prev', 'Previsto'] };
@@ -112,11 +113,12 @@ export function html(C) {
   return `<div class="fctl rctl" role="group" aria-label="Empresa">${ENTIDADES.map(([k, t]) => `<button type="button" class="pb" aria-pressed="${V.ent === k}" data-e="ent" data-v="${k}">${t}</button>`).join('')}</div>
   <div class="fctl rctl" role="group" aria-label="Año">${anos.map(a => `<button type="button" class="pb" aria-pressed="${ano === a}" data-e="ano" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>
   ${E ? bloques(E, D, ano, C) : `<div class="empty">No hay datos de ${ENTIDADES.find(x => x[0] === V.ent)[1]} para ${esc(ano)}.</div><section>${vistaProyectos(ano)}${V.completo ? completos(D.proyectos_completos, ano) : ''}</section>`}
+  ${V.ent === 'estudio' ? IDEAS.bloque(C.ideas) : ''}
   ${notas.length ? `<section><h2 class="fh rh">Cómo se calcula</h2><ul class="rnotas">${notas.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}`;
 }
 export function clic(b, C) {
   const { e, v } = b.dataset;
-  if (INV.clic(e, v)) return C.pinta();
+  if (INV.clic(e, v) || IDEAS.clic(e, v)) return C.pinta();
   if (e === 'ent' || e === 'ano') { V[e] = v; V.abierta = null; }
   else if (e === 'completo') { V.completo = !!v; guarda('vista', v ? 'completo' : 'solo'); }
   else if (e === 'repartir') { V.repartir = !V.repartir; guarda('repartir', V.repartir ? '1' : '0'); }
