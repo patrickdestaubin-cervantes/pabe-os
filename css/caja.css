@@ -150,8 +150,8 @@ h1{font:400 clamp(24px,3vw,32px)/1.1 var(--serif);letter-spacing:-.02em;margin:0
 .fahorro-card p{font-size:12px;line-height:1.5;color:var(--mute);margin:12px 0 0}
 .fiva{font-weight:600}
 .fiva-con{background:var(--hecho);border-color:var(--hecho);color:var(--bg)}
-.fahorro-num{display:block;font-size:14px;font-weight:700;white-space:normal}
-.fimporte-menor{display:block;font-size:12px;color:var(--mute);margin-top:3px}
+.fimporte{display:block;font-size:16px;font-weight:700}
+.fahorro-num{display:block;font-size:12px;color:var(--mute);margin-top:3px;white-space:normal}
 .fahorro-desglose{font-variant-numeric:tabular-nums;font-weight:600;color:var(--hecho)}
 .fluis-ahorro{font-weight:400}
 .fprog-txt{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 16px;font-size:14px;font-variant-numeric:tabular-nums}
@@ -380,7 +380,7 @@ button.frow{cursor:pointer}
 @media(max-width:600px){
  .ffila{grid-template-columns:minmax(0,1fr)}.ffila .fctl.rwrap{flex-wrap:nowrap}.ffila .rwrap .pb{flex:none}.fprovs select{max-width:none;flex:1 1 100%;font-size:16px}.fprovs .mbuscar{max-width:none;flex:1 1 100%;font-size:16px}
  .seccion-tabs{display:flex}.seccion-tabs a{flex:1 1 auto;justify-content:center;padding:6px 3px;font-size:12px}
- .frow:has(.fahorro-num){grid-template-columns:minmax(0,1fr) minmax(0,145px);gap:4px 8px}.frow-f:has(.fahorro-num),.frow-q{grid-template-columns:36px minmax(0,1fr)}.frow-f:has(.fahorro-num) .fimp,.frow-q .fimp,.fque{grid-column:2}.frow-q .fimp{text-align:left}.fahorro-num{font-size:13px}
+ .frow:has(.fahorro-num){grid-template-columns:minmax(0,1fr) minmax(0,145px);gap:4px 8px}.frow-f:has(.fahorro-num),.frow-q{grid-template-columns:36px minmax(0,1fr)}.frow-f:has(.fahorro-num) .fimp,.frow-q .fimp,.fque{grid-column:2}.frow-q .fimp{text-align:left}
  .rcard{padding:12px}.rcard dd{font-size:15px}.rcard .rcard-res dd{font-size:24px}.rcards{gap:8px}
  .rfila{grid-template-columns:minmax(0,1fr) 88px 88px;gap:4px 6px;font-size:13px}.rfila.rfila4{grid-template-columns:minmax(0,1fr) repeat(3,88px)}.rfila>span:nth-child(n+2){font-size:12px}.rtabla{font-size:12px}
  .mresumen{grid-template-columns:repeat(2,minmax(0,1fr))}.mv{grid-template-columns:56px minmax(0,1fr) auto;gap:2px 8px}.mv-tags .mchip,.mcats-menu .mchip{padding:3px 9px;font-size:12px}
