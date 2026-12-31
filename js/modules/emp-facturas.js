@@ -46,7 +46,7 @@ function resumenF(l) {
 const trimestres = fs => { const g = new Map(); fs.forEach(f => { const k = f.trim || 'Sin trimestre'; g.has(k) ? g.get(k).push(f) : g.set(k, [f]); }); return [...g].map(([t, l]) => ({ t, l: l.sort((a, b) => (b.ahorro_total ?? 0) - (a.ahorro_total ?? 0)), importe: l.reduce((s, f) => s + (f.importe || 0), 0) })); };
 
 const V = { vista: 'factura', quien: 'Todos', abierta: null, sub: null, form: null, texto: '' };
-const leer = (d, marcas) => ({ ...d, resumen: Number.isFinite(d?.resumen?.total) ? d.resumen : null, estados: d?.estados || [], proveedores: (d?.proveedores || []).filter(p => p?.proveedor).map(p => ({ ...p, estado: p.estado || '' })), facturas: (d?.facturas || []).filter(f => f?.n > 0).map(f => REE.esPersonal(f, marcas) ? REE.comoPersonal(f) : { ...f, estado: f.estado || '' }) });
+const leer = (d, marcas) => ({ ...d, resumen: Number.isFinite(d?.resumen?.total) ? d.resumen : null, estados: d?.estados || [], proveedores: (d?.proveedores || []).filter(p => p?.proveedor).map(p => ({ ...p, estado: p.estado || '' })), facturas: (d?.facturas || []).filter(f => f?.n > 0).map(f => REE.esPersonal(f, marcas) ? REE.comoPersonal(f, REE.deQuien(marcas, f.n)) : { ...f, estado: f.estado || '' }) });
 
 const chip = e => e ? `<span class="fchip fchip-${tono(e)}">${esc(e)}</span>` : '';
 const iva = x => num(x.iva_pct) == null ? '' : `<span class="fchip fiva ${x.iva_pct > 0 ? 'fiva-con' : 'fchip-gris'}" title="${esc(x.iva_etiqueta)}">${x.iva_pct > 0 ? `IVA ${esc(x.iva_pct)} %` : 'Sin IVA'}</span>`;
