@@ -46,8 +46,12 @@ function titulo(g) { if (!g) return 'Gráfica'; const misma = graficas().filter(
 const colHoy = g => g?.inicio ? diff(g.inicio, dkey()) + 1 : 0;
 // Último día con algo apuntado
 const ultimoDia = g => Math.max(0, ...Object.keys(g.dias || {}).map(Number).filter(n => Object.keys(g.dias[n] || {}).some(k => k !== 'valores')));
-// Mes que se puede crear: el siguiente a la última gráfica, si no es un mes futuro
-function mesNuevo() { const v = vigente(), k = v ? sigMes(v.periodo || v.inicio.slice(0, 7)) : mkey(); return k <= mkey() ? k : null; }
+// Una gráfica puede empezar hasta ANTES días antes de su mes (p. ej. la de enero, el 31 de diciembre)
+const ANTES = 12;
+const iniMin = k => addD(k + '-01', -ANTES);
+const periodoDe = (v, actual) => actual && (v.slice(0, 7) === actual || (v < actual + '-01' && v >= iniMin(actual))) ? actual : v.slice(0, 7);
+// Mes que se puede crear: el siguiente a la última gráfica, si ya ha llegado (o faltan menos de ANTES días)
+function mesNuevo() { const v = vigente(), k = v ? sigMes(v.periodo || v.inicio.slice(0, 7)) : mkey(); return iniMin(k) <= dkey() ? k : null; }
 
 /* ---------- regla / seco: un sistema de etiquetas (para la tabla) ---------- */
 const SYS_B = 'mn-banda';
@@ -117,7 +121,7 @@ function mini(g, w = 220, h = 58) {
 let abiertos = null;
 function renderHist() {
   const el = $('#mnHist', root), l = graficas().reverse(), por = {};
-  l.forEach(g => { (por[g.inicio.slice(0, 4)] = por[g.inicio.slice(0, 4)] || []).push(g); });
+  l.forEach(g => { (por[(g.periodo || g.inicio).slice(0, 4)] = por[(g.periodo || g.inicio).slice(0, 4)] || []).push(g); });
   const anios = Object.keys(por).sort().reverse(); if (!abiertos) abiertos = new Set(anios.slice(0, 1));
   const lens = l.map(lenOf).filter(Boolean), med = lens.length ? Math.round(lens.reduce((a, b) => a + b, 0) / lens.length) : 0;
   el.innerHTML = `<div class="mn-hist">
@@ -203,12 +207,12 @@ function renderPreview() {
 function dialogoNuevo() {
   const k = mesNuevo();
   if (!k) { const v = vigente(); flash('La gráfica de ' + fmtMes(sigMes(v.periodo)) + ' se podrá crear cuando llegue ese mes.'); return; }
-  const v = vigente(), min = [k + '-01', v ? addD(v.inicio, 1) : ''].sort().pop(), max = [finMes(k), dkey()].sort()[0];
+  const v = vigente(), min = [iniMin(k), v ? addD(v.inicio, 1) : ''].sort().pop(), max = [finMes(k), dkey()].sort()[0];
   let box = document.getElementById('mnNew'); if (!box) { box = document.createElement('div'); box.id = 'mnNew'; box.className = 'ed-back'; document.body.appendChild(box); }
   box.hidden = false;
   box.innerHTML = `<form class="ed-panel mn-newp"><header><b>Gráfica de ${esc(fmtMes(k))}</b><button type="button" class="gl-close" data-x aria-label="Cerrar">✕</button></header>
     <label>¿Qué día empezó la regla? (día 1 del ciclo)<input type="date" name="ini" required min="${min}" max="${max}" value="${max}"></label>
-    <p class="mut">Solo se puede crear la gráfica del mes siguiente a la última, y nunca de un mes que aún no ha llegado. Las fechas de cada columna se ponen solas.</p>
+    <p class="mut">Solo se puede crear la gráfica del mes siguiente a la última. Puede empezar unos días antes de ese mes (por ejemplo, la de enero el 31 de diciembre). Las fechas de cada columna se ponen solas.</p>
     <div class="mn-newb"><button type="button" class="ghost" data-x>Cancelar</button><button class="btn" type="submit">Crear la gráfica</button></div></form>`;
   const close = () => { box.hidden = true; box.innerHTML = ''; };
   box.onclick = e => { if (e.target === box || e.target.closest('[data-x]')) close(); };
@@ -216,7 +220,7 @@ function dialogoNuevo() {
   setTimeout(() => box.querySelector('input')?.focus(), 50);
 }
 function crear(ini) {
-  const k = ini.slice(0, 7); if (k !== mesNuevo()) return null;
+  const k = mesNuevo(); if (!k || ini < iniMin(k) || ini > finMes(k)) return null;
   const v = vigente(); if (v && ini <= v.inicio) return null;
   const g = { id: 'mn-' + ini, kind: 'grafica', inicio: ini, periodo: k, dias: { 1: { b: 'R' } }, num: v?.num && /^\d+$/.test(v.num) ? String(+v.num + 1) : '', created: Date.now() };
   col.put(g, {}); return g;
@@ -347,7 +351,7 @@ async function deshacer() {
 /* ---------- datos de la gráfica (formulario) ---------- */
 function onForm(e) {
   const f = e.target.closest('[data-f]'); if (!f) return; const g = sel(); if (!g) return; const k = f.dataset.f;
-  if (k === 'inicio') { const v = f.value; if (!v) return; const l = graficas(), i = l.findIndex(x => x.id === g.id); if ((l[i - 1] && v <= l[i - 1].inicio) || (l[i + 1] && v >= l[i + 1].inicio)) { flash('Esa fecha choca con la gráfica de al lado'); f.value = g.inicio; return; } g.inicio = v; g.periodo = v.slice(0, 7); }
+  if (k === 'inicio') { const v = f.value; if (!v) return; const l = graficas(), i = l.findIndex(x => x.id === g.id); if ((l[i - 1] && v <= l[i - 1].inicio) || (l[i + 1] && v >= l[i + 1].inicio)) { flash('Esa fecha choca con la gráfica de al lado'); f.value = g.inicio; return; } g.inicio = v; g.periodo = periodoDe(v, g.periodo); }
   else if (k === 'basal') { const t = numT(f.value); if (t == null) delete g.basal; else g.basal = t; }
   else if (k === 'revisado') { if (f.checked) delete g.revisar; }
   else g[k] = f.value;
